@@ -4247,7 +4247,11 @@ function buildReportPayload(tabId) {
     var vehs     = fleet.total;
     var avgUp    = fleet.avgUptime.toFixed(1);
     var highN    = fleet.high;
+    var medN     = fleet.med;
     var lowN     = fleet.low;
+    var pctHigh  = fleet.pctHigh;
+    var pctMed   = fleet.pctMed;
+    var pctLow   = fleet.pctLow;
     var meses    = fleet.meses;
     return {
       titulo_reporte   : 'Reporte de Uptime Mensual',
@@ -4256,7 +4260,11 @@ function buildReportPayload(tabId) {
       total_vehiculos  : String(vehs),
       uptime_promedio  : avgUp + '%',
       vehiculos_alto   : String(highN),
+      vehiculos_medio  : String(medN),
       vehiculos_bajo   : String(lowN),
+      porcentaje_alto  : pctHigh.toFixed(1) + '%',
+      porcentaje_medio : pctMed.toFixed(1) + '%',
+      porcentaje_bajo  : pctLow.toFixed(1) + '%',
       meses_analizados : String(meses.length),
       tipo_reporte     : 'Uptime Mensual',
     };
