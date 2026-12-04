@@ -4208,34 +4208,132 @@ function showCanvaModal(title, body, type) {
 // ── Run OAuth callback check on page load ─────────────────────────
 
 // ── XLSX Export ──────────────────────────────────────────────────
+// Filas de las hojas (sin límite, sin duplicados por económico, en el orden del análisis).
+var XLSX_HEADERS = ['Economico','Tipo','Estado GPS','Ultima GPS','Estado Camara','Ultima Camara'];
+function _xlsxBuildSheets() {
+  function stGps(u){ return u.gpsNA?'Sin equipo':u.gpsOk?'Posicionando':u.gpsDash?'Sin reporte':'Sin posicion'; }
+  function stCam(u){ return u.camNA?'Sin equipo':u.camOk?'Posicionando':u.camDash?'Sin reporte':'Sin posicion'; }
+  function row(u, tipo) {
+    return [ String(u.eco||u.ECO||u.Eco||'-'), tipo, stGps(u),
+             u.gpsDate?u.gpsDate.toLocaleDateString('es-MX'):'-', stCam(u),
+             u.camDate?u.camDate.toLocaleDateString('es-MX'):'-' ];
+  }
+  function build(list, tipo) {
+    var seen = {}, out = [];
+    list.forEach(function(u){
+      var r = row(u, tipo), k = r[0].toLowerCase();
+      if (seen[k]) return; seen[k] = true; out.push(r);
+    });
+    return out.length ? out : [['Sin registros','','','','','']];
+  }
+  return {
+    gps: build(lastUnits.filter(function(u){ return !u.gpsNA && !u.gpsOk; }), 'GPS'),
+    cam: build(lastUnits.filter(function(u){ return !u.camNA && !u.camOk; }), 'Camara')
+  };
+}
+function _xlsxFileName() {
+  var d=new Date(); var ds=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+  return 'Uptime_Dia_Unidades_Sin_Posicion_'+ds+'.xlsx';
+}
+// Carga ExcelJS 4.4.0 (navegador) solo cuando se solicita la exportación.
+var _exceljsPromise = null;
+function _loadExcelJS() {
+  if (window.ExcelJS) return Promise.resolve(window.ExcelJS);
+  if (_exceljsPromise) return _exceljsPromise;
+  _exceljsPromise = new Promise(function(resolve, reject){
+    var sc = document.createElement('script');
+    var t = setTimeout(function(){ sc.onload = sc.onerror = null; reject(new Error('timeout')); }, 10000);
+    sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js';
+    sc.onload = function(){ clearTimeout(t); window.ExcelJS ? resolve(window.ExcelJS) : reject(new Error('ExcelJS no disponible')); };
+    sc.onerror = function(){ clearTimeout(t); reject(new Error('No se pudo cargar ExcelJS')); };
+    document.head.appendChild(sc);
+  }).catch(function(e){ _exceljsPromise = null; throw e; });
+  return _exceljsPromise;
+}
+// Exportación básica (SheetJS): respaldo si ExcelJS no se puede cargar.
+function _exportXlsxBasic(sh) {
+  function toObjs(rows){ return rows.map(function(r){ var o={}; XLSX_HEADERS.forEach(function(h,i){ o[h]=r[i]; }); return o; }); }
+  var wb = XLSX.utils.book_new();
+  var wsG = XLSX.utils.json_to_sheet(toObjs(sh.gps), {header:XLSX_HEADERS});
+  wsG['!cols']=[{wch:22},{wch:12},{wch:16},{wch:16},{wch:16},{wch:16}];
+  XLSX.utils.book_append_sheet(wb,wsG,'Sin Posicion GPS');
+  var wsC = XLSX.utils.json_to_sheet(toObjs(sh.cam), {header:XLSX_HEADERS});
+  wsC['!cols']=[{wch:22},{wch:12},{wch:16},{wch:16},{wch:16},{wch:16}];
+  XLSX.utils.book_append_sheet(wb,wsC,'Sin Posicion Camara');
+  XLSX.writeFile(wb,_xlsxFileName());
+}
+// Exportación profesional (ExcelJS): identidad azul/blanca Motum, filtros, panel congelado.
+function _exportXlsxPro(ExcelJS, sh) {
+  var BLUE='FF00338D', LIGHT='FFEAF3FF', WHITE='FFFFFFFF', BORDER='FFC5D3E8';
+  var STATE = {
+    'Sin posicion': {bg:'FFFDE3E6', fg:'FF9B1C2E'},
+    'Sin reporte':  {bg:'FFFFF1D6', fg:'FF8A5A00'},
+    'Sin equipo':   {bg:'FFE6E8EC', fg:'FF4A5160'}
+  };
+  var thin = {style:'thin', color:{argb:BORDER}};
+  var border = {top:thin,left:thin,bottom:thin,right:thin};
+  var wb = new ExcelJS.Workbook();
+  wb.creator = 'Motum - Uptime del Dia'; wb.created = new Date();
+  function addSheet(name, rows) {
+    var ws = wb.addWorksheet(name, {views:[{state:'frozen', ySplit:1}]});
+    ws.addRow(XLSX_HEADERS.map(function(h){ return h.replace('Economico','Económico').replace('Ultima','Última').replace('Camara','Cámara').replace('GPS','GPS'); }));
+    rows.forEach(function(r){ ws.addRow(r); });
+    var nCols = XLSX_HEADERS.length;
+    // Ancho automático según contenido
+    for (var c=1; c<=nCols; c++) {
+      var w = 0;
+      ws.getColumn(c).eachCell({includeEmpty:false}, function(cell){ w = Math.max(w, String(cell.value==null?'':cell.value).length); });
+      ws.getColumn(c).width = Math.min(60, Math.max(14, w + 4));
+    }
+    // Encabezado
+    var hr = ws.getRow(1); hr.height = 24;
+    for (var c2=1; c2<=nCols; c2++) {
+      var hc = hr.getCell(c2);
+      hc.font = {name:'Calibri', bold:true, color:{argb:WHITE}, size:11};
+      hc.fill = {type:'pattern', pattern:'solid', fgColor:{argb:BLUE}};
+      hc.alignment = {horizontal:'center', vertical:'middle'};
+      hc.border = border;
+    }
+    // Datos: filas alternadas, bordes, alineación y estados
+    for (var i=2; i<=rows.length+1; i++) {
+      var rw = ws.getRow(i); rw.height = 18;
+      for (var j=1; j<=nCols; j++) {
+        var cl = rw.getCell(j);
+        cl.font = {name:'Calibri', size:11, color:{argb:'FF1F2937'}};
+        cl.fill = {type:'pattern', pattern:'solid', fgColor:{argb:(i%2===0)?WHITE:LIGHT}};
+        cl.border = border;
+        cl.alignment = {horizontal:(j===1?'left':'center'), vertical:'middle'};
+        if ((j===3 || j===5) && STATE[cl.value]) {
+          cl.fill = {type:'pattern', pattern:'solid', fgColor:{argb:STATE[cl.value].bg}};
+          cl.font = {name:'Calibri', size:11, bold:true, color:{argb:STATE[cl.value].fg}};
+        }
+      }
+    }
+    // Filtros automáticos sobre encabezados y todos los registros
+    ws.autoFilter = {from:{row:1, column:1}, to:{row:rows.length+1, column:nCols}};
+    ws.pageSetup = {orientation:'landscape', fitToPage:true, fitToWidth:1, fitToHeight:0};
+  }
+  addSheet('Sin Posicion GPS', sh.gps);
+  addSheet('Sin Posicion Camara', sh.cam);
+  return wb.xlsx.writeBuffer().then(function(buf){
+    var blob = new Blob([buf], {type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = _xlsxFileName();
+    document.body.appendChild(a); a.click();
+    setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  });
+}
 function exportSinPosicionXlsx() {
   if (!lastUnits || !lastUnits.length) {
     alert('Ejecuta el calculo de Uptime primero.');
     return;
   }
-  var gpsNeg = lastUnits.filter(function(u){ return !u.gpsNA && !u.gpsOk; });
-  var camNeg = lastUnits.filter(function(u){ return !u.camNA && !u.camOk; });
-  function row(u, tipo) {
-    return {
-      'Economico':          String(u.eco||u.ECO||u.Eco||'-'),
-      'Tipo':               tipo,
-      'Estado GPS':         u.gpsNA?'Sin equipo':u.gpsOk?'Posicionando':u.gpsDash?'Sin reporte':'Sin posicion',
-      'Ultima GPS':         u.gpsDate?u.gpsDate.toLocaleDateString('es-MX'):'-',
-      'Estado Camara':      u.camNA?'Sin equipo':u.camOk?'Posicionando':u.camDash?'Sin reporte':'Sin posicion',
-      'Ultima Camara':      u.camDate?u.camDate.toLocaleDateString('es-MX'):'-',
-    };
-  }
-  var wb = XLSX.utils.book_new();
-  var wsG = XLSX.utils.json_to_sheet(gpsNeg.length ? gpsNeg.map(function(u){return row(u,'GPS');}) :
-    [{'Economico':'Sin registros','Tipo':'','Estado GPS':'','Ultima GPS':'','Estado Camara':'','Ultima Camara':''}]);
-  wsG['!cols']=[{wch:22},{wch:12},{wch:16},{wch:16},{wch:16},{wch:16}];
-  XLSX.utils.book_append_sheet(wb,wsG,'Sin Posicion GPS');
-  var wsC = XLSX.utils.json_to_sheet(camNeg.length ? camNeg.map(function(u){return row(u,'Camara');}) :
-    [{'Economico':'Sin registros','Tipo':'','Estado GPS':'','Ultima GPS':'','Estado Camara':'','Ultima Camara':''}]);
-  wsC['!cols']=[{wch:22},{wch:12},{wch:16},{wch:16},{wch:16},{wch:16}];
-  XLSX.utils.book_append_sheet(wb,wsC,'Sin Posicion Camara');
-  var d=new Date(); var ds=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
-  XLSX.writeFile(wb,'Uptime_Dia_Sin_Posicion_'+ds+'.xlsx');
+  var sh = _xlsxBuildSheets();
+  _loadExcelJS().then(function(EJ){ return _exportXlsxPro(EJ, sh); })
+    .catch(function(err){
+      console.warn('[XLSX] ExcelJS no disponible, se usa exportación básica:', err && err.message);
+      _exportXlsxBasic(sh);
+    });
 }
 
 document.addEventListener('DOMContentLoaded', function() {
