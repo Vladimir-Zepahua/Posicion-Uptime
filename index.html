@@ -3877,6 +3877,30 @@ function pdfSemiArc(pdf, cx, cy, r, startAngle, endAngle, steps){
   }
 }
 
+// ── Resumen de flota por vehículo único (criterio único de dashboard, Excel, PDF y Canva) ─────────
+// 1) agrupa los registros por vehículo, 2) promedia el uptime de cada vehículo, 3) promedia esos
+// resultados para la flota y 4) clasifica cada vehículo por su promedio: Alto >=90, Medio >=70 y <90, Bajo <70.
+// Los porcentajes de distribución usan como denominador el total de vehículos únicos (no los registros vehículo-mes).
+function getUtFleetSummary(rows){
+  const by={};
+  (rows||[]).forEach(r=>{ (by[r.vehiculo]=by[r.vehiculo]||[]).push(r.uptime); });
+  const vehs=Object.entries(by).map(([vehiculo,arr])=>{
+    const uptime=arr.reduce((a,b)=>a+b,0)/arr.length;
+    return {vehiculo,uptime,meses:arr.length,nivel:uptime>=90?'Alto':uptime>=70?'Medio':'Bajo'};
+  });
+  const total=vehs.length;
+  const high=vehs.filter(v=>v.nivel==='Alto').length;
+  const med=vehs.filter(v=>v.nivel==='Medio').length;
+  const low=vehs.filter(v=>v.nivel==='Bajo').length;
+  const pc=n=>total?n/total*100:0;
+  return {
+    vehs, total,
+    avgUptime: total?vehs.reduce((a,b)=>a+b.uptime,0)/total:0,
+    high, med, low,
+    pctHigh:pc(high), pctMed:pc(med), pctLow:pc(low),
+    meses:[...new Set((rows||[]).map(r=>r.monthKey))].sort()
+  };
+}
 async function triggerUtPdf(lhImg, brand){
   if(!utData.length){setUtErr('No hay datos. Carga un archivo primero.');return;}
   if(!utFiltered.length){setUtErr('No hay registros con los filtros actuales. Ajusta o limpia los filtros para exportar.');return;}
@@ -3932,12 +3956,13 @@ async function triggerUtPdf(lhImg, brand){
     };
 
     /* ── Datos ── */
-    const vehs    = [...new Set(utFiltered.map(r=>r.vehiculo))];
-    const meses   = [...new Set(utFiltered.map(r=>r.monthKey))].sort();
-    const avgUp   = utFiltered.reduce((a,b)=>a+b.uptime,0)/utFiltered.length;
-    const highN   = utFiltered.filter(r=>r.uptime>=90).length;
-    const medN    = utFiltered.filter(r=>r.uptime>=70&&r.uptime<90).length;
-    const lowN    = utFiltered.filter(r=>r.uptime<70).length;
+    const fleet   = getUtFleetSummary(utFiltered);      // indicadores por vehículo único (igual que dashboard y Excel)
+    const vehs    = fleet.vehs;
+    const meses   = fleet.meses;
+    const avgUp   = fleet.avgUptime;
+    const highN   = fleet.high;
+    const medN    = fleet.med;
+    const lowN    = fleet.low;
     const fmtM=mk=>{const[y,m]=mk.split('-');return new Date(+y,+m-1,1).toLocaleDateString('es-MX',{month:'short',year:'2-digit'});};
     const periodoStr=meses.length===1?fmtM(meses[0]):fmtM(meses[0])+' - '+fmtM(meses[meses.length-1]);
 
@@ -3973,7 +3998,7 @@ async function triggerUtPdf(lhImg, brand){
       {v:String(vehs.length),   lbl:'Total Vehiculos',     sub:'analizados',         rgb:B1},
       {v:String(meses.length),  lbl:'Meses Analizados',    sub:periodoStr,            rgb:B2},
       {v:avgUp.toFixed(1)+'%',  lbl:'Uptime Prom. Flota',  sub:'promedio global',     rgb:avgUp>=90?GN:avgUp>=70?AMBER:RD},
-      {v:String(highN),         lbl:'Uptime >=90%',        sub:((highN/utFiltered.length)*100).toFixed(0)+'% del total', rgb:GN},
+      {v:String(highN),         lbl:'Uptime >=90%',        sub:fleet.pctHigh.toFixed(0)+'% del total', rgb:GN},
       {v:String(lowN),          lbl:'Uptime <70%',         sub:'requieren atencion',  rgb:lowN>0?RD:GN},
     ].forEach(function(item,i){
       kpi(M+i*(KW5+KG),curY,KW5,KH,item.v,item.lbl,item.sub,item.rgb);
@@ -3984,9 +4009,9 @@ async function triggerUtPdf(lhImg, brand){
     sec('Distribucion de Uptime por Nivel de Servicio');
     const DW=(UW-KG*2)/3,DH=26;
     [
-      {v:String(highN), pct:((highN/utFiltered.length)*100).toFixed(1)+'%', lbl:'>=90% ALTO',  rgb:GN,  bg:[232,248,240]},
-      {v:String(medN),  pct:((medN/utFiltered.length)*100).toFixed(1)+'%',  lbl:'70-90% MEDIO',rgb:B2,  bg:[232,239,248]},
-      {v:String(lowN),  pct:((lowN/utFiltered.length)*100).toFixed(1)+'%',  lbl:'<70% BAJO',   rgb:RD,  bg:[248,232,234]},
+      {v:String(highN), pct:fleet.pctHigh.toFixed(1)+'%', lbl:'>=90% ALTO',  rgb:GN,  bg:[232,248,240]},
+      {v:String(medN),  pct:fleet.pctMed.toFixed(1)+'%',  lbl:'70-90% MEDIO',rgb:B2,  bg:[232,239,248]},
+      {v:String(lowN),  pct:fleet.pctLow.toFixed(1)+'%',  lbl:'<70% BAJO',   rgb:RD,  bg:[248,232,234]},
     ].forEach(function(item,i){
       const dx=M+i*(DW+KG);
       pdf.setFillColor(...item.bg);pdf.setDrawColor(...item.rgb);pdf.setLineWidth(1.5);
@@ -4218,11 +4243,12 @@ function buildReportPayload(tabId) {
   if (tabId === 'uptime') {
     if (!utData || !utData.length) throw new Error('Sin datos de uptime. Carga un archivo primero.');
     if (!utFiltered.length) throw new Error('No hay registros con los filtros actuales. Ajusta o limpia los filtros para exportar.');
-    var vehs     = new Set(utFiltered.map(function(r){ return r.vehiculo; })).size;
-    var avgUp    = (utFiltered.reduce(function(a,b){ return a+b.uptime; }, 0) / utFiltered.length).toFixed(1);
-    var highN    = utFiltered.filter(function(r){ return r.uptime >= 90; }).length;
-    var lowN     = utFiltered.filter(function(r){ return r.uptime < 70; }).length;
-    var meses    = [...new Set(utFiltered.map(function(r){ return r.monthKey; }))].sort();
+    var fleet    = getUtFleetSummary(utFiltered);   // mismo criterio que dashboard, Excel y PDF
+    var vehs     = fleet.total;
+    var avgUp    = fleet.avgUptime.toFixed(1);
+    var highN    = fleet.high;
+    var lowN     = fleet.low;
+    var meses    = fleet.meses;
     return {
       titulo_reporte   : 'Reporte de Uptime Mensual',
       fecha_generacion : today,
