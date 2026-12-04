@@ -4667,7 +4667,7 @@ function processDoble() {
         var dc = classifyPosValue(row[mCam]).date;
         if (dc && (!maxCam || dc > maxCam)) maxCam = dc;
       });
-      _refDate = (maxGps && maxCam) ? (maxCam > maxGps ? maxCam : maxGps) : (maxGps || maxCam || TODAY);
+      _refDate = TODAY;
       console.log('[processDoble] Fecha más reciente GPS:', maxGps ? maxGps.toDateString() : '—',
                   '| Dashcam:', maxCam ? maxCam.toDateString() : '—',
                   '| Corte común:', _refDate.toDateString());
