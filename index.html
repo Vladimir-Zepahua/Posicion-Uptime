@@ -413,6 +413,9 @@ td{padding:10px 16px}
   .btn-brand-confirm:disabled{opacity:.5;cursor:not-allowed}
 
   /* ── CANVA INTEGRATION ────────────────────────────────────────── */
+  .btn-pdf-wrap{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+  .btn-export-xlsx{display:inline-flex;align-items:center;gap:8px;padding:10px 20px;background:transparent;border:1px solid #1fbf75;border-radius:8px;color:#1fbf75;font-family:'Montserrat',sans-serif;font-size:12px;font-weight:700;cursor:pointer;transition:all .2s;letter-spacing:.4px}
+  .btn-export-xlsx:hover{background:rgba(31,191,117,.12)}
   .btn-export-canva{display:inline-flex;align-items:center;gap:8px;padding:10px 20px;
     background:#7d2ae8;color:#fff;border:none;border-radius:8px;
     font-family:'Montserrat',sans-serif;font-size:12px;font-weight:700;
@@ -2081,6 +2084,7 @@ td{padding:10px 16px}
     </div>
     <div class="btn-pdf-wrap">
       <button class="btn-export-canva" id="btnExportCanvaUt" onclick="exportToCanva('uptime')">&#127912; Exportar a Canva</button>
+      <button class="btn-export-xlsx" id="btnExportXlsxUt" onclick="exportUptimeMensualXlsx()">&#128202; Exportar a Excel</button>
       <button class="btn-ut-pdf show" id="btnUtPdf" onclick="openBrandModal('uptime')">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
         Exportar PDF →
@@ -3167,7 +3171,7 @@ function updateUtFilterUi(){
   const ct=document.getElementById('utContent'), em=document.getElementById('utEmpty');
   if(ct)ct.style.display=empty?'none':'';
   if(em)em.style.display=empty?'block':'none';
-  ['btnUtPdf','btnExportCanvaUt'].forEach(id=>{
+  ['btnUtPdf','btnExportCanvaUt','btnExportXlsxUt'].forEach(id=>{
     const b=document.getElementById(id); if(!b)return;
     b.disabled=!vis; b.style.opacity=vis?'':'.45'; b.style.cursor=vis?'':'not-allowed';
     b.title=vis?'':'No hay registros con los filtros actuales';
@@ -4567,6 +4571,130 @@ function _exportXlsxPro(ExcelJS, sh) {
     setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); }, 1000);
   });
 }
+// ── Exportación a Excel: Uptime Mensual ───────────────────────────────────────
+// Usa EXCLUSIVAMENTE utFiltered (mismos registros que el dashboard) con los mismos criterios de
+// renderUtKpis / renderUtSectionGlobal / heatmap: promedio por vehículo y luego promedio de vehículos únicos.
+function _utLevel(v){ return v>=90?'Alto':v>=70?'Medio':'Bajo'; }
+function _utExcelData(){
+  const vehMap={};
+  utFiltered.forEach(r=>{
+    if(!vehMap[r.vehiculo])vehMap[r.vehiculo]={uptimes:[],dias:0,byMonth:{}};
+    vehMap[r.vehiculo].uptimes.push(r.uptime);
+    vehMap[r.vehiculo].dias+=r.dias;
+    vehMap[r.vehiculo].byMonth[r.monthKey]=r.uptime;
+  });
+  const avg=a=>a.reduce((x,y)=>x+y,0)/a.length;
+  const vehRows=Object.entries(vehMap).map(([v,d])=>({vehiculo:v,meses:d.uptimes.length,dias:d.dias,uptime:avg(d.uptimes),byMonth:d.byMonth}))
+    .sort((a,b)=>b.uptime-a.uptime);                       // mismo orden que renderUtSectionGlobal
+  const meses=[...new Set(utFiltered.map(r=>r.monthKey))].sort();
+  const monthLabel=m=>{const[y,mo]=m.split('-');return new Date(+y,+mo-1,1).toLocaleDateString('es-MX',{month:'short',year:'numeric'})};
+  const fleetAvg=vehRows.length?avg(vehRows.map(v=>v.uptime)):0;
+  const heatVehs=[...new Set(utFiltered.map(r=>r.vehiculo))].sort();  // mismo orden que el heatmap
+  const heat=heatVehs.map(v=>{
+    const vals=meses.map(m=>vehMap[v].byMonth[m]);
+    const got=vals.filter(x=>x!==undefined);
+    return {vehiculo:v,vals:vals,global:got.length?avg(got):null};
+  });
+  const sel=document.getElementById('utFilterMes'), rg=document.getElementById('utFilterRange');
+  const mesTxt=sel&&sel.value?sel.options[sel.selectedIndex].text:'Todos los meses';
+  const rgTxt=rg&&rg.value?rg.options[rg.selectedIndex].text:'Todos los niveles';
+  const q=(document.getElementById('utSearch')||{value:''}).value.trim();
+  return {
+    resumen:[
+      ['Fecha de generación',new Date().toLocaleString('es-MX')],
+      ['Filtro de mes',mesTxt],
+      ['Filtro de nivel',rgTxt],
+      ['Búsqueda de vehículo',q||'Sin búsqueda'],
+      ['Total de vehículos únicos',vehRows.length],
+      ['Uptime promedio de la flota (%)',fleetAvg],
+      ['Vehículos con uptime promedio < 70%',vehRows.filter(v=>v.uptime<70).length],
+      ['Meses analizados',meses.length],
+      ['Total de registros vehículo-mes',utFiltered.length]
+    ],
+    detalle:utFiltered.map(r=>[r.vehiculo,r.mes,r.dias,r.pctAvg*100,r.uptime,_utLevel(r.uptime)]),
+    porVehiculo:vehRows.map(v=>[v.vehiculo,v.meses,v.dias,v.uptime,_utLevel(v.uptime)]),
+    heatHeader:['Vehículo'].concat(meses.map(monthLabel),['Promedio global']),
+    heat:heat.map(h=>[h.vehiculo].concat(h.vals.map(x=>x===undefined?null:x),[h.global]))
+  };
+}
+function _utXlsxName(){
+  const d=new Date();
+  return 'Uptime_Mensual_'+d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')+'.xlsx';
+}
+const _UT_SHEETS=[
+  {key:'resumen',name:'Resumen ejecutivo',header:['Indicador','Valor']},
+  {key:'detalle',name:'Detalle vehículo-mes',header:['Vehículo','Mes','Días','Porcentaje conectado (%)','Uptime (%)','Nivel']},
+  {key:'porVehiculo',name:'Resumen por vehículo',header:['Vehículo','Meses analizados','Días acumulados','Uptime promedio (%)','Nivel de desempeño']},
+  {key:'heat',name:'Heatmap',header:null}
+];
+function _exportUtXlsxPro(ExcelJS,D){
+  const BLUE='FF00338D',LIGHT='FFEAF3FF',WHITE='FFFFFFFF',BORDER='FFC5D3E8';
+  const LV={Alto:{bg:'FFD9E8FB',fg:'FF00338D'},Medio:{bg:'FFE3F1FF',fg:'FF1F6FD1'},Bajo:{bg:'FFFDE3E6',fg:'FF9B1C2E'}};
+  const thin={style:'thin',color:{argb:BORDER}}, border={top:thin,left:thin,bottom:thin,right:thin};
+  const PCT='0.00"%"';
+  const wb=new ExcelJS.Workbook(); wb.creator='Motum - Uptime Mensual'; wb.created=new Date();
+  _UT_SHEETS.forEach(def=>{
+    const header=def.header||D.heatHeader, rows=D[def.key];
+    const ws=wb.addWorksheet(def.name,{views:[{state:'frozen',ySplit:1}]});
+    ws.addRow(header); rows.forEach(r=>ws.addRow(r));
+    const nC=header.length;
+    for(let c=1;c<=nC;c++){
+      let w=0; ws.getColumn(c).eachCell({includeEmpty:false},cell=>{
+        const v=cell.value; const t=typeof v==='number'?v.toFixed(2)+'%':String(v==null?'':v); w=Math.max(w,t.length);});
+      ws.getColumn(c).width=Math.min(60,Math.max(14,w+4));
+    }
+    const hr=ws.getRow(1); hr.height=24;
+    for(let c=1;c<=nC;c++){const h=hr.getCell(c);
+      h.font={name:'Calibri',bold:true,color:{argb:WHITE},size:11};
+      h.fill={type:'pattern',pattern:'solid',fgColor:{argb:BLUE}};
+      h.alignment={horizontal:'center',vertical:'middle',wrapText:true}; h.border=border;}
+    for(let i=2;i<=rows.length+1;i++){
+      const rw=ws.getRow(i); rw.height=18;
+      for(let j=1;j<=nC;j++){const cl=rw.getCell(j);
+        cl.font={name:'Calibri',size:11,color:{argb:'FF1F2937'}};
+        cl.fill={type:'pattern',pattern:'solid',fgColor:{argb:(i%2===0)?WHITE:LIGHT}};
+        cl.border=border; cl.alignment={horizontal:j===1?'left':'center',vertical:'middle'};
+        if(def.key==='resumen'&&j===2&&typeof cl.value==='number'){
+          if(i===7) cl.numFmt=PCT; else cl.numFmt='0';
+        } else if(def.key==='detalle'){ if(j===3)cl.numFmt='0'; if(j===4||j===5)cl.numFmt=PCT; }
+        else if(def.key==='porVehiculo'){ if(j===2||j===3)cl.numFmt='0'; if(j===4)cl.numFmt=PCT; }
+        else if(def.key==='heat'&&j>1&&typeof cl.value==='number'){
+          cl.numFmt=PCT; const L=LV[_utLevel(cl.value)];
+          cl.fill={type:'pattern',pattern:'solid',fgColor:{argb:L.bg}}; cl.font={name:'Calibri',size:11,bold:j===nC,color:{argb:L.fg}};
+        }
+        if((def.key==='detalle'&&j===6)||(def.key==='porVehiculo'&&j===5)){
+          const L=LV[cl.value]; if(L){cl.fill={type:'pattern',pattern:'solid',fgColor:{argb:L.bg}}; cl.font={name:'Calibri',size:11,bold:true,color:{argb:L.fg}};}
+        }
+      }
+    }
+    ws.autoFilter={from:{row:1,column:1},to:{row:rows.length+1,column:nC}};
+    ws.pageSetup={orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:0};
+  });
+  return wb.xlsx.writeBuffer().then(buf=>{
+    const blob=new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+    const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=_utXlsxName();
+    document.body.appendChild(a); a.click(); setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},1000);
+  });
+}
+// Respaldo SheetJS: mismas hojas y valores numéricos, sin estilos
+function _exportUtXlsxBasic(D){
+  const wb=XLSX.utils.book_new();
+  _UT_SHEETS.forEach(def=>{
+    const header=def.header||D.heatHeader;
+    const ws=XLSX.utils.aoa_to_sheet([header].concat(D[def.key].map(r=>r.map(x=>x===null?'':x))));
+    ws['!cols']=header.map((h,i)=>({wch:Math.max(14,String(h).length+4)}));
+    ws['!autofilter']={ref:XLSX.utils.encode_range({s:{r:0,c:0},e:{r:D[def.key].length,c:header.length-1}})};
+    XLSX.utils.book_append_sheet(wb,ws,def.name);
+  });
+  XLSX.writeFile(wb,_utXlsxName());
+}
+function exportUptimeMensualXlsx(){
+  if(!utFiltered||!utFiltered.length){ return; }   // sin resultados: el botón está deshabilitado
+  const D=_utExcelData();
+  _loadExcelJS().then(EJ=>_exportUtXlsxPro(EJ,D))
+    .catch(err=>{ console.warn('[XLSX Uptime Mensual] ExcelJS no disponible, se usa exportación básica:',err&&err.message); _exportUtXlsxBasic(D); });
+}
+
 function exportSinPosicionXlsx() {
   if (!lastUnits || !lastUnits.length) {
     alert('Ejecuta el calculo de Uptime primero.');
