@@ -300,6 +300,31 @@ td{padding:10px 16px}
   .ut-bar-track{height:5px;background:var(--brd);border-radius:3px;overflow:hidden;margin-top:4px}
   .ut-bar-fill{height:100%;border-radius:3px;transition:width .6s ease}
 
+  /* ── filtros interactivos Uptime Mensual ── */
+  .ut-filters{padding:14px 16px;background:var(--sur);border:1px solid var(--brd);border-radius:var(--r)}
+  .ut-fgroup{display:flex;flex-direction:column;gap:5px;min-width:150px}
+  .ut-fsearch{flex:1 1 200px}
+  .ut-fsearch .ut-search{width:100%;box-sizing:border-box}
+  .ut-clear{padding:9px 16px;background:transparent;border:1px solid var(--acc2);border-radius:8px;color:var(--acc2);font-family:'Montserrat',sans-serif;font-size:12px;font-weight:700;cursor:pointer;align-self:flex-end;transition:all .2s}
+  .ut-clear:hover{background:rgba(224,62,82,.12)}
+  .ut-count{margin-left:auto;align-self:flex-end;font-size:12px;font-weight:600;color:var(--acc3);padding:9px 0}
+  .ut-empty{text-align:center;padding:48px 20px;background:var(--sur);border:1px dashed var(--brd);border-radius:var(--r);margin-bottom:32px}
+  .ut-empty-ic{font-size:34px;margin-bottom:10px}
+  .ut-empty-t{font-family:'Montserrat',sans-serif;font-size:15px;font-weight:700;margin-bottom:6px}
+  .ut-empty-s{font-size:12px;color:var(--mut);margin-bottom:16px}
+  .ut-empty .ut-clear{align-self:auto}
+  .ut-card{background:var(--sur);border:1px solid var(--brd);border-radius:var(--r);padding:16px 18px;min-width:0}
+  .ut-card h4{font-family:'Montserrat',sans-serif;font-size:13px;font-weight:700;margin:0 0 12px}
+  .ut-chart-box{position:relative;width:100%}
+  .ut-chart-scroll{max-height:520px;overflow-y:auto}
+  .ut-mut{font-size:11px;color:var(--mut)}
+  .ut-kpi-row2{grid-template-columns:repeat(2,1fr)}
+  .ut-table-wrap .ut-scroll{overflow-x:auto}
+  @media(max-width:640px){
+    .ut-fgroup{min-width:100%}.ut-clear{width:100%;align-self:stretch}.ut-count{margin-left:0;width:100%}
+    .ut-kpi-row2{grid-template-columns:1fr}
+  }
+
   /* btn export uptime */
   .btn-ut-pdf{display:none;align-items:center;gap:8px;padding:10px 18px;background:transparent;border:1px solid #4a9eff;border-radius:8px;color:#4a9eff;font-family:'Montserrat',sans-serif;font-size:12px;font-weight:700;cursor:pointer;transition:all .2s}
   .btn-ut-pdf.show{display:flex}
@@ -1962,41 +1987,88 @@ td{padding:10px 16px}
   </div>
   <div class="err" id="utErrBox" style="display:none"><span>⚠</span><span id="utErrMsg"></span></div>
   <div id="utDash" style="display:none">
-    <div class="kc-grid" id="utKcGrid"></div>
-    <!-- Hidden placeholder IDs for Uptime Mensual render functions -->
-    <div id="utGlobTotal" style="display:none"></div>
-    <div id="utGlobHigh" style="display:none"></div>
-    <div id="utGlobHighPct" style="display:none"></div>
-    <div id="utGlobLow" style="display:none"></div>
-    <div id="utGlobLowPct" style="display:none"></div>
-    <div id="utGlobAvg" style="display:none"></div>
-    <div id="utKpiVeh" style="display:none"></div>
-    <div id="utKpiAvg" style="display:none"></div>
-    <div id="utKpiAvgSub" style="display:none"></div>
-    <div id="utKpiBad" style="display:none"></div>
-    <div id="utKpiMeses" style="display:none"></div>
-    <div id="utKpiMesesSub" style="display:none"></div>
-    <div id="utBarChart" style="display:none;width:100%;height:300px"><canvas></canvas></div>
-    <div id="utDistChart" style="display:none;width:100%;height:200px"><canvas></canvas></div>
-    <div id="utMonthChart" style="display:none;width:100%;height:200px"><canvas></canvas></div>
-    <div id="utMonthTrendChart" style="display:none;width:100%;height:200px"><canvas></canvas></div>
-    <div id="utMonthBarChart" style="display:none;width:100%;height:200px"><canvas></canvas></div>
-    <div id="utModelsChart" style="display:none;width:100%;height:200px"><canvas></canvas></div>
-    <div id="utGlobalTbody" style="display:none"></div>
-    <div id="utHeatWrap" style="display:none"></div>
-    <div id="utTbody" style="display:none"></div>
-    <div id="utTableInfo" style="display:none"></div>
-    <div id="utModelsTable" style="display:none"></div>
-    <div id="top5Best" style="display:none"></div>
-    <div id="top5Worst" style="display:none"></div>
-    <select id="utFilterMes" style="display:none"></select>
-    <input id="utFilterRange" style="display:none" type="text">
-    <input id="utSearch" style="display:none" type="text">
-    <div id="utSection-global"></div>
-    <div id="utSection-byMonth"></div>
-    <div id="utSection-table"></div>
-    <div style="font-size:11px;color:var(--mut);margin:8px 0" id="utRowCount"></div>
-    <div id="utGlobalInfo" style="display:none"></div>
+    <!-- ── FILTROS INTERACTIVOS (Uptime Mensual) ── -->
+    <div class="ut-filters" id="utFilters" role="search" aria-label="Filtros de Uptime Mensual">
+      <div class="ut-fgroup"><label for="utFilterMes">Mes</label>
+        <select id="utFilterMes" class="ut-select"><option value="">Todos los meses</option></select></div>
+      <div class="ut-fgroup"><label for="utFilterRange">Nivel de uptime</label>
+        <select id="utFilterRange" class="ut-select">
+          <option value="">Todos los niveles</option>
+          <option value="high">Alto (&ge; 90%)</option>
+          <option value="med">Medio (&ge; 70% y &lt; 90%)</option>
+          <option value="low">Bajo (&lt; 70%)</option>
+        </select></div>
+      <div class="ut-fgroup ut-fsearch"><label for="utSearch">Vehículo</label>
+        <input id="utSearch" class="ut-search" type="search" placeholder="Buscar vehículo…" autocomplete="off"></div>
+      <button type="button" class="ut-clear" id="btnUtClear">✕ Limpiar filtros</button>
+      <div class="ut-count" id="utRowCount" aria-live="polite"></div>
+    </div>
+    <div class="ut-empty" id="utEmpty" style="display:none">
+      <div class="ut-empty-ic">🔍</div>
+      <div class="ut-empty-t">Sin resultados para los filtros seleccionados</div>
+      <div class="ut-empty-s">Ajusta el mes, el nivel o la búsqueda, o restablece los filtros.</div>
+      <button type="button" class="ut-clear" id="btnUtClear2">✕ Limpiar filtros</button>
+    </div>
+
+    <div id="utContent">
+      <div class="sec-lbl">Resumen de la flota</div>
+      <div class="ut-kpi-row">
+        <div class="ut-kc k1"><div class="ut-kc-lbl">Vehículos</div><div class="ut-kc-val" id="utKpiVeh">-</div><div class="ut-kc-sub">vehículos únicos</div></div>
+        <div class="ut-kc k2"><div class="ut-kc-lbl">Uptime promedio</div><div class="ut-kc-val" id="utKpiAvg">-</div><div class="ut-kc-sub" id="utKpiAvgSub"></div></div>
+        <div class="ut-kc k3"><div class="ut-kc-lbl">Uptime bajo (&lt; 70%)</div><div class="ut-kc-val" id="utKpiBad">-</div><div class="ut-kc-sub">vehículos únicos</div></div>
+        <div class="ut-kc k4"><div class="ut-kc-lbl">Meses</div><div class="ut-kc-val" id="utKpiMeses">-</div><div class="ut-kc-sub" id="utKpiMesesSub"></div></div>
+      </div>
+      <div class="ut-kpi-row ut-kpi-row2">
+        <div class="ut-kc k1"><div class="ut-kc-lbl">Equipos con uptime alto (&ge; 90%)</div><div class="ut-kc-val" id="utGlobHigh">-</div><div class="ut-kc-sub" id="utGlobHighPct"></div></div>
+        <div class="ut-kc k3"><div class="ut-kc-lbl">Equipos con uptime bajo (&lt; 70%)</div><div class="ut-kc-val" id="utGlobLow">-</div><div class="ut-kc-sub" id="utGlobLowPct"></div></div>
+      </div>
+      <div id="utGlobTotal" style="display:none"></div><div id="utGlobAvg" style="display:none"></div>
+
+      <div class="sec-lbl">Mejores y peores vehículos</div>
+      <div class="top5-grid">
+        <div class="top5-card top5-best"><div class="top5-header"><div class="top5-icon">🏆</div><div><div class="top5-title">Top 5 mejor uptime</div><div class="top5-sub">Promedio por vehículo</div></div></div><div class="top5-list" id="top5Best"></div></div>
+        <div class="top5-card top5-worst"><div class="top5-header"><div class="top5-icon">⚠️</div><div><div class="top5-title">Top 5 menor uptime</div><div class="top5-sub">Promedio por vehículo</div></div></div><div class="top5-list" id="top5Worst"></div></div>
+      </div>
+
+      <div class="sec-lbl">Uptime global por vehículo</div>
+      <div class="ut-charts">
+        <div class="ut-card"><h4>Uptime global (%)</h4><div class="ut-chart-scroll"><div class="ut-chart-box" id="utBarBox" style="height:340px"><canvas id="utBarChart"></canvas></div></div></div>
+        <div class="ut-card"><h4>Distribución por nivel</h4><div class="ut-chart-box" style="height:260px"><canvas id="utDistChart"></canvas></div></div>
+      </div>
+      <div class="ut-table-wrap">
+        <div class="ut-table-head"><h4>Detalle global por vehículo</h4><span class="ut-mut" id="utGlobalInfo"></span></div>
+        <div class="ut-scroll"><table class="ut-table"><thead><tr><th style="cursor:default">#</th><th style="cursor:default">Vehículo</th><th style="cursor:default;text-align:right">Meses</th><th style="cursor:default;text-align:right">Días</th><th style="cursor:default">Uptime global</th><th style="cursor:default">Nivel</th></tr></thead><tbody id="utGlobalTbody"></tbody></table></div>
+      </div>
+
+      <div class="sec-lbl">Modelos de equipo</div>
+      <div class="ut-charts">
+        <div class="ut-card"><h4>Distribución por modelo</h4><div class="ut-chart-box" style="height:260px"><canvas id="utModelsChart"></canvas></div></div>
+        <div class="ut-card"><h4>Inventario por modelo</h4><div class="ut-scroll" id="utModelsTable"></div></div>
+      </div>
+
+      <div class="sec-lbl">Tendencias por mes</div>
+      <div class="ut-charts">
+        <div class="ut-card"><h4>Tendencia de uptime promedio</h4><div class="ut-chart-box" style="height:240px"><canvas id="utMonthTrendChart"></canvas></div></div>
+        <div class="ut-card"><h4>Uptime promedio por mes</h4><div class="ut-chart-box" style="height:240px"><canvas id="utMonthBarChart"></canvas></div></div>
+      </div>
+      <div class="ut-card" style="margin-bottom:32px"><h4>Evolución mensual de la flota</h4><div class="ut-chart-box" style="height:240px"><canvas id="utMonthChart"></canvas></div></div>
+
+      <div class="ut-table-wrap">
+        <div class="ut-table-head"><h4>Heatmap: vehículo por mes</h4></div>
+        <div class="ut-scroll" id="utHeatWrap"></div>
+      </div>
+
+      <div class="ut-table-wrap">
+        <div class="ut-table-head"><h4>Detalle por vehículo y mes</h4><span class="ut-mut" id="utTableInfo"></span></div>
+        <div class="ut-scroll"><table class="ut-table"><thead><tr>
+          <th onclick="sortUt('vehiculo')">Vehículo <span class="sort-icon">↕</span></th>
+          <th onclick="sortUt('mes')">Mes <span class="sort-icon">↕</span></th>
+          <th onclick="sortUt('dias')" style="text-align:right">Días <span class="sort-icon">↕</span></th>
+          <th onclick="sortUt('pct')" style="text-align:right">% Conectado <span class="sort-icon">↕</span></th>
+          <th onclick="sortUt('uptime')">Uptime <span class="sort-icon">↕</span></th>
+          <th>Nivel</th></tr></thead><tbody id="utTbody"></tbody></table></div>
+      </div>
+    </div>
     <div class="btn-pdf-wrap">
       <button class="btn-export-canva" id="btnExportCanvaUt" onclick="exportToCanva('uptime')">&#127912; Exportar a Canva</button>
       <button class="btn-ut-pdf show" id="btnUtPdf" onclick="openBrandModal('uptime')">
@@ -2663,6 +2735,8 @@ function renderTable(id,units,tipo){
 let utData=[], utFiltered=[], utBarCh=null, utDistCh=null;
 let utModeloCounts={}, utMonthAvgMap={};
 let utSortCol='uptime', utSortDir=-1; // -1 = desc
+let utSortActive=false;   // el usuario ordenó manualmente la tabla de detalle
+let utVehModelo={};       // vehículo → modelo (para recalcular modelos con los registros filtrados)
 
 // Uptime Mensual — UI refs resolved lazily (avoid null at parse time)
 var _utDz, _utFi, _utDash, _utFileBar, _utErrBox, _utErrMsg;
@@ -2712,7 +2786,8 @@ function _initUtListeners() {
 
   if (btnUtReset) btnUtReset.addEventListener('click', function() {
     if (utFi) utFi.value = '';
-    utData = []; utFiltered = [];
+    utData = []; utFiltered = []; utVehModelo = {}; utSortActive = false;
+    resetUtFilterControls();
     if (utDash)    utDash.style.display = 'none';
     if (utFileBar) if(_utFileBar)_utFileBar.classList.remove('show');
     clrUtErr();
@@ -2841,6 +2916,7 @@ function processUptime(raw){
     monthMap[mk].dayCount++;
   });
 
+  utVehModelo=vehModeloMap;
   // Build modelo counts from vehModeloMap
   utModeloCounts={};
   const modeloCounts=utModeloCounts;
@@ -2879,11 +2955,13 @@ function processUptime(raw){
     return`<option value="${m}">${lbl}</option>`;
   }).join('');
 
+  // Archivo nuevo: se restablecen todos los filtros y el orden manual
+  resetUtFilterControls(); utSortActive=false;
   utFiltered=[...utData];
+  if(_utDash)_utDash.style.display='block';
   renderUtAll();
 
   setLoader(false);
-  if(_utDash)_utDash.style.display='block';
   utDash.scrollIntoView({behavior:'smooth',block:'start'});
 }
 
@@ -2990,7 +3068,7 @@ function renderUtModels(modeloCounts){
 // ── Posicionamiento Global por Equipos ─────────────────────────────────────────
 function renderUtGlobalByEquipment(){
   const vehMap={};
-  utData.forEach(r=>{
+  utFiltered.forEach(r=>{
     if(!vehMap[r.vehiculo])vehMap[r.vehiculo]=[];
     vehMap[r.vehiculo].push(r.uptime);
   });
@@ -3058,7 +3136,36 @@ function renderUtMonthTrend(monthAvgMap){
   });
 }
 
+// Modelos y tendencia mensual se recalculan SIEMPRE desde los registros filtrados (misma fórmula que al cargar)
+function recomputeUtAggregates(){
+  const mc={};
+  [...new Set(utFiltered.map(r=>r.vehiculo))].forEach(v=>{
+    const m=utVehModelo[v]||'Sin modelo';
+    mc[m]=(mc[m]||0)+1;
+  });
+  utModeloCounts=mc;
+  const mm={};
+  utFiltered.forEach(r=>{(mm[r.monthKey]=mm[r.monthKey]||[]).push(r.uptime);});
+  utMonthAvgMap=mm;
+}
+// Contador, estado vacío y botones de exportación
+function updateUtFilterUi(){
+  const total=utData.length, vis=utFiltered.length;
+  const c=document.getElementById('utRowCount');
+  if(c)c.textContent='Mostrando '+vis+' de '+total+' registros';
+  const empty=!vis&&total>0;
+  const ct=document.getElementById('utContent'), em=document.getElementById('utEmpty');
+  if(ct)ct.style.display=empty?'none':'';
+  if(em)em.style.display=empty?'block':'none';
+  ['btnUtPdf','btnExportCanvaUt'].forEach(id=>{
+    const b=document.getElementById(id); if(!b)return;
+    b.disabled=!vis; b.style.opacity=vis?'':'.45'; b.style.cursor=vis?'':'not-allowed';
+    b.title=vis?'':'No hay registros con los filtros actuales';
+  });
+}
 function renderUtAll(){
+  recomputeUtAggregates();
+  updateUtFilterUi();
   renderUtKpis();
   renderTop5();
   renderUtModels(utModeloCounts);
@@ -3124,13 +3231,13 @@ function renderUtSectionGlobal(){
   if(utBarCh)utBarCh.destroy();
   const barCanvas=document.getElementById('utBarChart');
   const barH=Math.max(340,labels.length*26);
-  barCanvas.style.height=barH+'px'; barCanvas.height=barH;
+  barCanvas.parentNode.style.height=barH+'px';
 
   utBarCh=new Chart(barCanvas,{
     type:'bar',
     data:{labels,datasets:[{label:'Uptime Global (%)',data:vals,backgroundColor:colors,borderWidth:0,borderRadius:4}]},
     options:{
-      indexAxis:'y',responsive:false,maintainAspectRatio:false,
+      indexAxis:'y',responsive:true,maintainAspectRatio:false,
       plugins:{
         legend:{display:false},
         tooltip:{backgroundColor:'#181c22',borderColor:'#22282f',borderWidth:1,titleColor:'#e8edf5',bodyColor:'#6b7585',
@@ -3239,7 +3346,7 @@ function renderUtSectionByMonth(){
     heatMap[r.vehiculo][r.monthKey]=r.uptime;
   });
 
-  const colW=Math.max(80,Math.floor(160/meses.length))+'px';
+  const colW=Math.max(80,Math.floor(160/Math.max(1,meses.length)))+'px';
   const hdrCols=meses.map(m=>{const[y,mo]=m.split('-');return new Date(+y,+mo-1,1).toLocaleDateString('es-MX',{month:'short',year:'numeric'})});
 
   const tableHTML=`<table class="ut-table" id="utHeatTable">
@@ -3296,7 +3403,6 @@ function renderUtSectionTable(){
     return;
   }
   document.getElementById('utTableInfo').textContent=utFiltered.length+' registros';
-  document.getElementById('utRowCount').textContent=utFiltered.length+' filas';
   tbody.innerHTML=utFiltered.map(r=>{
     const bc=r.uptime>=90?'#005BBB':r.uptime>=70?'#4a9eff':'#e03e52';
     const bl=r.uptime>=90?'high':r.uptime>=70?'med':'low';
@@ -3314,23 +3420,41 @@ function renderUtSectionTable(){
   }).join('');
 }
 
+function _utNorm(x){return String(x==null?'':x).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();}
 function applyUtFilters(){
   const mes=document.getElementById('utFilterMes').value;
   const range=document.getElementById('utFilterRange').value;
-  const search=document.getElementById('utSearch').value.toLowerCase();
+  const search=_utNorm(document.getElementById('utSearch').value);
   utFiltered=utData.filter(r=>{
     if(mes&&r.monthKey!==mes)return false;
     if(range==='high'&&r.uptime<90)return false;
     if(range==='med'&&(r.uptime<70||r.uptime>=90))return false;
     if(range==='low'&&r.uptime>=70)return false;
-    if(search&&!r.vehiculo.toLowerCase().includes(search))return false;
+    if(search&&!_utNorm(r.vehiculo).includes(search))return false;
     return true;
   });
-  applySortUt();
+  // Orden de análisis (mes, vehículo) salvo que el usuario haya ordenado la tabla manualmente
+  if(utSortActive)applySortUt();
   renderUtAll();
 }
+function resetUtFilterControls(){
+  const m=document.getElementById('utFilterMes'), r=document.getElementById('utFilterRange'), q=document.getElementById('utSearch');
+  if(m)m.value=''; if(r)r.value=''; if(q)q.value='';
+}
+function clearUtFilters(){
+  resetUtFilterControls();
+  applyUtFilters();
+}
+document.addEventListener('DOMContentLoaded',function(){
+  const m=document.getElementById('utFilterMes'), r=document.getElementById('utFilterRange'), q=document.getElementById('utSearch');
+  if(m)m.addEventListener('change',applyUtFilters);
+  if(r)r.addEventListener('change',applyUtFilters);
+  if(q){let t=null;q.addEventListener('input',function(){clearTimeout(t);t=setTimeout(applyUtFilters,180);});}
+  ['btnUtClear','btnUtClear2'].forEach(function(id){const b=document.getElementById(id);if(b)b.addEventListener('click',clearUtFilters);});
+});
 
 function sortUt(col){
+  utSortActive=true;
   if(utSortCol===col)utSortDir*=-1; else{utSortCol=col;utSortDir=-1;}
   document.querySelectorAll('.ut-table thead th').forEach(th=>{
     th.classList.remove('sorted');
@@ -3741,6 +3865,7 @@ function pdfSemiArc(pdf, cx, cy, r, startAngle, endAngle, steps){
 
 async function triggerUtPdf(lhImg, brand){
   if(!utData.length){setUtErr('No hay datos. Carga un archivo primero.');return;}
+  if(!utFiltered.length){setUtErr('No hay registros con los filtros actuales. Ajusta o limpia los filtros para exportar.');return;}
   const {jsPDF}=window.jspdf;
   const btn=document.getElementById('btnUtPdf');
   btn.disabled=true;
@@ -3793,12 +3918,12 @@ async function triggerUtPdf(lhImg, brand){
     };
 
     /* ── Datos ── */
-    const vehs    = [...new Set(utData.map(r=>r.vehiculo))];
-    const meses   = [...new Set(utData.map(r=>r.monthKey))].sort();
-    const avgUp   = utData.reduce((a,b)=>a+b.uptime,0)/utData.length;
-    const highN   = utData.filter(r=>r.uptime>=90).length;
-    const medN    = utData.filter(r=>r.uptime>=70&&r.uptime<90).length;
-    const lowN    = utData.filter(r=>r.uptime<70).length;
+    const vehs    = [...new Set(utFiltered.map(r=>r.vehiculo))];
+    const meses   = [...new Set(utFiltered.map(r=>r.monthKey))].sort();
+    const avgUp   = utFiltered.reduce((a,b)=>a+b.uptime,0)/utFiltered.length;
+    const highN   = utFiltered.filter(r=>r.uptime>=90).length;
+    const medN    = utFiltered.filter(r=>r.uptime>=70&&r.uptime<90).length;
+    const lowN    = utFiltered.filter(r=>r.uptime<70).length;
     const fmtM=mk=>{const[y,m]=mk.split('-');return new Date(+y,+m-1,1).toLocaleDateString('es-MX',{month:'short',year:'2-digit'});};
     const periodoStr=meses.length===1?fmtM(meses[0]):fmtM(meses[0])+' - '+fmtM(meses[meses.length-1]);
 
@@ -3834,7 +3959,7 @@ async function triggerUtPdf(lhImg, brand){
       {v:String(vehs.length),   lbl:'Total Vehiculos',     sub:'analizados',         rgb:B1},
       {v:String(meses.length),  lbl:'Meses Analizados',    sub:periodoStr,            rgb:B2},
       {v:avgUp.toFixed(1)+'%',  lbl:'Uptime Prom. Flota',  sub:'promedio global',     rgb:avgUp>=90?GN:avgUp>=70?AMBER:RD},
-      {v:String(highN),         lbl:'Uptime >=90%',        sub:((highN/utData.length)*100).toFixed(0)+'% del total', rgb:GN},
+      {v:String(highN),         lbl:'Uptime >=90%',        sub:((highN/utFiltered.length)*100).toFixed(0)+'% del total', rgb:GN},
       {v:String(lowN),          lbl:'Uptime <70%',         sub:'requieren atencion',  rgb:lowN>0?RD:GN},
     ].forEach(function(item,i){
       kpi(M+i*(KW5+KG),curY,KW5,KH,item.v,item.lbl,item.sub,item.rgb);
@@ -3845,9 +3970,9 @@ async function triggerUtPdf(lhImg, brand){
     sec('Distribucion de Uptime por Nivel de Servicio');
     const DW=(UW-KG*2)/3,DH=26;
     [
-      {v:String(highN), pct:((highN/utData.length)*100).toFixed(1)+'%', lbl:'>=90% ALTO',  rgb:GN,  bg:[232,248,240]},
-      {v:String(medN),  pct:((medN/utData.length)*100).toFixed(1)+'%',  lbl:'70-90% MEDIO',rgb:B2,  bg:[232,239,248]},
-      {v:String(lowN),  pct:((lowN/utData.length)*100).toFixed(1)+'%',  lbl:'<70% BAJO',   rgb:RD,  bg:[248,232,234]},
+      {v:String(highN), pct:((highN/utFiltered.length)*100).toFixed(1)+'%', lbl:'>=90% ALTO',  rgb:GN,  bg:[232,248,240]},
+      {v:String(medN),  pct:((medN/utFiltered.length)*100).toFixed(1)+'%',  lbl:'70-90% MEDIO',rgb:B2,  bg:[232,239,248]},
+      {v:String(lowN),  pct:((lowN/utFiltered.length)*100).toFixed(1)+'%',  lbl:'<70% BAJO',   rgb:RD,  bg:[248,232,234]},
     ].forEach(function(item,i){
       const dx=M+i*(DW+KG);
       pdf.setFillColor(...item.bg);pdf.setDrawColor(...item.rgb);pdf.setLineWidth(1.5);
@@ -4078,11 +4203,12 @@ function buildReportPayload(tabId) {
 
   if (tabId === 'uptime') {
     if (!utData || !utData.length) throw new Error('Sin datos de uptime. Carga un archivo primero.');
-    var vehs     = new Set(utData.map(function(r){ return r.vehiculo; })).size;
-    var avgUp    = (utData.reduce(function(a,b){ return a+b.uptime; }, 0) / utData.length).toFixed(1);
-    var highN    = utData.filter(function(r){ return r.uptime >= 90; }).length;
-    var lowN     = utData.filter(function(r){ return r.uptime < 70; }).length;
-    var meses    = [...new Set(utData.map(function(r){ return r.monthKey; }))].sort();
+    if (!utFiltered.length) throw new Error('No hay registros con los filtros actuales. Ajusta o limpia los filtros para exportar.');
+    var vehs     = new Set(utFiltered.map(function(r){ return r.vehiculo; })).size;
+    var avgUp    = (utFiltered.reduce(function(a,b){ return a+b.uptime; }, 0) / utFiltered.length).toFixed(1);
+    var highN    = utFiltered.filter(function(r){ return r.uptime >= 90; }).length;
+    var lowN     = utFiltered.filter(function(r){ return r.uptime < 70; }).length;
+    var meses    = [...new Set(utFiltered.map(function(r){ return r.monthKey; }))].sort();
     return {
       titulo_reporte   : 'Reporte de Uptime Mensual',
       fecha_generacion : today,
