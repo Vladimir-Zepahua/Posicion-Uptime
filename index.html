@@ -127,6 +127,7 @@ header{padding:32px 0 24px;border-bottom:1px solid var(--brd);margin-bottom:40px
 @media(max-width:480px){.two-col{grid-template-columns:1fr}}
 .hint{font-size:11px;color:var(--acc);background:rgba(0,229,160,.07);border:1px solid rgba(0,229,160,.15);border-radius:6px;padding:8px 12px;margin-bottom:14px;display:none}
 .hint.show{display:block}
+.hint.warn{color:#ffd36e;background:rgba(224,138,0,.12);border-color:rgba(224,138,0,.4)}
 .btn-go{width:100%;padding:14px;background:var(--acc);color:#0a0c10;border:none;border-radius:8px;font-family:'Montserrat',sans-serif;font-size:14px;font-weight:700;cursor:pointer;transition:all .2s;margin-top:6px}
 .btn-go:hover{background:#1a6fcc;box-shadow:0 8px 24px rgba(0,91,187,.35)}
 
@@ -1844,6 +1845,7 @@ td{padding:10px 16px}
             style="background:linear-gradient(135deg,#1a7fff,#0046cc);color:#fff;font-family:'Montserrat',sans-serif;font-size:14px;font-weight:800;padding:14px 40px;border:none;border-radius:10px;cursor:pointer;letter-spacing:.5px;box-shadow:0 4px 20px rgba(0,91,187,.4)">
       ⚡ CALCULAR UPTIME
     </button>
+    <div id="detectInfo" style="display:none;margin:14px auto 0;max-width:420px;text-align:left;font-size:12px;line-height:1.6;color:#9fffd6;background:rgba(0,229,160,.07);border:1px solid rgba(0,229,160,.25);border-radius:8px;padding:10px 14px"></div>
   </div>
 
   <!-- Hidden file inputs -->
@@ -2267,6 +2269,111 @@ function isRef(d){
 function fmtDate(d){return d?d.toLocaleDateString('es-MX',{day:'2-digit',month:'2-digit',year:'numeric'}):'Sin registro'}
 function pct(n,d){return d?((n/d)*100).toFixed(1)+'%':'—'}
 
+// ── MEJORA 01: DETECCIÓN AUTOMÁTICA DE COLUMNAS (Uptime del Día) ───────────────
+// Alias de encabezados (ya normalizados con normHdr: sin acentos/espacios/símbolos, minúsculas)
+var POS_ALIASES = {
+  eco:     ['eco','economico','numeconomico','noeconomico','numeroeconomico','unidad','numunidad','numerounidad'],
+  gps:     ['gps','gpsmodem','fechagps','gpsdate','lastgps','gpsfecha','fechahoragps','ultimafechagps','lastgpsdate'],
+  dashcam: ['drivercoach','dashcam','camara','camera','fechacamara','cameradate','fechadashcam','dashcamdate','ultimacamara','lastcamera','lastcameradate','fechahoracamara']
+};
+function normHdr(s){ return String(s==null?'':s).normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/[^a-z0-9]/g,''); }
+// Columnas indicador (__stPosition, __dashcamPosition, ...) NUNCA son fecha
+function isFlagHeader(h){ var t=String(h).trim(); return /^_/.test(t) || /position$/.test(normHdr(t)); }
+
+// Parser ESTRICTO de fecha para Posiciones: devuelve Date (00:00) o null. No adivina.
+function parsePosDate(v){
+  var d=null;
+  function ok(y,mo,da){ if(y<1990||y>2100||mo<1||mo>12||da<1||da>31) return null;
+    var x=new Date(y,mo-1,da); return (x.getFullYear()===y&&x.getMonth()===mo-1&&x.getDate()===da)?x:null; }
+  if(v instanceof Date){ if(isNaN(v)) return null; d=new Date(v.getFullYear(),v.getMonth(),v.getDate()); return ok(d.getFullYear(),d.getMonth()+1,d.getDate()); }
+  if(typeof v==='number'){ if(!(v>20000&&v<80000)) return null; var xd=new Date(Math.round((v-25569)*86400*1000));
+    return ok(xd.getUTCFullYear(),xd.getUTCMonth()+1,xd.getUTCDate()); }
+  var s=String(v==null?'':v).trim(); if(!s) return null;
+  var m=s.match(/^(\d{4})[\-\/\.](\d{1,2})[\-\/\.](\d{1,2})(?:$|[\sT,\-]|\D)/);
+  if(m) return ok(+m[1],+m[2],+m[3]);
+  m=s.match(/^(\d{1,2})[\-\/\.](\d{1,2})[\-\/\.](\d{2}|\d{4})(?:$|[\sT,\-]|\D)/);
+  if(m){ var y=+m[3]; if(y<100) y+=2000; return ok(y,+m[2],+m[1]); }
+  return null;
+}
+// Clasifica una celda: 'empty' | 'na' | 'dash' | 'bool' | 'date' | 'other'
+function posCellKind(raw){
+  if(raw===null||raw===undefined) return 'empty';
+  if(typeof raw==='boolean') return 'bool';
+  if(raw instanceof Date||typeof raw==='number') return parsePosDate(raw)?'date':'other';
+  var t=String(raw).trim();
+  if(t==='') return 'empty';
+  if(/^(true|false|verdadero|falso)$/i.test(t)) return 'bool';
+  if(/^n\/?a$/i.test(t)) return 'na';
+  if(/^[-–—]$/.test(t)) return 'dash';
+  return parsePosDate(t)?'date':'other';
+}
+function classifyPosValue(raw){
+  var k=posCellKind(raw);
+  return { na:k==='na', dash:k==='dash', empty:k==='empty', date:(k==='date'?parsePosDate(raw):null) };
+}
+function profilePosCol(col, rowsArr){
+  var p={n:0,date:0,na:0,dash:0,empty:0,bool:0,other:0};
+  var lim=Math.min(rowsArr.length,5000);
+  for(var i=0;i<lim;i++){ p.n++; p[posCellKind(rowsArr[i][col])]++; }
+  var ne=p.n-p.empty;
+  // Columna de fecha válida: sin booleanos, casi sin valores no reconocidos y con algún dato reconocible
+  p.valid = ne>0 && p.bool===0 && p.other<=Math.floor(ne*0.05) && (p.date+p.na+p.dash)>0;
+  return p;
+}
+// Detecta ECO / GPS / Dashcam por alias de encabezado + validación de contenido.
+// confident=true solo si las 3 columnas se identificaron sin ambigüedad.
+function detectPosColumns(colsArr, rowsArr){
+  var res={pick:{eco:'',gps:'',dashcam:''}, confident:false, issues:[], profiles:{}};
+  var cand={eco:[],gps:[],dashcam:[]};
+  (colsArr||[]).forEach(function(c){
+    if(isFlagHeader(c)) return;
+    var h=normHdr(c);
+    ['eco','gps','dashcam'].forEach(function(r){ var i=POS_ALIASES[r].indexOf(h); if(i>=0) cand[r].push({col:c,pri:i}); });
+  });
+  // ECO: contenido no vacío; si hay varios, gana la mejor prioridad de alias (empate = ambiguo)
+  var ecoOk=cand.eco.filter(function(x){ var p=profilePosCol(x.col,rowsArr); res.profiles[x.col]=p; return p.n-p.empty>0; })
+                    .sort(function(a,b){return a.pri-b.pri;});
+  var ecoAmb=false;
+  if(ecoOk.length){ res.pick.eco=ecoOk[0].col; if(ecoOk.length>1&&ecoOk[1].pri===ecoOk[0].pri) ecoAmb=true; }
+  ['gps','dashcam'].forEach(function(r){
+    var ok=cand[r].filter(function(x){ var p=profilePosCol(x.col,rowsArr); res.profiles[x.col]=p; return p.valid&&x.col!==res.pick.eco; });
+    if(!cand[r].length) res.issues.push(r+': sin encabezado reconocible');
+    else if(!ok.length) res.issues.push(r+': el contenido de "'+cand[r][0].col+'" no parece fecha');
+    else { res.pick[r]=ok[0].col; if(ok.length>1) res.issues.push(r+': varias columnas candidatas ('+ok.map(function(x){return x.col}).join(', ')+')'); }
+  });
+  if(!res.pick.eco) res.issues.push('eco: sin encabezado reconocible');
+  if(ecoAmb) res.issues.push('eco: varias columnas candidatas');
+  if(res.pick.gps&&res.pick.gps===res.pick.dashcam) res.issues.push('GPS y Dashcam apuntan a la misma columna');
+  res.confident = !!(res.pick.eco&&res.pick.gps&&res.pick.dashcam&&!res.issues.length);
+  return res;
+}
+// Validación final del mapeo (botón Procesar y modo automático). Devuelve lista de errores.
+function validatePosMapping(map, rowsArr){
+  var e=[];
+  if(!map.eco) e.push('Selecciona la columna ECO (identificador de unidad).');
+  if(!map.gps) e.push('Selecciona la columna de fecha y hora GPS.');
+  if(!map.cam) e.push('No se pudo identificar la columna de Dashcam/Cámara: selecciónala manualmente (no se usa la fecha GPS como cámara).');
+  if(map.gps&&map.cam&&map.gps===map.cam) e.push('GPS y Cámara no pueden ser la misma columna.');
+  if(map.eco&&(map.eco===map.gps||map.eco===map.cam)) e.push('La columna ECO no puede ser la misma que GPS o Cámara.');
+  [['GPS',map.gps],['Cámara',map.cam]].forEach(function(x){
+    if(!x[1]) return; var p=profilePosCol(x[1],rowsArr);
+    if(p.bool>0) e.push('La columna "'+x[1]+'" ('+x[0]+') contiene valores booleanos (VERDADERO/FALSO), no fechas.');
+    else if(!p.valid) e.push('La columna "'+x[1]+'" ('+x[0]+') no contiene fechas reconocibles.');
+  });
+  return e;
+}
+function showDetectInfo(map, mode){
+  var el=document.getElementById('detectInfo'); if(!el) return;
+  function esc(t){ return String(t).replace(/&/g,'&amp;').replace(/</g,'&lt;'); }
+  el.innerHTML='<div style="font-weight:700;margin-bottom:4px">✓ Columnas '+(mode==='auto'?'identificadas automáticamente':'confirmadas')+':</div>'
+    +'<div>• ECO: '+esc(map.eco)+'</div><div>• GPS: '+esc(map.gps)+'</div><div>• Dashcam: '+esc(map.cam)+'</div>'
+    +'<a href="#" id="detectChange" style="color:#7fd6ff;font-size:11px">Cambiar columnas</a>';
+  el.style.display='block';
+  var a=document.getElementById('detectChange'); if(a) a.onclick=function(ev){ ev.preventDefault(); reopenColumnSelector(); };
+}
+function clearDetectInfo(){ var el=document.getElementById('detectInfo'); if(el){ el.style.display='none'; el.innerHTML=''; } }
+function reopenColumnSelector(){ if(_colsPos&&_colsPos.length){ cols=_colsPos; openModal(); } }
+
 // ── STATE ──────────────────────────────────────────────────────────────────────
 let rows=[],cols=[],mEco='',mGps='',mCam='';
 let gMini=null,cMini=null,gpsDonutCh=null,camDonutCh=null,mainCh=null;
@@ -2318,28 +2425,25 @@ function openModal(){
   const html=opts.map(c=>`<option value="${c==='— Seleccionar —'?'':c}">${c}</option>`).join('');
   ['sEco','sGps','sCam'].forEach(function(id){ var el=document.getElementById(id); if(el) el.innerHTML=html; });
   var _chips=document.getElementById('chips'); if(_chips) _chips.innerHTML=cols.map(c=>`<span class="chip">${c}</span>`).join('');
-  const eG=cols.find(c=>/^eco$/i.test(c.trim()))
+  var _src=(_rowsUnidades&&_rowsPosiciones)?_rowsPosiciones:rows;
+  var _det=detectPosColumns(cols,_src||[]);
+  const eG=_det.pick.eco
+           ||cols.find(c=>/^eco$/i.test(c.trim()))
            ||cols.find(c=>/^#.*econ/i.test(c.trim()))
-           ||cols.find(c=>/eco|unidad|id.unit|asset.id/i.test(c))
-           ||cols.find(c=>/^id$/i.test(c.trim()))
            ||'';
-  // GPS: prefer columns with 'gps' and a date-like name, NOT the ECO column
-  const gG=cols.find(c=>c!==eG&&(/^gps$/i.test(c.trim())||/gps.*fecha|fecha.*gps|gps.*date|last.*gps/i.test(c)))
-           ||cols.find(c=>c!==eG&&/gps/i.test(c))
-           ||cols.find(c=>c!==eG&&/fecha|date|time|hora/i.test(c))
-           ||'';
-  // CAM: prefer columns with 'cam/camera' not already used
-  const cG=cols.find(c=>c!==eG&&c!==gG&&(/^c[aá]mara$/i.test(c.trim())||/cam.*fecha|fecha.*cam/i.test(c)))
-           ||cols.find(c=>c!==eG&&c!==gG&&/c[aá]mara|camara|camera/i.test(c))
-           ||cols.find(c=>c!==eG&&c!==gG&&/fecha|date|time|hora/i.test(c))
-           ||gG; // fallback: same as GPS if only one date column
-  if(eG){ var _ssEco=document.getElementById('sEco'); if(_ssEco) _ssEco.value=eG; }
-  if(gG){ var _ssGps=document.getElementById('sGps'); if(_ssGps) _ssGps.value=gG; }
-  if(cG){ var _ssCam=document.getElementById('sCam'); if(_ssCam) _ssCam.value=cG; }
+  // Sugerencias para el selector: solo columnas con encabezado compatible y contenido de fecha (nunca booleanas ni fecha GPS como cámara)
+  function _sug(re,not){ return cols.find(c=>c!==eG&&c!==not&&!isFlagHeader(c)&&re.test(normHdr(c))&&profilePosCol(c,_src||[]).valid)||''; }
+  const gG=_det.pick.gps||_sug(/gps/,'');
+  const cG=_det.pick.dashcam||_sug(/cam|coach|dash/,gG);
+  var _ssEco=document.getElementById('sEco'), _ssGps=document.getElementById('sGps'), _ssCam=document.getElementById('sCam');
+  if(_ssEco) _ssEco.value=eG; if(_ssGps) _ssGps.value=gG; if(_ssCam) _ssCam.value=cG;
   const det=[eG&&`ECO→"${eG}"`,gG&&`GPS→"${gG}"`,cG&&`Cámara→"${cG}"`].filter(Boolean);
   const hint=document.getElementById('hint');
-  if(det.length && hint){hint.textContent='✓ Detectado: '+det.join(' · ');hint.classList.add('show')}
-  else if(hint) hint.classList.remove('show');
+  if(hint){
+    hint.classList.remove('warn');
+    if(_det.confident){ hint.textContent='✓ Detectado: '+det.join(' · '); hint.classList.add('show'); }
+    else { hint.textContent='⚠ Revisa y confirma las columnas'+(det.length?' (sugerido: '+det.join(' · ')+')':'')+'. '+(_det.issues.length?_det.issues.join('; ')+'.':''); hint.classList.add('show','warn'); }
+  }
   var _mb = document.getElementById('modalBg'); if(_mb) _mb.classList.add('show');
 }
 
@@ -2629,20 +2733,24 @@ function _initUtListeners() {
     mEco = sEco ? sEco.value : '';
     mGps = sGps ? sGps.value : '';
     mCam = sCam ? sCam.value : '';
-    if (!mEco) {
-      setErr('Selecciona al menos la columna ECO (identificador de unidad).');
-      return;
-    }
-    // GPS and CAM can share a column if the file has a single date field.
-    // Only require ECO to be different from position columns.
-    if (mGps && mEco === mGps) {
-      setErr('La columna ECO no puede ser la misma que la columna GPS. Por favor selecciona columnas diferentes.');
-      return;
+    var _two = !!(_rowsUnidades && _rowsPosiciones);
+    var _hh = document.getElementById('hint');
+    if (_two) {
+      // Dos archivos: GPS y Cámara son obligatorios, distintos y deben contener fechas
+      var _errs = validatePosMapping({eco:mEco, gps:mGps, cam:mCam}, _rowsPosiciones);
+      if (_errs.length) {
+        if (_hh) { _hh.textContent = '⚠ ' + _errs.join(' '); _hh.classList.add('show','warn'); }
+        return;
+      }
+    } else {
+      if (!mEco) { setErr('Selecciona al menos la columna ECO (identificador de unidad).'); return; }
+      if (mGps && mEco === mGps) { setErr('La columna ECO no puede ser la misma que la columna GPS. Por favor selecciona columnas diferentes.'); return; }
     }
     console.log('[btnGo] Columnas → ECO:', mEco, '| GPS:', mGps || '(sin selección)', '| CAM:', mCam || '(sin selección)');
     var mb = document.getElementById('modalBg');
     if (mb) mb.classList.remove('show');
     clrErr();
+    if (_two) showDetectInfo({eco:mEco, gps:mGps, cam:mCam}, 'manual');
     // Route: two-file mode OR single-file mode
     if (_rowsUnidades && _rowsPosiciones) {
       console.log('[btnGo] Modo dos archivos → processDoble()');
@@ -4460,6 +4568,7 @@ function loadPosiciones(file) {
 }
 
 function _checkBothReady() {
+  clearDetectInfo();
   var ready = _rowsUnidades && _rowsPosiciones;
   var el = document.getElementById('dzBothReady');
   if (el) el.style.display = ready ? '' : 'none';
@@ -4483,44 +4592,21 @@ function openModalDoble() {
               '| _rowsPosiciones:', _rowsPosiciones.length,
               '| _colsPos:', _colsPos);
   var c = _colsPos;
-
-  // Auto-detect ECO column
-  mEco = c.find(function(k){ return /^eco$/i.test(k.trim()); })
-      || c.find(function(k){ return /^#.*econ/i.test(k.trim()); })
-      || c.find(function(k){ return /eco|unidad|id.unit|asset/i.test(k); })
-      || c[0];
-
-  // Auto-detect GPS date column
-  mGps = c.find(function(k){ return /^gps$/i.test(k.trim()); })
-      || c.find(function(k){ return /gps.*fech|fech.*gps|gps.*date|last.*gps/i.test(k); })
-      || c.find(function(k){ return /gps/i.test(k); })
-      || '';
-
-  // Auto-detect Camera date column
-  mCam = c.find(function(k){ return /^c[aá]mara$/i.test(k.trim()); })
-      || c.find(function(k){ return /cam.*fech|fech.*cam|cam.*date|last.*cam/i.test(k); })
-      || c.find(function(k){ return /c[aá]mara|camara|camera|cam/i.test(k) && !/^eco/i.test(k); })
-      || '';
-
-  console.log('[Auto-detect] Columnas → ECO:', mEco, '| GPS:', mGps, '| CAM:', mCam);
-  console.log('[Auto-detect] Todas las columnas disponibles:', c);
-
-  if (!mEco) {
-    setErr('No se pudo detectar la columna ECO/Unidad en el archivo de Posiciones. ' +
-           'Columnas disponibles: ' + c.join(', '));
-    return;
+  // MEJORA 01: detección por alias de encabezado + validación de contenido.
+  var det = detectPosColumns(c, _rowsPosiciones);
+  console.log('[Auto-detect]', JSON.stringify(det.pick), '| confiable:', det.confident, '| avisos:', det.issues);
+  if (det.confident) {
+    mEco = det.pick.eco; mGps = det.pick.gps; mCam = det.pick.dashcam;
+    var errs = validatePosMapping({eco:mEco, gps:mGps, cam:mCam}, _rowsPosiciones);
+    if (!errs.length) {
+      clrErr();
+      showDetectInfo({eco:mEco, gps:mGps, cam:mCam}, 'auto');
+      processDoble();
+      return;
+    }
   }
-
-  // If GPS or CAM not detected, show the column selector modal so user can pick
-  if (!mGps || !mCam) {
-    console.log('[Auto-detect] GPS o CAM no detectados — mostrando modal de selección');
-    cols = _colsPos;
-    openModal();
-    return;
-  }
-
-  // Auto-detection complete — show modal so user can VERIFY columns
-  // This prevents wrong column mapping that causes all cameras to show offline
+  // Sin detección confiable / ambigüedad: el usuario confirma o corrige en el selector
+  clearDetectInfo();
   cols = _colsPos;
   openModal();
 }
@@ -4544,42 +4630,19 @@ function processDoble() {
       if (!mEco) {
         throw new Error('No se detectó la columna ECO/Unidad. Por favor selecciona la columna del identificador de unidad.');
       }
-      // If mGps or mCam not set, use mEco-adjacent columns or leave blank (handled downstream)
-      if (!mGps) mGps = '';
-      if (!mCam) mCam = mGps; // fallback: use GPS date for CAM if no CAM column
+      var _mapErrs = validatePosMapping({eco:mEco, gps:mGps, cam:mCam}, _rowsPosiciones);
+      if (_mapErrs.length) throw new Error(_mapErrs.join(' '));
 
       console.log('[1] processDoble INICIO');
       console.log('[2] ECO col:', mEco, '| GPS col:', mGps, '| CAM col:', mCam);
       console.log('[3] Vehículos:', _rowsUnidades ? _rowsUnidades.length : 'NULL');
       console.log('[4] Posiciones:', _rowsPosiciones ? _rowsPosiciones.length : 'NULL');
 
-      function isNA(raw)  { return /^n\/a$/i.test(String(raw).trim()); }
-      function isDash(raw){ return String(raw).trim() === '-'; }
-
-      // Compute reference date = most recent date in GPS column
-      // This ensures files with old dates still show correct Online/Offline
-      var allDates = [];
-      _rowsPosiciones.forEach(function(row){
-        var raw = String(row[mGps]||'').trim();
-        if (!isNA(raw) && !isDash(raw)) {
-          var d = parseDate(raw);
-          if (d) allDates.push(d);
-        }
-      });
-      if (allDates.length) {
-        allDates.sort(function(a,b){return b-a;});
-        _refDate = allDates[0];
-        console.log('[processDoble] Fecha más reciente en Posiciones:', _refDate.toDateString(),
-                    '| TODAY:', TODAY.toDateString(),
-                    '| Usando', (_refDate.getTime()===TODAY.getTime()||(Math.abs(_refDate-TODAY)<86400000)) ? 'TODAY' : 'fecha del archivo');
-      } else {
-        _refDate = TODAY;
-      }
-
       // Build ECO lookup from Unidades (tractocamiones only)
       // Detect ECO column in Unidades file
       var uKeys   = Object.keys(_rowsUnidades[0]);
-      var colUEco = uKeys.find(function(k){ return /^eco$/i.test(k.trim()); })
+      var colUEco = uKeys.find(function(k){ return !isFlagHeader(k) && POS_ALIASES.eco.indexOf(normHdr(k)) >= 0; })
+                 || uKeys.find(function(k){ return /^eco$/i.test(k.trim()); })
                  || uKeys.find(function(k){ return /eco|unidad|placa|econ/i.test(k); })
                  || uKeys[0];
 
@@ -4591,25 +4654,42 @@ function processDoble() {
 
       console.log('[processDoble] ECOs válidos (tractocamiones):', Object.keys(validEcos).length);
 
+      // Fecha de corte común = fecha válida más reciente entre las columnas GPS y Dashcam.
+      // Cada columna se lee de forma independiente (N/A, "-", vacíos y valores no reconocidos se ignoran);
+      // calculada SOLO con los ECO de tractocamiones; la fecha GPS nunca sustituye a la de cámara: solo se comparte el corte para evaluar ambos equipos.
+      var maxGps = null, maxCam = null;
+      _rowsPosiciones.forEach(function(row){
+        // Solo tractocamiones (ECO presente en Unidades filtrado por Tipo): otros vehículos no afectan el corte
+        var _e = String(row[mEco] == null ? '' : row[mEco]).trim().toLowerCase();
+        if (!_e || !validEcos[_e]) return;
+        var dg = classifyPosValue(row[mGps]).date;
+        if (dg && (!maxGps || dg > maxGps)) maxGps = dg;
+        var dc = classifyPosValue(row[mCam]).date;
+        if (dc && (!maxCam || dc > maxCam)) maxCam = dc;
+      });
+      _refDate = TODAY;
+      console.log('[processDoble] Fecha más reciente GPS:', maxGps ? maxGps.toDateString() : '—',
+                  '| Dashcam:', maxCam ? maxCam.toDateString() : '—',
+                  '| Corte común:', _refDate.toDateString());
+
       // Process Posiciones, only for ECOs in validEcos
       var units = _rowsPosiciones.map(function(row) {
         var eco    = String(row[mEco]  ||'').trim();
-        var gpsRaw = String(row[mGps]  ||'').trim();
-        var camRaw = String(row[mCam]  ||'').trim();
+        var gpsRaw = String(row[mGps] == null ? '' : row[mGps]).trim();
+        var camRaw = String(row[mCam] == null ? '' : row[mCam]).trim();
 
         // Skip if ECO not in tractocamiones list
         if (eco && !validEcos[eco.toLowerCase()]) return null;
         if (!eco) return null;
 
-        var gpsNA   = isNA(gpsRaw);
-        var gpsDash = !gpsNA && isDash(gpsRaw);
-        var gpsDate = (!gpsNA && !gpsDash) ? parseDate(gpsRaw) : null;
-        var gpsOk   = !gpsNA && !gpsDash && isRef(gpsDate);
+        // GPS y Dashcam se evalúan de forma independiente (vacío/booleano/no reconocido NO se asume N/A)
+        var gc = classifyPosValue(row[mGps]);
+        var gpsNA = gc.na, gpsDash = gc.dash, gpsDate = gc.date;
+        var gpsOk = !!(gpsDate && isRef(gpsDate));
 
-        var camNA   = isNA(camRaw);
-        var camDash = !camNA && isDash(camRaw);
-        var camDate = (!camNA && !camDash) ? parseDate(camRaw) : null;
-        var camOk   = !camNA && !camDash && isRef(camDate);
+        var cc = classifyPosValue(row[mCam]);
+        var camNA = cc.na, camDash = cc.dash, camDate = cc.date;
+        var camOk = !!(camDate && isRef(camDate));
         // Debug log removed (units not in scope inside map callback)
 
         return { eco, gpsRaw, camRaw, gpsDate, camDate,
