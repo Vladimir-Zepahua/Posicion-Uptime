@@ -16,7 +16,7 @@ def new_page(p,html):
     b=p.chromium.launch(); pg=b.new_page(timezone_id=os.environ.get('TZ_TEST','UTC')); errs=[]
     pg.on('pageerror',lambda e:errs.append(str(e)))
     pg.route('**/*',lambda r: route(r) if r.request.url.startswith('https://') else r.continue_())
-    pg.goto('file://'+html); pg.wait_for_timeout(800)
+    pg.goto('file://'+os.path.abspath(html)); pg.wait_for_timeout(800)
     return b,pg,errs
 if __name__=='__main__':
     with sync_playwright() as p:
