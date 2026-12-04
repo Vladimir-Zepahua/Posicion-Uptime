@@ -319,7 +319,17 @@ td{padding:10px 16px}
   .ut-chart-scroll{max-height:520px;overflow-y:auto}
   .ut-mut{font-size:11px;color:var(--mut)}
   .ut-kpi-row2{grid-template-columns:repeat(2,1fr)}
-  .ut-table-wrap .ut-scroll{overflow-x:auto}
+  /* ── Encabezados fijos (Detalle global, Heatmap, Detalle por vehículo y mes) ──
+     Cada tabla tiene su propio contenedor con scroll vertical (altura limitada) y horizontal.
+     border-collapse:separate + border-spacing:0 evita que el borde del encabezado se desplace en sticky. */
+  .ut-table-wrap .ut-scroll{overflow:auto;max-height:520px;position:relative}
+  .ut-table-wrap .ut-table{border-collapse:separate;border-spacing:0}
+  .ut-table-wrap .ut-table thead th{position:sticky;top:0;z-index:5;
+    background-color:var(--sur2) !important;
+    background-image:linear-gradient(rgba(0,60,140,.5),rgba(0,60,140,.5)) !important; /* tinte azul sobre fondo sólido */
+    border-bottom:1px solid var(--brd)}
+  .ut-table-wrap .ut-table tbody td{border-bottom:1px solid rgba(255,255,255,.03)}
+  .ut-table-wrap .ut-table tbody tr:last-child td{border-bottom:none}
   @media(max-width:640px){
     .ut-fgroup{min-width:100%}.ut-clear{width:100%;align-self:stretch}.ut-count{margin-left:0;width:100%}
     .ut-kpi-row2{grid-template-columns:1fr}
