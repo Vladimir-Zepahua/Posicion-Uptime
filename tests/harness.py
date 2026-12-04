@@ -1,0 +1,28 @@
+import json,glob,os
+HERE=os.path.dirname(os.path.abspath(__file__))
+HTML_DEFAULT=os.environ.get('UT_HTML',os.path.join(HERE,'..','index.html'))
+FIX=os.environ.get('UT_FIXTURES',os.path.join(HERE,'fixtures'))+os.sep
+os.makedirs(FIX,exist_ok=True)
+from playwright.sync_api import sync_playwright
+LIBS=os.environ.get('UT_LIBS','')  # carpeta node_modules local opcional; vacío = CDN
+MAP={'xlsx.full.min.js':'xlsx/dist/xlsx.full.min.js','chart.umd.min.js':'chart.js/dist/chart.umd.js','html2canvas.min.js':'html2canvas/dist/html2canvas.min.js','jspdf.umd.min.js':'jspdf/dist/jspdf.umd.min.js','dexie.min.js':'dexie/dist/dexie.min.js'}
+def route(r):
+    u=r.request.url
+    for k,v in MAP.items():
+        if LIBS and u.endswith(k): return r.fulfill(path=os.path.join(LIBS,v),content_type='application/javascript')
+    return r.continue_() if not LIBS else r.abort()
+def new_page(p,html):
+    import os
+    b=p.chromium.launch(); pg=b.new_page(timezone_id=os.environ.get('TZ_TEST','UTC')); errs=[]
+    pg.on('pageerror',lambda e:errs.append(str(e)))
+    pg.route('**/*',lambda r: route(r) if r.request.url.startswith('https://') else r.continue_())
+    pg.goto('file://'+html); pg.wait_for_timeout(800)
+    return b,pg,errs
+if __name__=='__main__':
+    with sync_playwright() as p:
+        b,pg,errs=new_page(p,HTML_DEFAULT)
+        print(errs)
+        print(pg.evaluate("""()=>({u:!!document.getElementById('fileInputUnidades'),vis:getComputedStyle(document.getElementById('dzBothReady')).display,
+         fns:['goTo','showPage','showModule','homeGoToMenu','navTo','showSection'].filter(f=>typeof window[f]==='function'),
+         btns:[...document.querySelectorAll('[onclick]')].map(e=>e.getAttribute('onclick')).filter(o=>/show|go|nav|open/i.test(o)).slice(0,25)})"""))
+        b.close()
