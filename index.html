@@ -2869,6 +2869,13 @@ function loadUt(file){
       // raw:true → dates come as numeric Excel serials (e.g. 46061) → parseDate handles correctly
       const raw=XLSX.utils.sheet_to_json(sheet,{defval:'',raw:true});
       if(!raw.length)throw new Error('El archivo está vacío.');
+      if(ext==='csv'){
+        // En CSV, SheetJS interpreta la coma como separador de miles ("95,5%" -> 9.55).
+        // Se conserva el texto original solo de la columna % Conectado para que normalizeUtPct lo interprete.
+        const txt=XLSX.utils.sheet_to_json(XLSX.read(e.target.result,{type:'string',raw:true}).Sheets[wb.SheetNames[0]],{defval:'',raw:true});
+        const cp=_utPctColumn(Object.keys(raw[0]));
+        if(txt.length===raw.length)raw.forEach((row,i)=>{ if(cp in row&&cp in txt[i])row[cp]=txt[i][cp]; });
+      }
       processUptime(raw);
     }catch(err){setLoader(false);setUtErr('Error al leer: '+err.message)}
   };
@@ -2876,14 +2883,50 @@ function loadUt(file){
   ext==='csv'?r.readAsText(file):r.readAsArrayBuffer(file);
 }
 
+// ── Normalización de % Conectado (Uptime Mensual) ───────────────────────────
+// Devuelve {ok:true,value} con la proporción 0–1, o {ok:false,reason} si el valor es inválido.
+// Reglas: número 0–1 = proporción (1 = 100%); número >1 y <=100 = porcentaje (/100);
+// texto con '%' = siempre porcentaje; acepta coma decimal ("0,95", "95,5%").
+// Negativos, >100, vacíos o no numéricos son inválidos: no se ajustan a 0 ni a 100.
+function normalizeUtPct(raw){
+  let num, isPct=false;
+  if(typeof raw==='number'){
+    if(!isFinite(raw))return {ok:false,reason:'no_numerico'};
+    num=raw;
+  }else if(typeof raw==='string'){
+    const t=raw.trim();
+    if(t==='')return {ok:false,reason:'vacio'};
+    const m=t.match(/^([+-]?(?:\d+(?:[.,]\d+)?|[.,]\d+))\s*(%?)$/);
+    if(!m)return {ok:false,reason:'no_numerico'};
+    num=parseFloat(m[1].replace(',','.'));
+    isPct=m[2]==='%';
+  }else if(raw===null||raw===undefined){
+    return {ok:false,reason:'vacio'};
+  }else{
+    return {ok:false,reason:'no_numerico'};
+  }
+  if(isNaN(num))return {ok:false,reason:'no_numerico'};
+  if(num<0)return {ok:false,reason:'negativo'};
+  if(num>100)return {ok:false,reason:'mayor_100'};
+  if(isPct||num>1)return {ok:true,value:num/100};
+  return {ok:true,value:num};
+}
+// Columna de % Conectado (misma regla de detección que processUptime)
+function _utPctColumn(keys){
+  return keys.find(k=>/conectado/i.test(k))||keys.find(k=>/pct|uptime|conn/i.test(k))||'% Conectado';
+}
+// Resumen de la última carga: registros procesados y descartados por % Conectado inválido
+var utPctStats={evaluados:0,procesados:0,descartados:0,motivos:{vacio:0,no_numerico:0,negativo:0,mayor_100:0}};
+
 function processUptime(raw){
   const sampleKeys=Object.keys(raw[0]);
   const colVeh=sampleKeys.find(k=>/num.*veh|vehiculo/i.test(k))||sampleKeys.find(k=>/veh/i.test(k))||'Num vehiculo';
   const colFecha=sampleKeys.find(k=>/^fecha$/i.test(k.trim()))||sampleKeys.find(k=>/fecha|date/i.test(k))||'Fecha';
-  const colPct=sampleKeys.find(k=>/conectado/i.test(k))||sampleKeys.find(k=>/pct|uptime|conn/i.test(k))||'% Conectado';
+  const colPct=_utPctColumn(sampleKeys);
   const colModelo=sampleKeys.find(k=>k.trim()==='Modelo de equipo')||sampleKeys.find(k=>/modelo\s+de\s+equipo/i.test(k))||sampleKeys.find(k=>/^modelo/i.test(k.trim()))||'';
 
   const parsed=[];
+  const pctStats={evaluados:0,procesados:0,descartados:0,motivos:{vacio:0,no_numerico:0,negativo:0,mayor_100:0}};
   raw.forEach(row=>{
     const veh=String(row[colVeh]||'').trim();
     if(!veh||veh==='Num vehiculo')return;
@@ -2893,20 +2936,23 @@ function processUptime(raw){
     if(!d||isNaN(d.getTime()))return;
     // Sanity check: only accept dates within a reasonable range (2000-2100)
     if(d.getFullYear()<2000||d.getFullYear()>2100)return;
-    const pctRaw=row[colPct];
-    const pctVal=parseFloat(String(pctRaw).replace(',','.'));
-    if(isNaN(pctVal))return;
-    const clampedPct=Math.min(1,Math.max(0,pctVal));
+    pctStats.evaluados++;
+    const pctNorm=normalizeUtPct(row[colPct]);
+    if(!pctNorm.ok){pctStats.descartados++;pctStats.motivos[pctNorm.reason]++;return;}
+    pctStats.procesados++;
+    const pct=pctNorm.value;
     const yr=d.getFullYear();
     const mo=(d.getMonth()+1).toString().padStart(2,'0');
     const dy=d.getDate().toString().padStart(2,'0');
     const dateKey=yr+'-'+mo+'-'+dy;
     const monthKey=yr+'-'+mo;
     const modelo=colModelo?String(row[colModelo]||'').trim():'Sin modelo';
-    parsed.push({veh,dateKey,monthKey,pct:clampedPct,modelo});
+    parsed.push({veh,dateKey,monthKey,pct,modelo});
   });
 
-  if(!parsed.length)throw new Error('No se encontraron registros válidos. Verifica columnas: '+colVeh+', '+colFecha+', '+colPct);
+  utPctStats=pctStats;
+  console.info('[Uptime Mensual] % Conectado — procesados:',pctStats.procesados,'descartados:',pctStats.descartados,pctStats.motivos);
+  if(!parsed.length)throw new Error('No se encontraron registros válidos. Verifica columnas: '+colVeh+', '+colFecha+', '+colPct+(pctStats.descartados?' ('+pctStats.descartados+' registros descartados por % Conectado inválido)':''));
 
   // Step 1: per vehicle+date → daily average
   // Also build vehModeloMap: vehiculo → modelo
@@ -2974,6 +3020,14 @@ function processUptime(raw){
   utFiltered=[...utData];
   if(_utDash)_utDash.style.display='block';
   renderUtAll();
+  if(pctStats.descartados){
+    const mt=pctStats.motivos, det=[];
+    if(mt.vacio)det.push('vacío: '+mt.vacio);
+    if(mt.no_numerico)det.push('no numérico: '+mt.no_numerico);
+    if(mt.negativo)det.push('negativo: '+mt.negativo);
+    if(mt.mayor_100)det.push('mayor a 100: '+mt.mayor_100);
+    setUtErr('Se procesaron '+pctStats.procesados+' registros y se descartaron '+pctStats.descartados+' por % Conectado inválido ('+det.join(', ')+').');
+  }
 
   setLoader(false);
   utDash.scrollIntoView({behavior:'smooth',block:'start'});
