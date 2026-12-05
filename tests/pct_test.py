@@ -6,9 +6,11 @@ from harness import new_page,HTML_DEFAULT,FIX
 from ut_fixture import make
 HTML=sys.argv[1] if len(sys.argv)>1 else HTML_DEFAULT
 BASE=sys.argv[2] if len(sys.argv)>2 else os.environ.get('UT_HTML_BASE','')
-res=[]
+res=[]; skips=[]
 def chk(n,c,d=''):
     res.append(bool(c)); print(('PASS ' if c else 'FAIL ')+n,'' if c else str(d)[:400])
+def skip(n,why):
+    skips.append(n); print(f'SKIP {n} — {why}')
 def near(a,b,t=1e-9): return abs(a-b)<=t
 # ── casos unitarios de normalizeUtPct: (entrada, esperado: valor o motivo) ──
 CASES=[
@@ -45,6 +47,26 @@ def open_ut(p,html):
     pg.evaluate("homeGoToMenu()"); pg.wait_for_timeout(1200); pg.evaluate("homeOpenModule('uptime')"); pg.wait_for_timeout(1200)
     return b,pg,errs
 D=lambda m,d:datetime.datetime(2026,m,d)
+COMPAT=('UT_3meses.xlsx','UT_eco.xlsx','UT_40veh_sintetico.xlsx','UT_3meses.csv')
+def compat_fixture(name):
+    """Genera (si falta) el fixture sintético y determinista de compatibilidad y devuelve su ruta."""
+    f=FIX+name
+    if os.path.exists(f): return f
+    if name=='UT_3meses.xlsx': make(f)
+    elif name=='UT_eco.xlsx':   # caso ECO: ECO 1 = 100% en 1 mes; ECO 2 = 50% en 3 meses
+        make_file(f,[('ECO 1',D(9,dd),1.0,'Queclink') for dd in (1,2)]+[('ECO 2',D(m,dd),0.5,'Queclink') for m in (9,10,11) for dd in (1,2)])
+    elif name=='UT_40veh_sintetico.xlsx': # 40 vehículos sintéticos, semilla fija
+        import random; rnd=random.Random(40)
+        vs={f'SIN{i:03d}':(rnd.choice(['Queclink','Teltonika','Concox','']),{m:round(rnd.uniform(30,100),1) for m in (9,10,11) if rnd.random()>0.15}) for i in range(1,41)}
+        make(f,{k:v for k,v in vs.items() if v[1]})
+    elif name=='UT_3meses.csv':
+        import csv; src=compat_fixture('UT_3meses.xlsx')
+        with open(f,'w',newline='') as fh:
+            w=csv.writer(fh)
+            for r in openpyxl.load_workbook(src).active.iter_rows(values_only=True):
+                w.writerow([x.strftime('%Y-%m-%d %H:%M') if hasattr(x,'strftime') else x for x in r])
+    else: raise ValueError('fixture desconocido '+name)
+    return f
 with sync_playwright() as p:
     b,pg,errs=open_ut(p,HTML)
     # 1) unitarias
@@ -103,22 +125,20 @@ with sync_playwright() as p:
     pg.click('#btnUtReset'); pg.wait_for_timeout(400)
     chk('Cambiar archivo limpia el aviso',pg.evaluate("getComputedStyle(document.getElementById('utErrBox')).display")=='none')
     chk('sin errores de página',not errs,errs); b.close()
-    # 9) compatibilidad con archivos actuales: resultados idénticos a main
-    if BASE:
-        for name in ('UT_3meses.xlsx','UT_eco.xlsx','UT_40veh.xlsx','UT_3meses.csv'):
-            f=FIX+name
-            if not os.path.exists(f):
-                if name=='UT_3meses.xlsx': make(f)
-                elif name=='UT_3meses.csv':
-                    import csv
-                    if not os.path.exists(FIX+'UT_3meses.xlsx'): make(FIX+'UT_3meses.xlsx')
-                    with open(f,'w',newline='') as fh:
-                        w=csv.writer(fh)
-                        for r in openpyxl.load_workbook(FIX+'UT_3meses.xlsx').active.iter_rows(values_only=True):
-                            w.writerow([x.strftime('%Y-%m-%d %H:%M') if hasattr(x,'strftime') else x for x in r])
-                else: print('SKIP',name); continue
-            outs=[]
-            for h in (BASE,HTML):
-                bb,pp,ee=open_ut(p,h); st=load(pp,f,3000); outs.append((st['data'],st['veh'],st['avg'])); bb.close()
-            chk(f'compatibilidad {name}: utData/KPIs idénticos a main',outs[0]==outs[1],(outs[0][1:],outs[1][1:]))
-print(f'\n{sum(res)}/{len(res)} PASS'); sys.exit(0 if all(res) else 1)
+    # 9) compatibilidad con archivos actuales: resultados idénticos a main.
+    #    Todos los archivos son sintéticos y deterministas (se generan aquí; no hay datos de clientes).
+    #    Requieren la versión de referencia de main (2.º argumento o UT_HTML_BASE); sin ella se reportan como SKIP.
+    for name in COMPAT:
+        test=f'compatibilidad {name}: utData/KPIs idénticos a main'
+        if not BASE: skip(test,'falta el index.html de referencia de main (2.º argumento o UT_HTML_BASE)'); continue
+        if not os.path.exists(BASE): skip(test,f'no existe el archivo de referencia {BASE}'); continue
+        try: f=compat_fixture(name)
+        except Exception as e: skip(test,f'no se pudo generar el fixture: {e}'); continue
+        outs=[]
+        for h in (BASE,HTML):
+            bb,pp,ee=open_ut(p,h); st=load(pp,f,3000); outs.append((st['data'],st['veh'],st['avg'])); bb.close()
+        chk(test,outs[0]==outs[1],(outs[0][1:],outs[1][1:]))
+n_pass=sum(res); n_fail=len(res)-n_pass
+print(f'\nRESUMEN  PASS: {n_pass}  FAIL: {n_fail}  SKIP: {len(skips)}  (total ejecutadas: {len(res)})')
+for n in skips: print('  SKIP:',n)
+sys.exit(1 if n_fail else 0)

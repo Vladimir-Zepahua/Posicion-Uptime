@@ -15,3 +15,23 @@ TZ=UTC python tests/pct_test.py index.html ruta/index_main.html
 
 Variables opcionales: `UT_HTML` (ruta a `index.html`), `UT_LIBS` (carpeta `node_modules` local para no usar el CDN), `UT_FIXTURES` (carpeta de datos generados), `UT_HTML_BASE` (versión de referencia para compatibilidad).
 Los archivos de datos se generan solos en `tests/fixtures/` (ignorado por git).
+
+## Pruebas de compatibilidad de `pct_test.py` (requieren la versión de `main`)
+
+Las 4 pruebas `compatibilidad …: utData/KPIs idénticos a main` cargan el mismo archivo en la versión de referencia de `main` y en la versión de la rama, y exigen datos e indicadores idénticos:
+
+| Fixture | Contenido (sintético y determinista, generado por la prueba) |
+|---|---|
+| `UT_3meses.xlsx` | 12 vehículos, 3 meses, bordes 70/90, acentos (`ut_fixture.make`) |
+| `UT_eco.xlsx` | ECO 1 = 100% en 1 mes; ECO 2 = 50% en 3 meses |
+| `UT_40veh_sintetico.xlsx` | 40 vehículos con semilla fija (`random.Random(40)`) |
+| `UT_3meses.csv` | `UT_3meses.xlsx` exportado a CSV |
+
+No se usan archivos de clientes. Para ejecutarlas, guarda el `index.html` de `main` y pásalo como segundo argumento (o en `UT_HTML_BASE`):
+
+```bash
+git show origin/main:index.html > /tmp/index_main.html
+TZ=UTC python tests/pct_test.py index.html /tmp/index_main.html
+```
+
+Sin esa referencia (o si la ruta no existe) esas 4 pruebas se reportan como **SKIP**, con el motivo, y no cuentan como PASS ni como FAIL. El resumen final muestra `PASS`, `FAIL` y `SKIP` por separado; el código de salida es 1 solo si hay algún FAIL.
