@@ -6,16 +6,22 @@ os.makedirs(FIX,exist_ok=True)
 from playwright.sync_api import sync_playwright
 LIBS=os.environ.get('UT_LIBS','')  # carpeta node_modules local opcional; vacío = CDN
 MAP={'xlsx.full.min.js':'xlsx/dist/xlsx.full.min.js','chart.umd.min.js':'chart.js/dist/chart.umd.js','html2canvas.min.js':'html2canvas/dist/html2canvas.min.js','jspdf.umd.min.js':'jspdf/dist/jspdf.umd.min.js','dexie.min.js':'dexie/dist/dexie.min.js'}
-def route(r):
+EXCELJS=('exceljs.min.js','exceljs/dist/exceljs.min.js')
+def route(r,exceljs='abort'):
     u=r.request.url
+    if u.endswith(EXCELJS[0]):   # ExcelJS se carga bajo demanda: 'abort' (respaldo SheetJS) o 'load'
+        if exceljs=='abort': return r.abort()
+        if LIBS: return r.fulfill(path=os.path.join(LIBS,EXCELJS[1]),content_type='application/javascript')
+        return r.continue_()
     for k,v in MAP.items():
         if LIBS and u.endswith(k): return r.fulfill(path=os.path.join(LIBS,v),content_type='application/javascript')
     return r.continue_() if not LIBS else r.abort()
-def new_page(p,html):
+def new_page(p,html,exceljs='abort',console=None):
     import os
-    b=p.chromium.launch(); pg=b.new_page(timezone_id=os.environ.get('TZ_TEST','UTC')); errs=[]
+    b=p.chromium.launch(); pg=b.new_page(timezone_id=os.environ.get('TZ_TEST','UTC'),accept_downloads=True); errs=[]
     pg.on('pageerror',lambda e:errs.append(str(e)))
-    pg.route('**/*',lambda r: route(r) if r.request.url.startswith('https://') else r.continue_())
+    if console is not None: pg.on('console',lambda m: console.append(m.text) if m.type=='error' else None)
+    pg.route('**/*',lambda r: route(r,exceljs) if r.request.url.startswith('https://') else r.continue_())
     pg.goto('file://'+os.path.abspath(html)); pg.wait_for_timeout(800)
     return b,pg,errs
 if __name__=='__main__':
