@@ -243,6 +243,21 @@ td{padding:10px 16px}
 
   /* filter bar */
   .ut-filters{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-bottom:24px}
+  /* Calidad de datos: registros descartados por % Conectado inválido */
+  .ut-quality{display:none;flex-direction:column;gap:12px;background:var(--sur);border:1px solid var(--brd);border-left:4px solid var(--acc);border-radius:var(--r);padding:16px 18px;margin-bottom:20px;font-family:'Montserrat',sans-serif;color:var(--txt)}
+  .ut-q-head{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap}
+  .ut-q-title{font-size:13px;font-weight:800;letter-spacing:.4px;text-transform:uppercase;color:var(--acc3)}
+  .ut-q-sub{font-size:12px;color:var(--mut);margin-top:4px;max-width:640px;line-height:1.5}
+  .ut-q-total{display:flex;flex-direction:column;align-items:flex-end;line-height:1}
+  .ut-q-total span{font-size:28px;font-weight:800;color:#fff}
+  .ut-q-total small{font-size:10px;font-weight:600;letter-spacing:.6px;text-transform:uppercase;color:var(--mut);margin-top:4px}
+  .ut-q-chips{display:flex;flex-wrap:wrap;gap:8px}
+  .ut-q-chip{display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border-radius:999px;background:rgba(26,127,255,.12);border:1px solid var(--brd);font-size:11px;font-weight:600;color:#fff}
+  .ut-q-chip b{color:var(--acc3);font-weight:800}
+  .ut-q-btn{align-self:flex-start;display:inline-flex;align-items:center;gap:8px;padding:10px 20px;background:var(--acc);border:1px solid var(--acc);border-radius:8px;color:#fff;font-family:'Montserrat',sans-serif;font-size:12px;font-weight:700;letter-spacing:.4px;cursor:pointer;transition:background .2s}
+  .ut-q-btn:hover{background:var(--blue-dk)}
+  .ut-q-btn:focus-visible{outline:2px solid var(--acc3);outline-offset:2px}
+  @media(max-width:600px){.ut-q-total{flex-direction:row;align-items:baseline;gap:8px}.ut-q-btn{align-self:stretch;justify-content:center}}
   .ut-filters label{font-size:11px;color:var(--mut);letter-spacing:1px;text-transform:uppercase}
   .ut-select{padding:8px 14px;background:var(--sur2);border:1px solid var(--brd);border-radius:8px;color:var(--txt);font-family:'Montserrat',sans-serif;font-size:12px;cursor:pointer;outline:none;transition:border-color .2s}
   .ut-select:focus{border-color:var(--acc3)}
@@ -1999,6 +2014,17 @@ td{padding:10px 16px}
     <button class="btn-reset" id="btnUtReset">✕ Cambiar</button>
   </div>
   <div class="err" id="utErrBox" style="display:none"><span>⚠</span><span id="utErrMsg"></span></div>
+  <section class="ut-quality" id="utQuality" aria-label="Calidad de datos de % Conectado">
+    <div class="ut-q-head">
+      <div>
+        <div class="ut-q-title">Calidad de datos · % Conectado</div>
+        <div class="ut-q-sub">Registros del archivo cargado descartados por un valor inválido. El reporte incluye todos los descartes del archivo, sin importar los filtros. «Registro» es el número de fila en el archivo original.</div>
+      </div>
+      <div class="ut-q-total"><span id="utQTotal">0</span><small>descartados</small></div>
+    </div>
+    <div class="ut-q-chips" id="utQMotivos"></div>
+    <button type="button" class="ut-q-btn" id="btnUtDescartados" onclick="exportUtDescartadosXlsx()">&#11015; Descargar registros descartados</button>
+  </section>
   <div id="utDash" style="display:none">
     <!-- ── FILTROS INTERACTIVOS (Uptime Mensual) ── -->
     <div class="ut-filters" id="utFilters" role="search" aria-label="Filtros de Uptime Mensual">
@@ -2804,7 +2830,7 @@ function _initUtListeners() {
     resetUtFilterControls();
     if (utDash)    utDash.style.display = 'none';
     if (utFileBar) if(_utFileBar)_utFileBar.classList.remove('show');
-    clrUtErr();
+    clrUtErr(); clearUtQuality();
     if(utBarCh){utBarCh.destroy();utBarCh=null;}
     if(utDistCh){utDistCh.destroy();utDistCh=null;}
     if(utModelsCh){utModelsCh.destroy();utModelsCh=null;}
@@ -2852,7 +2878,7 @@ function _initUtListeners() {
 }
 
 function loadUt(file){
-  if(!file)return; clrUtErr();
+  if(!file)return; clrUtErr(); clearUtQuality();
   const ext=file.name.split('.').pop().toLowerCase();
   if(!['xlsx','xls','csv'].includes(ext)){setUtErr('Formato no soportado. Usa .xlsx, .xls o .csv');return}
   document.getElementById('utFName').textContent=file.name;
@@ -2915,6 +2941,22 @@ function normalizeUtPct(raw){
 function _utPctColumn(keys){
   return keys.find(k=>/conectado/i.test(k))||keys.find(k=>/pct|uptime|conn/i.test(k))||'% Conectado';
 }
+// Registros descartados de la última carga (todos los del archivo, independientes de los filtros)
+var utDiscarded=[];
+const _UT_MOTIVO_LBL={vacio:'Vacío',no_numerico:'No numérico',negativo:'Negativo',mayor_100:'Mayor a 100'};
+function renderUtQuality(){
+  const box=document.getElementById('utQuality'); if(!box)return;
+  if(!utDiscarded.length){box.style.display='none';return;}
+  const cnt={}; utDiscarded.forEach(d=>{cnt[d.motivo]=(cnt[d.motivo]||0)+1;});
+  document.getElementById('utQTotal').textContent=utDiscarded.length;
+  document.getElementById('utQMotivos').innerHTML=Object.keys(_UT_MOTIVO_LBL).filter(k=>cnt[k])
+    .map(k=>'<span class="ut-q-chip">'+_UT_MOTIVO_LBL[k]+': <b>'+cnt[k]+'</b></span>').join('');
+  box.style.display='flex';
+}
+function clearUtQuality(){
+  utDiscarded=[];
+  const box=document.getElementById('utQuality'); if(box)box.style.display='none';
+}
 // Resumen de la última carga: registros procesados y descartados por % Conectado inválido
 var utPctStats={evaluados:0,procesados:0,descartados:0,motivos:{vacio:0,no_numerico:0,negativo:0,mayor_100:0}};
 
@@ -2927,7 +2969,8 @@ function processUptime(raw){
 
   const parsed=[];
   const pctStats={evaluados:0,procesados:0,descartados:0,motivos:{vacio:0,no_numerico:0,negativo:0,mayor_100:0}};
-  raw.forEach(row=>{
+  const discarded=[];
+  raw.forEach((row,idx)=>{
     const veh=String(row[colVeh]||'').trim();
     if(!veh||veh==='Num vehiculo')return;
     const fechaRaw=row[colFecha];
@@ -2938,7 +2981,11 @@ function processUptime(raw){
     if(d.getFullYear()<2000||d.getFullYear()>2100)return;
     pctStats.evaluados++;
     const pctNorm=normalizeUtPct(row[colPct]);
-    if(!pctNorm.ok){pctStats.descartados++;pctStats.motivos[pctNorm.reason]++;return;}
+    if(!pctNorm.ok){
+      pctStats.descartados++;pctStats.motivos[pctNorm.reason]++;
+      discarded.push({registro:(typeof row.__rowNum__==='number'?row.__rowNum__+1:idx+2),vehiculo:veh,fecha:fechaRaw,valor:row[colPct],motivo:pctNorm.reason});
+      return;
+    }
     pctStats.procesados++;
     const pct=pctNorm.value;
     const yr=d.getFullYear();
@@ -2951,6 +2998,7 @@ function processUptime(raw){
   });
 
   utPctStats=pctStats;
+  utDiscarded=discarded; renderUtQuality();
   console.info('[Uptime Mensual] % Conectado — procesados:',pctStats.procesados,'descartados:',pctStats.descartados,pctStats.motivos);
   if(!parsed.length)throw new Error('No se encontraron registros válidos. Verifica columnas: '+colVeh+', '+colFecha+', '+colPct+(pctStats.descartados?' ('+pctStats.descartados+' registros descartados por % Conectado inválido)':''));
 
@@ -3020,14 +3068,7 @@ function processUptime(raw){
   utFiltered=[...utData];
   if(_utDash)_utDash.style.display='block';
   renderUtAll();
-  if(pctStats.descartados){
-    const mt=pctStats.motivos, det=[];
-    if(mt.vacio)det.push('vacío: '+mt.vacio);
-    if(mt.no_numerico)det.push('no numérico: '+mt.no_numerico);
-    if(mt.negativo)det.push('negativo: '+mt.negativo);
-    if(mt.mayor_100)det.push('mayor a 100: '+mt.mayor_100);
-    setUtErr('Se procesaron '+pctStats.procesados+' registros y se descartaron '+pctStats.descartados+' por % Conectado inválido ('+det.join(', ')+').');
-  }
+  // Los descartes por % Conectado se informan en el apartado "Calidad de datos" (sin aviso adicional)
 
   setLoader(false);
   utDash.scrollIntoView({behavior:'smooth',block:'start'});
@@ -4781,6 +4822,60 @@ function exportUptimeMensualXlsx(){
   const D=_utExcelData();
   _loadExcelJS().then(EJ=>_exportUtXlsxPro(EJ,D))
     .catch(err=>{ console.warn('[XLSX Uptime Mensual] ExcelJS no disponible, se usa exportación básica:',err&&err.message); _exportUtXlsxBasic(D); });
+}
+
+// ── Reporte de registros descartados (% Conectado inválido) ───────────────────
+const _UT_DESC_HEADER=['Registro','Vehículo','Fecha','% Conectado original','Motivo'];
+function _utDescName(){
+  const d=new Date();
+  return 'Uptime_Mensual_Registros_Descartados_'+d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')+'.xlsx';
+}
+function _utDescRows(){
+  // Valores originales: la fecha numérica es el serial de Excel del archivo fuente (se escribe con formato de fecha)
+  const orig=v=>(v===null||v===undefined)?'':v;
+  return utDiscarded.map(d=>[d.registro,d.vehiculo,orig(d.fecha),orig(d.valor),_UT_MOTIVO_LBL[d.motivo]||d.motivo]);
+}
+function _exportUtDescPro(ExcelJS,rows){
+  const BLUE='FF00338D',LIGHT='FFEAF3FF',WHITE='FFFFFFFF',BORDER='FFC5D3E8';
+  const thin={style:'thin',color:{argb:BORDER}}, border={top:thin,left:thin,bottom:thin,right:thin};
+  const wb=new ExcelJS.Workbook(); wb.creator='Motum - Uptime Mensual'; wb.created=new Date();
+  const ws=wb.addWorksheet('Registros descartados',{views:[{state:'frozen',ySplit:1}]});
+  ws.addRow(_UT_DESC_HEADER); rows.forEach(r=>ws.addRow(r));
+  [12,22,20,24,16].forEach((w,i)=>{ws.getColumn(i+1).width=w;});
+  const hr=ws.getRow(1); hr.height=24;
+  for(let c=1;c<=5;c++){const h=hr.getCell(c);
+    h.font={name:'Calibri',bold:true,color:{argb:WHITE},size:11};
+    h.fill={type:'pattern',pattern:'solid',fgColor:{argb:BLUE}};
+    h.alignment={horizontal:'center',vertical:'middle',wrapText:true}; h.border=border;}
+  for(let i=2;i<=rows.length+1;i++){
+    const rw=ws.getRow(i); rw.height=18;
+    for(let j=1;j<=5;j++){const cl=rw.getCell(j);
+      cl.font={name:'Calibri',size:11,color:{argb:'FF1F2937'}};
+      cl.fill={type:'pattern',pattern:'solid',fgColor:{argb:(i%2===0)?WHITE:LIGHT}};
+      cl.border=border; cl.alignment={horizontal:j===2?'left':'center',vertical:'middle'};
+      if(j===1)cl.numFmt='0';
+      if(j===3&&typeof cl.value==='number')cl.numFmt='dd/mm/yyyy hh:mm';
+    }
+  }
+  ws.autoFilter={from:{row:1,column:1},to:{row:rows.length+1,column:5}};
+  return wb.xlsx.writeBuffer().then(buf=>{
+    const blob=new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+    const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=_utDescName();
+    document.body.appendChild(a); a.click(); setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},1000);
+  });
+}
+function _exportUtDescBasic(rows){
+  const ws=XLSX.utils.aoa_to_sheet([_UT_DESC_HEADER].concat(rows));
+  rows.forEach((r,i)=>{ if(typeof r[2]==='number'){const c=ws[XLSX.utils.encode_cell({r:i+1,c:2})]; if(c)c.z='dd/mm/yyyy hh:mm';} });
+  ws['!cols']=[12,22,20,24,16].map(w=>({wch:w}));
+  const wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,ws,'Registros descartados');
+  XLSX.writeFile(wb,_utDescName());
+}
+function exportUtDescartadosXlsx(){
+  if(!utDiscarded||!utDiscarded.length)return;   // sin descartes el apartado está oculto
+  const rows=_utDescRows();
+  _loadExcelJS().then(EJ=>_exportUtDescPro(EJ,rows))
+    .catch(err=>{ console.warn('[XLSX Descartados] ExcelJS no disponible, se usa exportación básica:',err&&err.message); _exportUtDescBasic(rows); });
 }
 
 function exportSinPosicionXlsx() {
