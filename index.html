@@ -3068,14 +3068,7 @@ function processUptime(raw){
   utFiltered=[...utData];
   if(_utDash)_utDash.style.display='block';
   renderUtAll();
-  if(pctStats.descartados){
-    const mt=pctStats.motivos, det=[];
-    if(mt.vacio)det.push('vacío: '+mt.vacio);
-    if(mt.no_numerico)det.push('no numérico: '+mt.no_numerico);
-    if(mt.negativo)det.push('negativo: '+mt.negativo);
-    if(mt.mayor_100)det.push('mayor a 100: '+mt.mayor_100);
-    setUtErr('Se procesaron '+pctStats.procesados+' registros y se descartaron '+pctStats.descartados+' por % Conectado inválido ('+det.join(', ')+').');
-  }
+  // Los descartes por % Conectado se informan en el apartado "Calidad de datos" (sin aviso adicional)
 
   setLoader(false);
   utDash.scrollIntoView({behavior:'smooth',block:'start'});

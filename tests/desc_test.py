@@ -89,7 +89,9 @@ with sync_playwright() as p:
         [(d[0],d[1],d[4]) for d in u['data']]==[(r,v,m) for r,v,_,_,m in EXP] and
         all((empty(d[3]) and empty(e[3])) or d[3]==e[3] for d,e in zip(u['data'],EXP)),(u['data'],EXP))
     chk('fila sin vehículo no se cuenta como descarte de % Conectado',all(d[0]!=8 for d in u['data']))
-    chk('aviso de Mejora 8 sin cambios',u['err'].startswith('Se procesaron 3 registros y se descartaron 8'),u['err'])
+    chk('sin mensaje redundante "Se procesaron…" ni icono de advertencia',u['err']=='' and 'Se procesaron' not in pg.evaluate("document.body.innerText"),u['err'])
+    st=pg.evaluate("utPctStats")
+    chk('utPctStats se conserva (evaluados 11, procesados 3, descartados 8)',st['evaluados']==11 and st['procesados']==3 and st['descartados']==8 and st['motivos']=={'vacio':2,'no_numerico':2,'negativo':2,'mayor_100':2},st)
     chk('diseño: Montserrat',"Montserrat" in u['font'],u['font'])
     # 3) descarga ExcelJS
     fn=download(pg,FIX+'out_desc_pro.xlsx'); check_excel('Excel (ExcelJS)',FIX+'out_desc_pro.xlsx',fn,EXP)
@@ -109,6 +111,17 @@ with sync_playwright() as p:
     chk('todo inválido: error y apartado visible',u['vis'] and 'No se encontraron registros válidos' in u['err'] and u['total']=='3',u)
     exp_all=[(2,'T-1',D(9,1),'x','no_numerico'),(3,'T-1',D(9,2),-2,'negativo'),(4,'T-2',D(9,3),150,'mayor_100')]
     fn=download(pg,FIX+'out_desc_todo.xlsx'); check_excel('Excel todo inválido',FIX+'out_desc_todo.xlsx',fn,exp_all)
+    # 6b) errores reales de carga siguen funcionando
+    bad=FIX+'desc_formato.txt'; open(bad,'w').write('x')
+    load(pg,bad,800); u=ui(pg)
+    chk('error real: formato no soportado',u['err'].startswith('Formato no soportado'),u['err'])
+    vac=FIX+'desc_vacio.xlsx'; openpyxl.Workbook().save(vac)
+    load(pg,vac,1500); u=ui(pg)
+    chk('error real: archivo vacío',u['err']=='Error al leer: El archivo está vacío.' and not u['vis'],u['err'])
+    load(pg,fx('desc_mixto.xlsx')); u=ui(pg)
+    chk('carga válida posterior limpia el error y muestra el apartado',u['err']=='' and u['vis'],u)
+    load(pg,fx('desc_todo_invalido.xlsx')); u=ui(pg)
+    chk('error real: todo inválido sigue apareciendo',u['err']=='Error al leer: No se encontraron registros válidos. Verifica columnas: Num vehiculo, last_date, % Conectado (3 registros descartados por % Conectado inválido)',u['err'])
     # 7) Cambiar archivo -> limpia
     pg.click('#btnUtReset'); pg.wait_for_timeout(400); u=ui(pg)
     chk('Cambiar archivo: reporte limpio y oculto',not u['vis'] and u['data']==[],u)

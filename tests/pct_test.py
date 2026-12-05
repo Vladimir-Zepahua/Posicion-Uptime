@@ -90,7 +90,7 @@ with sync_playwright() as p:
     chk('inválidos: motivos (vacío 1, no numérico 1, negativo 2, >100 2)',s['motivos']=={'vacio':1,'no_numerico':1,'negativo':2,'mayor_100':2},s['motivos'])
     d={(v,m):u for v,m,u,_,_ in st['data']}
     chk('inválidos: no se ajustan a 0/100 (V1 = 80%, 1 día)',near(d[('V1','2026-09')],80) and [x[4] for x in st['data'] if x[0]=='V1']==[1],st['data'])
-    chk('inválidos: aviso visible con conteos',st['err'].startswith('Se procesaron 2 registros y se descartaron 6') and 'vacío: 1' in st['err'] and 'mayor a 100: 2' in st['err'],st['err'])
+    chk('inválidos: sin mensaje redundante de procesamiento (recuadro oculto)',st['err']=='' and 'Se procesaron' not in pg.evaluate("document.getElementById('utErrMsg').innerText"),st['err'])
     # 4) todo inválido -> error claro con conteo
     f=FIX+'pct_todo_invalido.xlsx'; make_file(f,[('V1',D(9,1),'x','C'),('V1',D(9,2),-3,'C')]); st=load(pg,f,1500)
     chk('todo inválido: error con conteo de descartados','No se encontraron registros válidos' in st['err'] and '2 registros descartados' in st['err'],st['err'])
@@ -121,9 +121,11 @@ with sync_playwright() as p:
     st=load(pg,csv); d={(v,m):u for v,m,u,_,_ in st['data']}
     chk('CSV: "0,95" / 95% / "95,5%" / 95 normalizados',near(d.get(('V1','2026-09'),0),95,1e-9) and near(d.get(('V2','2026-09'),0),95.25,1e-9),st)
     chk('CSV: texto descartado y contado',st['stats']['descartados']==1 and st['stats']['motivos']['no_numerico']==1,st['stats'])
-    # 8) "Cambiar" limpia el aviso
+    # 8) "Cambiar" limpia el error real (archivo con todo inválido)
+    st=load(pg,FIX+'pct_todo_invalido.xlsx',1500)
+    chk('error real visible antes de Cambiar','No se encontraron registros válidos' in st['err'],st['err'])
     pg.click('#btnUtReset'); pg.wait_for_timeout(400)
-    chk('Cambiar archivo limpia el aviso',pg.evaluate("getComputedStyle(document.getElementById('utErrBox')).display")=='none')
+    chk('Cambiar archivo limpia el error',pg.evaluate("getComputedStyle(document.getElementById('utErrBox')).display")=='none')
     chk('sin errores de página',not errs,errs); b.close()
     # 9) compatibilidad con archivos actuales: resultados idénticos a main.
     #    Todos los archivos son sintéticos y deterministas (se generan aquí; no hay datos de clientes).
