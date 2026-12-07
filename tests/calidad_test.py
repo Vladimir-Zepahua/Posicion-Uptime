@@ -137,6 +137,9 @@ with sync_playwright() as p:
     chk('utDiscarded: solo % Conectado, mismos registros',[(d[0],d[4]) for d in st['disc']]==[(e[0],e[4]) for e in pe] and all(len(d)==5 for d in st['disc']),st['disc'])
     # interfaz
     chk('interfaz: título "Calidad de datos · Uptime Mensual"',st['title'].lower()=='calidad de datos · uptime mensual',st['title'])
+    leg=pg.evaluate("(()=>{const h=document.querySelector('#utQuality .ut-q-head');return {txt:h.innerText.trim(),sub:document.querySelectorAll('#utQuality .ut-q-sub').length,body:document.body.innerText}})()")
+    chk('sin leyenda descriptiva: el encabezado solo contiene el título',leg['txt'].lower()=='calidad de datos · uptime mensual' and leg['sub']==0
+        and 'se omitieron al procesar' not in leg['body'] and 'sin importar los filtros' not in leg['body'] and 'número de fila en el archivo original' not in leg['body'],leg['txt'])
     chk('interfaz: procesados y omitidos',st['vis'] and st['btnVis'] and st['proc']==str(n_proc) and st['omit']==str(len(EXP)),(st['proc'],st['omit']))
     check_table('integral',st,exp_m)
     chk('interfaz: Montserrat',"Montserrat" in st['font'],st['font'])
