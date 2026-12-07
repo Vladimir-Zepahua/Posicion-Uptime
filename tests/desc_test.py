@@ -13,7 +13,9 @@ def chk(n,c,d=''):
 def skip(n,why): skips.append(n); print(f'SKIP {n} — {why}')
 D=lambda m,d,h=0:datetime.datetime(2026,m,d,h)
 HDR=['Num vehiculo','last_date','% Conectado','Modelo de equipo']
-LBL={'vacio':'Vacío','no_numerico':'No numérico','negativo':'Negativo','mayor_100':'Mayor a 100'}
+# Etiquetas del reporte integral de omisiones (Mejora 10)
+LBL={'vacio':'% Conectado vacío','no_numerico':'% Conectado no numérico','negativo':'% Conectado negativo','mayor_100':'% Conectado mayor a 100',
+     'sin_vehiculo':'Sin vehículo','fecha_vacia':'Fecha vacía','fecha_no_valida':'Fecha no válida','fecha_fuera_rango':'Fecha fuera de rango'}
 def write_rows(path,rows):
     """rows: lista de (fila_en_archivo, [valores]); permite huecos (filas en blanco)."""
     wb=openpyxl.Workbook(); ws=wb.active
@@ -29,7 +31,9 @@ MIX=[(2,'V-ALFA',D(9,1,8),0.95,None),(3,'V-ALFA',D(9,2,8),-1,'negativo'),(4,'V-A
      (8,None,D(9,4),'abc',None),
      (9,'V-GAMMA',D(10,5,7),'sin dato','no_numerico'),(10,'V-GAMMA',D(10,6,7),'101%','mayor_100'),(11,'V-GAMMA',D(10,7,7),'-5%','negativo'),
      (12,'V-DELTA',D(10,1,6),'0,8',None),(13,'V-DELTA',D(10,2,6),'95abc','no_numerico'),(14,'V-DELTA',D(11,3,6),'   ','vacio')]
-EXP=[(r,v,f,val,m) for r,v,f,val,m in MIX if m]
+EXP=[(r,v,f,val,m) for r,v,f,val,m in MIX if m]          # utDiscarded: solo % Conectado (Mejora 9)
+# Reporte integral (Mejora 10): además la fila 8 sin vehículo
+EXP_OMIT=[(r,v or '',f,val,m or 'sin_vehiculo') for r,v,f,val,m in MIX if m or v is None]
 def fx(name):
     f=FIX+name
     if name=='desc_mixto.xlsx': write_rows(f,[(r,[v,dt,val,'Concox']) for r,v,dt,val,_ in MIX])
@@ -50,7 +54,7 @@ def load(pg,path,wait=2500):
 def ui(pg):
     return pg.evaluate("""()=>{const q=document.getElementById('utQuality');const b=document.getElementById('btnUtDescartados');
       return {vis:getComputedStyle(q).display!=='none',btnVis:!!(b&&b.offsetParent),total:document.getElementById('utQTotal').innerText,
-        chips:[...document.querySelectorAll('#utQMotivos .ut-q-chip')].map(e=>e.textContent.replace(/\\s+/g,' ').trim()),
+        chips:[...document.querySelectorAll('#utQMotivos tr')].map(tr=>[...tr.cells].map(td=>td.textContent.trim())),
         font:getComputedStyle(q).fontFamily,dash:getComputedStyle(document.getElementById('utDash')).display,
         err:getComputedStyle(document.getElementById('utErrBox')).display==='flex'?document.getElementById('utErrMsg').innerText:'',
         data:utDiscarded.map(d=>[d.registro,d.vehiculo,d.fecha,d.valor===undefined?null:d.valor,d.motivo])}}""")
@@ -63,14 +67,14 @@ def same_date(a,b): return isinstance(a,datetime.datetime) and abs((a-b).total_s
 def empty(v): return v in (None,'') or (isinstance(v,str) and v.strip()=='')
 def check_excel(tag,path,fname,exp):
     names,rows=xl_rows(path)
-    chk(f'{tag}: nombre de archivo',re.fullmatch(r'Uptime_Mensual_Registros_Descartados_\d{4}-\d{2}-\d{2}\.xlsx',fname),fname)
-    chk(f'{tag}: hoja "Registros descartados"',names==['Registros descartados'],names)
-    chk(f'{tag}: encabezados',rows[0]==['Registro','Vehículo','Fecha','% Conectado original','Motivo'],rows[0])
+    chk(f'{tag}: nombre de archivo',re.fullmatch(r'Uptime_Mensual_Registros_Omitidos_\d{4}-\d{2}-\d{2}\.xlsx',fname),fname)
+    chk(f'{tag}: hoja "Registros omitidos"',names==['Registros omitidos'],names)
+    chk(f'{tag}: encabezados',rows[0]==['Registro (fila original)','Vehículo','Fecha original','% Conectado original','Motivo de omisión'],rows[0])
     body=rows[1:]
-    chk(f'{tag}: {len(exp)} filas (solo descartados)',len(body)==len(exp),len(body))
+    chk(f'{tag}: {len(exp)} filas (solo omitidos)',len(body)==len(exp),len(body))
     ok=True; bad=[]
     for got,(r,v,f,val,m) in zip(body,exp):
-        g_ok=(got[0]==r and got[1]==v and same_date(got[2],f) and got[4]==LBL[m] and
+        g_ok=(got[0]==r and (got[1]==v or (empty(got[1]) and empty(v))) and same_date(got[2],f) and got[4]==LBL[m] and
               ((empty(got[3]) and empty(val)) or got[3]==val))
         if not g_ok: ok=False; bad.append((got,(r,v,f,val,m)))
     chk(f'{tag}: registro, vehículo, fecha, valor original y motivo',ok,bad)
@@ -83,8 +87,9 @@ with sync_playwright() as p:
     # 2) con inválidos -> visible y datos exactos
     load(pg,fx('desc_mixto.xlsx')); u=ui(pg)
     chk('con inválidos: apartado y botón visibles',u['vis'] and u['btnVis'] and u['dash']!='none',u)
-    chk('total de descartados = 8',u['total']=='8',u['total'])
-    chk('resumen de motivos',u['chips']==['Vacío: 2','No numérico: 2','Negativo: 2','Mayor a 100: 2'],u['chips'])
+    chk('total de omitidos = 9 (8 por % Conectado + 1 sin vehículo)',u['total']=='9',u['total'])
+    chk('resumen de motivos (tabla de 8 motivos + total)',[r[:2] for r in u['chips']]==[['Sin vehículo','1'],['Fecha vacía','0'],['Fecha no válida','0'],['Fecha fuera de rango','0'],
+        ['% Conectado vacío','2'],['% Conectado no numérico','2'],['% Conectado negativo','2'],['% Conectado mayor a 100','2'],['Total de registros omitidos','9']],u['chips'])
     chk('estructura: registro (fila del archivo), vehículo, valor y motivo',
         [(d[0],d[1],d[4]) for d in u['data']]==[(r,v,m) for r,v,_,_,m in EXP] and
         all((empty(d[3]) and empty(e[3])) or d[3]==e[3] for d,e in zip(u['data'],EXP)),(u['data'],EXP))
@@ -94,12 +99,12 @@ with sync_playwright() as p:
     chk('utPctStats se conserva (evaluados 11, procesados 3, descartados 8)',st['evaluados']==11 and st['procesados']==3 and st['descartados']==8 and st['motivos']=={'vacio':2,'no_numerico':2,'negativo':2,'mayor_100':2},st)
     chk('diseño: Montserrat',"Montserrat" in u['font'],u['font'])
     # 3) descarga ExcelJS
-    fn=download(pg,FIX+'out_desc_pro.xlsx'); check_excel('Excel (ExcelJS)',FIX+'out_desc_pro.xlsx',fn,EXP)
+    fn=download(pg,FIX+'out_desc_pro.xlsx'); check_excel('Excel (ExcelJS)',FIX+'out_desc_pro.xlsx',fn,EXP_OMIT)
     # 4) independiente de filtros
     pg.select_option('#utFilterMes','2026-09'); pg.fill('#utSearch','ALFA'); pg.wait_for_timeout(600)
     u2=ui(pg); fn=download(pg,FIX+'out_desc_filtro.xlsx')
-    chk('filtros activos: apartado sin cambios',u2['total']=='8' and u2['data']==u['data'],u2)
-    check_excel('Excel con filtros activos',FIX+'out_desc_filtro.xlsx',fn,EXP)
+    chk('filtros activos: apartado sin cambios',u2['total']=='9' and u2['data']==u['data'],u2)
+    check_excel('Excel con filtros activos',FIX+'out_desc_filtro.xlsx',fn,EXP_OMIT)
     pg.click('#btnUtClear'); pg.wait_for_timeout(400)
     # 5) archivo nuevo -> se regenera / se limpia
     load(pg,fx('desc_otro.xlsx')); u=ui(pg)
@@ -131,14 +136,14 @@ with sync_playwright() as p:
     load(pg,fx('desc_mixto.csv')); u=ui(pg)
     chk('CSV: descartes con valor original de texto',[(d[0],d[1],d[3],d[4]) for d in u['data']]==[(3,'C-1','abc','no_numerico'),(4,'C-2','-3','negativo'),(5,'C-2','101,5%','mayor_100'),(6,'C-2','','vacio')],u['data'])
     fn=download(pg,FIX+'out_desc_csv.xlsx'); names,rows=xl_rows(FIX+'out_desc_csv.xlsx')
-    chk('CSV: Excel con valores originales',[r[3] for r in rows[1:]][:3]==['abc','-3','101,5%'] and [r[4] for r in rows[1:]]==['No numérico','Negativo','Mayor a 100','Vacío'],rows)
+    chk('CSV: Excel con valores originales',[r[3] for r in rows[1:]][:3]==['abc','-3','101,5%'] and [r[4] for r in rows[1:]]==['% Conectado no numérico','% Conectado negativo','% Conectado mayor a 100','% Conectado vacío'],rows)
     chk('sin errores de página',not errs,errs)
     chk('sin errores en consola',not cons,cons)
     b.close()
     # 9) respaldo SheetJS (ExcelJS no disponible): mismo contenido
     cons2=[]; b,pg,errs=open_ut(p,HTML,'abort',cons2)
     load(pg,fx('desc_mixto.xlsx')); fn=download(pg,FIX+'out_desc_basic.xlsx')
-    check_excel('Excel respaldo SheetJS',FIX+'out_desc_basic.xlsx',fn,EXP)
+    check_excel('Excel respaldo SheetJS',FIX+'out_desc_basic.xlsx',fn,EXP_OMIT)
     chk('respaldo: sin errores de página',not errs,errs)
     b.close()
     # 10) compatibilidad: con inválidos, datos e indicadores idénticos a main
