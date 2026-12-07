@@ -319,6 +319,8 @@ td{padding:10px 16px}
   .ut-filters{padding:14px 16px;background:var(--sur);border:1px solid var(--brd);border-radius:var(--r)}
   .ut-fgroup{display:flex;flex-direction:column;gap:5px;min-width:150px}
   .ut-fsearch{flex:1 1 200px}
+  .ut-fmodelo .ut-select{max-width:240px;text-overflow:ellipsis}
+  @media(max-width:640px){.ut-fmodelo .ut-select{max-width:none;width:100%}}
   .ut-fsearch .ut-search{width:100%;box-sizing:border-box}
   .ut-clear{padding:9px 16px;background:transparent;border:1px solid var(--acc2);border-radius:8px;color:var(--acc2);font-family:'Montserrat',sans-serif;font-size:12px;font-weight:700;cursor:pointer;align-self:flex-end;transition:all .2s}
   .ut-clear:hover{background:rgba(224,62,82,.12)}
@@ -2066,6 +2068,8 @@ td{padding:10px 16px}
           <option value="med">Medio (&ge; 70% y &lt; 90%)</option>
           <option value="low">Bajo (&lt; 70%)</option>
         </select></div>
+      <div class="ut-fgroup ut-fmodelo"><label for="utFilterModelo">Modelo de equipo</label>
+        <select id="utFilterModelo" class="ut-select"><option value="">Todos los modelos</option></select></div>
       <div class="ut-fgroup ut-fsearch"><label for="utSearch">Vehículo</label>
         <input id="utSearch" class="ut-search" type="search" placeholder="Buscar vehículo…" autocomplete="off"></div>
       <button type="button" class="ut-clear" id="btnUtClear">✕ Limpiar filtros</button>
@@ -2074,7 +2078,7 @@ td{padding:10px 16px}
     <div class="ut-empty" id="utEmpty" style="display:none">
       <div class="ut-empty-ic">🔍</div>
       <div class="ut-empty-t">Sin resultados para los filtros seleccionados</div>
-      <div class="ut-empty-s">Ajusta el mes, el nivel o la búsqueda, o restablece los filtros.</div>
+      <div class="ut-empty-s">Ajusta el mes, el nivel, el modelo o la búsqueda, o restablece los filtros.</div>
       <button type="button" class="ut-clear" id="btnUtClear2">✕ Limpiar filtros</button>
     </div>
 
@@ -2874,7 +2878,7 @@ function _initUtListeners() {
   if (btnUtReset) btnUtReset.addEventListener('click', function() {
     if (utFi) utFi.value = '';
     utData = []; utFiltered = []; utVehModelo = {}; utSortActive = false;
-    resetUtFilterControls();
+    resetUtFilterControls(); clearUtModelFilter();
     if (utDash)    utDash.style.display = 'none';
     if (utFileBar) if(_utFileBar)_utFileBar.classList.remove('show');
     clrUtErr(); clearUtQuality();
@@ -3141,6 +3145,7 @@ function processUptime(raw){
     return`<option value="${m}">${lbl}</option>`;
   }).join('');
 
+  populateUtModelFilter();
   // Archivo nuevo: se restablecen todos los filtros y el orden manual
   resetUtFilterControls(); utSortActive=false;
   utFiltered=[...utData];
@@ -3607,13 +3612,40 @@ function renderUtSectionTable(){
   }).join('');
 }
 
+// ── Filtro por modelo de equipo ──────────────────────────────────────────────
+// Usa la asignación existente utVehModelo (primer modelo válido por vehículo); sin modelo -> "Sin modelo".
+const UT_SIN_MODELO='__sin_modelo__';
+let utModelCatalog=[];   // catálogo completo del archivo cargado (no depende de los filtros activos)
+function populateUtModelFilter(){
+  const sel=document.getElementById('utFilterModelo'); if(!sel)return;
+  const vehs=[...new Set(utData.map(r=>r.vehiculo))];
+  const modelos=[...new Set(vehs.map(v=>utVehModelo[v]).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'es',{sensitivity:'base',numeric:true}));
+  const sinModelo=vehs.some(v=>!utVehModelo[v]);
+  utModelCatalog=modelos.concat(sinModelo?['Sin modelo']:[]);
+  sel.innerHTML='';
+  const add=(value,text)=>{const o=document.createElement('option');o.value=value;o.textContent=text;sel.appendChild(o);};
+  add('','Todos los modelos');
+  modelos.forEach(m=>add(m,m));
+  if(sinModelo)add(UT_SIN_MODELO,'Sin modelo');
+}
+function clearUtModelFilter(){
+  utModelCatalog=[];
+  const sel=document.getElementById('utFilterModelo');
+  if(sel)sel.innerHTML='<option value="">Todos los modelos</option>';
+}
+function utModelFilterText(){
+  const sel=document.getElementById('utFilterModelo');
+  return sel&&sel.value?sel.options[sel.selectedIndex].text:'Todos los modelos';
+}
 function _utNorm(x){return String(x==null?'':x).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();}
 function applyUtFilters(){
   const mes=document.getElementById('utFilterMes').value;
   const range=document.getElementById('utFilterRange').value;
   const search=_utNorm(document.getElementById('utSearch').value);
+  const modSel=document.getElementById('utFilterModelo'), modelo=modSel?modSel.value:'';
   utFiltered=utData.filter(r=>{
     if(mes&&r.monthKey!==mes)return false;
+    if(modelo&&(modelo===UT_SIN_MODELO?!!utVehModelo[r.vehiculo]:utVehModelo[r.vehiculo]!==modelo))return false;
     if(range==='high'&&r.uptime<90)return false;
     if(range==='med'&&(r.uptime<70||r.uptime>=90))return false;
     if(range==='low'&&r.uptime>=70)return false;
@@ -3627,6 +3659,7 @@ function applyUtFilters(){
 function resetUtFilterControls(){
   const m=document.getElementById('utFilterMes'), r=document.getElementById('utFilterRange'), q=document.getElementById('utSearch');
   if(m)m.value=''; if(r)r.value=''; if(q)q.value='';
+  const md=document.getElementById('utFilterModelo'); if(md)md.value='';
 }
 function clearUtFilters(){
   resetUtFilterControls();
@@ -3636,6 +3669,7 @@ document.addEventListener('DOMContentLoaded',function(){
   const m=document.getElementById('utFilterMes'), r=document.getElementById('utFilterRange'), q=document.getElementById('utSearch');
   if(m)m.addEventListener('change',applyUtFilters);
   if(r)r.addEventListener('change',applyUtFilters);
+  const md=document.getElementById('utFilterModelo'); if(md)md.addEventListener('change',applyUtFilters);
   if(q){let t=null;q.addEventListener('input',function(){clearTimeout(t);t=setTimeout(applyUtFilters,180);});}
   ['btnUtClear','btnUtClear2'].forEach(function(id){const b=document.getElementById(id);if(b)b.addEventListener('click',clearUtFilters);});
 });
@@ -4160,6 +4194,8 @@ async function triggerUtPdf(lhImg, brand){
     pdf.text(periodoStr,BX+18,BY+12,{align:'center'});
     pdf.setTextColor(...TM);pdf.setFontSize(5.8);pdf.setFont('helvetica','normal');
     pdf.text('Generado: '+todayStr,M+6,curY+21);
+    pdf.setTextColor(...B1);pdf.setFontSize(5.8);pdf.setFont('helvetica','bold');
+    pdf.text('Modelo de equipo: '+utModelFilterText(),W-M,curY+21,{align:'right'});
     pdf.setDrawColor(...GR3);pdf.setLineWidth(0.25);
     pdf.line(M,curY+24,W-M,curY+24);
     curY+=28;
@@ -4909,6 +4945,7 @@ function _utExcelData(){
       ['Fecha de generación',new Date().toLocaleString('es-MX')],
       ['Filtro de mes',mesTxt],
       ['Filtro de nivel',rgTxt],
+      ['Filtro de modelo de equipo',utModelFilterText()],
       ['Búsqueda de vehículo',q||'Sin búsqueda'],
       ['Total de vehículos únicos',vehRows.length],
       ['Uptime promedio de la flota (%)',fleetAvg],
@@ -4960,7 +4997,7 @@ function _exportUtXlsxPro(ExcelJS,D){
         cl.fill={type:'pattern',pattern:'solid',fgColor:{argb:(i%2===0)?WHITE:LIGHT}};
         cl.border=border; cl.alignment={horizontal:j===1?'left':'center',vertical:'middle'};
         if(def.key==='resumen'&&j===2&&typeof cl.value==='number'){
-          if(i===7) cl.numFmt=PCT; else cl.numFmt='0';
+          if(rows[i-2][0]==='Uptime promedio de la flota (%)') cl.numFmt=PCT; else cl.numFmt='0';
         } else if(def.key==='detalle'){ if(j===3)cl.numFmt='0'; if(j===4||j===5)cl.numFmt=PCT; }
         else if(def.key==='porVehiculo'){ if(j===2||j===3)cl.numFmt='0'; if(j===4)cl.numFmt=PCT; }
         else if(def.key==='heat'&&j>1&&typeof cl.value==='number'){

@@ -34,7 +34,8 @@ CAP="""async()=>{const rec=[];
 def collect(pg):
     pdf=pg.evaluate(CAP)
     pl=pg.evaluate("buildReportPayload('uptime')")
-    ex=pg.evaluate("_utExcelData().resumen.map(r=>r[1])")
+    exd=dict(pg.evaluate("_utExcelData().resumen"))   # por etiqueta (el resumen puede ganar filas de filtros)
+    ex=[None,None,None,None,exd['Total de vehículos únicos'],exd['Uptime promedio de la flota (%)'],exd['Vehículos con uptime promedio < 70%']]
     dash=pg.evaluate("['utKpiVeh','utKpiAvg','utKpiBad','utGlobHigh','utGlobLow'].map(i=>document.getElementById(i).innerText.trim())")
     return pdf,pl,ex,dash
 def check(tag,pg,exp):
