@@ -4,6 +4,7 @@ Pruebas automatizadas (Playwright + Chromium headless) con un cálculo independi
 
 - `unif_test.py` — indicadores unificados (PR #6): dashboard = Excel = PDF = Canva en todos los filtros; payload con los campos previos + distribución completa y autofill con los 6 campos como `text`.
 - `dist_test.py` — distribución Alto/Medio/Bajo del payload de Canva (PR #7).
+- `fechas_csv_test.py` — fechas de CSV en Uptime Mensual (Mejora 15): texto original conservado en `__txt`; `2026-09-01`, `2026-11-01`, `2026-11-30`, `2026-12-01`, `01/11/2026`, `30/11/2026`, fechas con hora, seriales, inválidas y vacías; cambios de mes y año, días solo de registros válidos, porcentajes con coma, calidad de datos con valores originales; en UTC y America/Mexico_City y contra `main` (XLSX y Uptime del Día idénticos).
 - `fechas_ut_test.py` — fechas seriales de Excel en Uptime Mensual (Mejora 14): `parseUtDate()` con 01/11, 05/11, 30/11 y 01/12/2026 (más fin de año y bisiesto) con fracciones de día; otros tipos iguales a `parseDate()`; archivo de noviembre con registros a 00:00 y 23:59, cambio de mes, días solo de registros válidos, CSV; en 5 zonas horarias (UTC, America/Mexico_City, Pacific/Pago_Pago, Asia/Tokyo, Pacific/Kiritimati) y comparación con `main` (Uptime del Día idéntico; en UTC todo idéntico).
 - `model_filter_test.py` — filtro por modelo de equipo de Uptime Mensual (Mejora 13): catálogo (orden alfabético, «Sin modelo», asignación `utVehModelo` sin cambios), cada modelo y combinaciones con mes, nivel y búsqueda contra un oráculo independiente (KPIs, Top 5, gráficas, modelos, tendencias, heatmap y tablas), catálogo persistente, limpiar, archivo nuevo, «Cambiar», estado vacío, Excel (ExcelJS y SheetJS), PDF, Canva (payload y captura), escritorio y móvil, y equivalencia con `main` con «Todos los modelos» (1 prueba que requiere la referencia). Desde la Mejora 14 también pasa con `TZ_TEST=America/Mexico_City` (salvo la comparación con un `main` anterior a esa mejora, que sí tenía el desfase).
 - `matriz_test.py` — matriz de conectividad por unidad de Uptime del Día (Mejora 12): unidades, orden, estados y fechas iguales a `lastUnits`, los 6 filtros, búsqueda por ECO, contador, repetidos en modo de un archivo y depuración del modo de dos archivos, colores de estado, encabezado fijo con flotilla de 180 unidades, escritorio y móvil, y compatibilidad con `main` (KPIs, tablas existentes y Excel; 2 pruebas que requieren la referencia).
@@ -23,6 +24,7 @@ TZ=UTC python tests/dia_xlsx_test.py index.html ruta/index_main.html
 TZ=UTC python tests/matriz_test.py index.html ruta/index_main.html
 TZ=UTC python tests/model_filter_test.py index.html ruta/index_main.html
 TZ=UTC python tests/fechas_ut_test.py index.html ruta/index_main.html
+TZ=UTC python tests/fechas_csv_test.py index.html ruta/index_main.html
 ```
 
 Variables opcionales: `UT_HTML` (ruta a `index.html`), `UT_LIBS` (carpeta `node_modules` local para no usar el CDN), `UT_FIXTURES` (carpeta de datos generados), `UT_HTML_BASE` (versión de referencia para compatibilidad).
@@ -53,3 +55,5 @@ Sin esa referencia (o si la ruta no existe) esas 4 pruebas se reportan como **SK
 `TZ_TEST` define la zona horaria del navegador de prueba (por defecto `UTC`); por ejemplo `TZ_TEST=America/Mexico_City`.
 
 `matriz_test.py` incluye 2 pruebas que comparan los filtros de la matriz con las tablas «Unidades sin posición» retiradas en la Mejora 12; con una referencia de `main` posterior a esa mejora se reportan como SKIP (para ejecutarlas, usar como referencia una versión anterior, p. ej. `git show a02a863:index.html`).
+
+`fechas_ut_test.py` incluye 4 pruebas de reproducción del desfase en `main`; con una referencia que ya incluye la Mejora 14 se reportan como SKIP (para ejecutarlas, usar `git show e64676e:index.html` como referencia).

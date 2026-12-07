@@ -74,6 +74,7 @@ with sync_playwright() as p:
         # 4) CSV
         load(pg,CSV); s=snap(pg); c={(v,m):d for v,m,d,*_ in s['data']}
         chk(f'{T} CSV con fecha y hora: noviembre (3 días) y diciembre (1)',c.get(('C-1','2026-11'))==3 and c.get(('C-1','2026-12'))==1,s['data'])
+        chk(f'{T} CSV sin hora (2026-11-05, 05/11/2026, 2026/11/30): noviembre, 2 días (Mejora 15)',c.get(('C-2','2026-11'))==2 and not any(v=='C-2' and m!='2026-11' for v,m in c),s['data'])
         chk(f'{T} sin errores de JavaScript',not errs,errs)
         b.close()
         # 5) compatibilidad con main en esta zona horaria
@@ -97,20 +98,23 @@ with sync_playwright() as p:
             pg.evaluate("()=>{sEco.value='# Economico';sGps.value='GPS Módem';sCam.value='DriverCoach';btnGo.click()}"); pg.wait_for_timeout(1500)
             o['dia']=pg.evaluate("""()=>({u:lastUnits.map(u=>[u.eco,u.gpsOk,u.camOk,u.gpsNA,u.camNA,u.gpsDash,u.camDash,u.gpsDate&&u.gpsDate.getTime(),u.camDate&&u.camDate.getTime()]),
               k:['gTotal','gPosN','gNegN','cTotal','cPosN','cNegN'].map(i=>document.getElementById(i).textContent),m:document.getElementById('cmBody').innerText})""")
+            if k=='main': o['fixed']=pg.evaluate("typeof parseUtDate==='function'")   # main ya incluye la Mejora 14
             out[k]=o; b.close()
         chk(f'{T} Uptime del Día idéntico a main',out['main']['dia']==out['rama']['dia'],(out['main']['dia'],out['rama']['dia']))
         if tz=='UTC':
             utc_ref.update(out['rama'])
-            chk(f'{T} sin desfase en UTC: resultados idénticos a main (XLSX y CSV)',all(out['main'][n]==out['rama'][n] for n in ('UT_3meses.xlsx',os.path.basename(FX),os.path.basename(CSV))),'diferencias')
+            chk(f'{T} sin desfase en UTC: resultados XLSX idénticos a main',all(out['main'][n]==out['rama'][n] for n in ('UT_3meses.xlsx',os.path.basename(FX))),'diferencias')
+            cm={(v,m):d for v,m,d,*_ in out['main'][os.path.basename(CSV)]['data'] if v=='C-1'}; cr={(v,m):d for v,m,d,*_ in out['rama'][os.path.basename(CSV)]['data'] if v=='C-1'}
+            chk(f'{T} CSV con fecha y hora: idéntico a main',cm==cr,(cm,cr))
         else:
             for n in ('UT_3meses.xlsx',os.path.basename(FX)):
                 chk(f'{T} {n}: resultados de la rama = resultados en UTC (sin desfase por zona horaria)',out['rama'][n]==utc_ref[n],(out['rama'][n]['data'][:4],utc_ref[n]['data'][:4]))
             mx=out['main'][os.path.basename(FX)]['data']
-            chk(f'{T} reproducción del defecto: main sí desplazaba los registros de este archivo',mx!=utc_ref[os.path.basename(FX)]['data'],mx)
-            # CSV: las fechas de solo día (sin hora) mantienen exactamente el comportamiento de main
-            cm={(v,m):d for v,m,d,*_ in out['main'][os.path.basename(CSV)]['data'] if v=='C-2'}
-            cr={(v,m):d for v,m,d,*_ in out['rama'][os.path.basename(CSV)]['data'] if v=='C-2'}
-            chk(f'{T} CSV con fechas sin hora: mismo comportamiento que main',cm==cr,(cm,cr))
+            if out['main']['fixed']: skip(f'{T} reproducción del defecto en main','la referencia ya incluye la corrección de la Mejora 14')
+            else: chk(f'{T} reproducción del defecto: main sí desplazaba los registros de este archivo',mx!=utc_ref[os.path.basename(FX)]['data'],mx)
+            # CSV: desde la Mejora 15 las fechas sin hora (texto del CSV) tampoco se desplazan: mismo resultado que en UTC
+            cu={(v,m):d for v,m,d,*_ in utc_ref[os.path.basename(CSV)]['data']}; cr={(v,m):d for v,m,d,*_ in out['rama'][os.path.basename(CSV)]['data']}
+            chk(f'{T} CSV (con y sin hora): mismo resultado que en UTC',cu==cr,(cu,cr))
 n_pass=sum(res); n_fail=len(res)-n_pass
 print(f'\nRESUMEN  PASS: {n_pass}  FAIL: {n_fail}  SKIP: {len(skips)}  (total ejecutadas: {len(res)})')
 for n in skips: print('  SKIP:',n)
