@@ -189,29 +189,18 @@ header{padding:32px 0 24px;border-bottom:1px solid var(--brd);margin-bottom:40px
 /* TABLES */
 .tables-grid{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-bottom:48px}
 @media(max-width:900px){.tables-grid{grid-template-columns:1fr}}
-.tc{background:rgba(13,26,58,.7);border:1px solid rgba(0,120,255,.3);border-radius:var(--r);overflow:hidden;box-shadow:0 4px 24px rgba(0,0,0,.3);backdrop-filter:blur(10px)}
 .th{padding:14px 18px;border-bottom:1px solid var(--brd);display:flex;align-items:center;justify-content:space-between;gap:10px}
 .th-l{display:flex;align-items:center;gap:10px}
 .pill{padding:4px 10px;border-radius:4px;font-size:10px;font-weight:700;letter-spacing:1.5px}
 .pg{background:rgba(0,91,187,.15);color:var(--gps);border:1px solid rgba(0,91,187,.2)}
 .pc{background:rgba(123,108,255,.12);color:var(--cam);border:1px solid rgba(123,108,255,.2)}
 .th h5{font-family:'Montserrat',sans-serif;font-size:13px;font-weight:700}
-.cnt{background:var(--sur2);border:1px solid var(--brd);border-radius:20px;padding:3px 10px;font-size:11px;color:var(--mut)}
-.ts{max-height:360px;overflow-y:auto}
-.ts::-webkit-scrollbar{width:4px}
-.ts::-webkit-scrollbar-track{background:transparent}
-.ts::-webkit-scrollbar-thumb{background:var(--brd);border-radius:2px}
 table{width:100%;border-collapse:collapse;font-size:12px}
 thead th{padding:10px 16px;text-align:left;font-size:10px;letter-spacing:1.5px;text-transform:uppercase;color:var(--mut);border-bottom:1px solid var(--brd);background:var(--sur2);position:sticky;top:0}
 tbody tr{border-bottom:1px solid rgba(255,255,255,.03);transition:background .15s}
 tbody tr:last-child{border-bottom:none}
 tbody tr:hover{background:var(--sur2)}
 td{padding:10px 16px}
-.eco{font-weight:600}.dt{color:var(--mut);font-size:11px}
-.sno{display:inline-flex;align-items:center;gap:6px;font-size:11px;color:var(--acc2)}
-.sno::before{content:'';width:6px;height:6px;border-radius:50%;background:var(--acc2);box-shadow:0 0 6px var(--acc2)}
-.sdash{color:#8a6f3b}
-.sdash::before{background:#8a6f3b;box-shadow:0 0 6px #8a6f3b}
 .empty{padding:40px 20px;text-align:center;color:var(--mut);font-size:12px;letter-spacing:1px}
 .empty span{font-size:28px;display:block;margin-bottom:10px}
 
@@ -1440,8 +1429,6 @@ td{padding:10px 16px}
   thead th { color: rgba(255,255,255,.8) !important; background: rgba(0,60,140,.5) !important; }
   tbody td { color: rgba(255,255,255,.9) !important; }
   tbody tr:hover { background: rgba(255,255,255,.05) !important; }
-  .eco { color: #ffffff !important; font-weight: 700; }
-  .dt  { color: rgba(255,255,255,.55) !important; }
 
   /* Exec dashboard cards */
   .exec-card { background: rgba(13,26,58,.85) !important; border-color: rgba(0,120,255,.3) !important; }
@@ -1483,16 +1470,6 @@ td{padding:10px 16px}
   .cc p, .cc-sub   { color: rgba(255,255,255,.6) !important; }
   .bs strong { color: #ffffff !important; }
   .bs        { color: rgba(255,255,255,.6) !important; }
-
-  /* Search input labels */
-  .cnt      { color: rgba(255,255,255,.8) !important; }
-  .search   { background: rgba(13,26,58,.8) !important; color: #ffffff !important;
-              border-color: rgba(0,120,255,.3) !important; }
-  .search::placeholder { color: rgba(255,255,255,.4) !important; }
-
-  /* Status indicators */
-  .sno::before { background: #ff6b7a; box-shadow: 0 0 6px #ff6b7a; }
-  .sdash { color: rgba(255,255,255,.5) !important; }
 
   /* Uptime mensual table */
   .ut-veh  { color: #ffffff !important; }
@@ -1602,23 +1579,7 @@ td{padding:10px 16px}
   .bt   { height:8px !important; border-radius:4px !important; overflow:hidden !important; }
   .bf   { height:100% !important; }
 
-  /* Tables compact */
-  .tc { background:#fff !important; border-radius:10px !important; overflow:hidden !important; margin-bottom:12px !important; }
-  .tc-head { background:#f0f4fa !important; padding:8px 12px !important; display:flex !important; align-items:center !important; justify-content:space-between !important; }
-  .cnt { font-size:11px !important; font-weight:700 !important; color:#1a2540 !important; }
-  .search { font-size:11px !important; padding:5px 10px !important; border-radius:6px !important;
-            background:#fff !important; border:1px solid #d0d9e8 !important; color:#1a2540 !important; }
-  .search::placeholder { color:#9aa5b4 !important; }
-  .ts { max-height:280px !important; overflow-y:auto !important; }
-  .ts table { width:100% !important; border-collapse:collapse !important; font-size:11px !important; }
-  .ts thead th { background:#1a2540 !important; color:#fff !important; padding:7px 10px !important;
-                 text-align:left !important; font-size:10px !important; font-weight:700 !important;
-                 letter-spacing:.5px !important; position:sticky !important; top:0 !important; }
-  .ts tbody td { padding:6px 10px !important; border-bottom:1px solid #f0f4fa !important; color:#1a2540 !important; }
-  .ts tbody tr:hover td { background:#f7f9fc !important; }
-  .eco { color:#003f9a !important; font-weight:700 !important; }
-  .dt  { color:#6b7585 !important; font-size:10px !important; }
-  .sno::before { background:#e03e52 !important; }
+  /* Mensaje vacío compacto */
   .empty { padding:16px !important; text-align:center !important; color:#6b7585 !important; font-size:11px !important; }
 
   /* exec dash inside the execDash div */
@@ -1649,6 +1610,42 @@ td{padding:10px 16px}
   .cc-body { display: none !important; }
   .full-wrap { display: none !important; }
 
+
+  /* ══ Matriz de conectividad por unidad (Uptime del Día) ══════════════════ */
+  #cmCard{position:relative;z-index:1;background:#fff;border:1px solid #d6e2f5;border-radius:12px;overflow:hidden;margin-bottom:16px;font-family:'Montserrat',sans-serif;color:#1a2540}
+  #cmCard .cm-tools{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:12px 14px;background:#f0f4fa;border-bottom:1px solid #d6e2f5}
+  #cmCard .cm-search,#cmCard .cm-select{font-family:'Montserrat',sans-serif !important;font-size:12px !important;color:#1a2540 !important;background:#fff !important;border:1px solid #c9d6ea !important;border-radius:8px !important;padding:8px 12px !important;outline:none;min-width:0;box-shadow:none}
+  #cmCard .cm-search::placeholder{color:#8a94a6 !important}
+  #cmCard .cm-select option{color:#1a2540;background:#fff}
+  #cmCard .cm-search{flex:1 1 200px}
+  #cmCard .cm-select{flex:0 1 260px;cursor:pointer}
+  #cmCard .cm-search:focus,#cmCard .cm-select:focus{border-color:#1a7fff !important;box-shadow:0 0 0 3px rgba(26,127,255,.15)}
+  #cmCard .cm-count{margin-left:auto;font-size:11px;font-weight:700;color:#00338d;background:#e3efff;border-radius:20px;padding:5px 12px;white-space:nowrap}
+  #cmCard .cm-scroll{max-height:520px !important;overflow:auto !important}
+  #cmCard .cm-table{width:100%;border-collapse:separate !important;border-spacing:0;font-size:12px !important;min-width:620px}
+  #cmCard .cm-table thead th{position:sticky !important;top:0 !important;z-index:2;background:#00338d !important;color:#fff !important;font-size:10px !important;font-weight:700 !important;
+    letter-spacing:.6px !important;text-transform:uppercase;text-align:left !important;padding:10px 14px !important;border:0 !important;white-space:nowrap}
+  #cmCard .cm-table tbody td{padding:8px 14px !important;color:#1a2540 !important;border-bottom:1px solid #edf1f8 !important;background:transparent;white-space:nowrap}
+  #cmCard .cm-table tbody tr:nth-child(even){background:#f5f8fd}
+  #cmCard .cm-table tbody tr:hover td{background:#e8f1ff !important}
+  #cmCard .cm-table td.cm-eco{font-weight:700;color:#003f9a !important;position:sticky;left:0;z-index:1;background:#fff !important}
+  #cmCard .cm-table tbody tr:nth-child(even) td.cm-eco{background:#f5f8fd !important}
+  #cmCard .cm-table tbody tr:hover td.cm-eco{background:#e8f1ff !important}
+  #cmCard .cm-table thead th:first-child{left:0 !important;z-index:3 !important}
+  #cmCard .cm-table td.cm-dt{color:#5b6576 !important;font-size:11px !important}
+  #cmCard .cm-st{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;font-size:11px;font-weight:700;line-height:1.4}
+  #cmCard .cm-st::before{content:'';width:7px;height:7px;border-radius:50%;background:currentColor}
+  #cmCard .cm-ok{background:#ddf5e8;color:#136c43}
+  #cmCard .cm-nopos{background:#fde3e6;color:#9b1c2e}
+  #cmCard .cm-dash{background:#fff1d6;color:#8a5a00}
+  #cmCard .cm-na{background:#e6e8ec;color:#4a5160}
+  #cmCard .cm-empty{padding:28px 16px;text-align:center;color:#5b6576;font-size:12px}
+  @media(max-width:600px){
+    #cmCard .cm-tools{padding:10px}
+    #cmCard .cm-search,#cmCard .cm-select{flex:1 1 100%}
+    #cmCard .cm-count{margin-left:0}
+    #cmCard .cm-scroll{max-height:440px !important}
+  }
 </style>
 </head>
 <body>
@@ -1987,14 +1984,28 @@ td{padding:10px 16px}
       </div>
     </div>
     <div class="cc"><div class="cc-head">Conectividad por grupo</div><div id="bars"></div></div>
-    <div class="sec-lbl">GPS · Unidades sin posición</div>
-    <div class="tc"><div class="tc-head"><span class="cnt" id="gCnt"></span>
-      <input type="text" class="search" id="gSrch" placeholder="Buscar ECO…" oninput="filterTable('gTable',this.value)">
-    </div><div class="ts"><table id="gTable"><thead><tr><th>ECO</th><th>Último GPS</th><th>Estado</th></tr></thead><tbody></tbody></table></div></div>
-    <div class="sec-lbl">Cámara · Unidades sin posición</div>
-    <div class="tc"><div class="tc-head"><span class="cnt" id="cCnt"></span>
-      <input type="text" class="search" id="cSrch" placeholder="Buscar ECO…" oninput="filterTable('cTable',this.value)">
-    </div><div class="ts"><table id="cTable"><thead><tr><th>ECO</th><th>Última Cám</th><th>Estado</th></tr></thead><tbody></tbody></table></div></div>
+    <div class="sec-lbl">Matriz de conectividad por unidad</div>
+    <section id="cmCard" aria-label="Matriz de conectividad por unidad">
+      <div class="cm-tools">
+        <input type="search" class="cm-search" id="cmSearch" placeholder="Buscar ECO…" aria-label="Buscar por ECO" autocomplete="off" oninput="renderConnMatrixRows()">
+        <select class="cm-select" id="cmFilter" aria-label="Filtrar unidades" onchange="renderConnMatrixRows()">
+          <option value="all">Todas las unidades</option>
+          <option value="gps">GPS con incidencia</option>
+          <option value="cam">Cámara con incidencia</option>
+          <option value="both">Incidencias en ambos dispositivos</option>
+          <option value="bothok">Ambos dispositivos posicionando</option>
+          <option value="missing">Al menos un equipo faltante</option>
+        </select>
+        <span class="cm-count" id="cmCount" aria-live="polite">0 de 0 unidades</span>
+      </div>
+      <div class="cm-scroll">
+        <table class="cm-table" id="cmTable">
+          <thead><tr><th scope="col">Económico</th><th scope="col">Estado GPS</th><th scope="col">Última posición GPS</th><th scope="col">Estado Cámara</th><th scope="col">Última posición Cámara</th></tr></thead>
+          <tbody id="cmBody"></tbody>
+        </table>
+        <div class="cm-empty" id="cmEmpty" style="display:none">No hay unidades que coincidan con la búsqueda o el filtro.</div>
+      </div>
+    </section>
 
   </div>
 </div><!-- /tab-pos -->
@@ -2616,6 +2627,7 @@ function _processSingleFile(){
       if(!units.length)throw new Error('No se encontraron filas con ECO válido.');
       lastUnits=units;
       renderExecDashboard(units);
+      renderConnMatrix(units);
 
       // GPS group: exclude NA units
       const gpsUnits = units.filter(u=>!u.gpsNA);
@@ -2685,13 +2697,6 @@ function _processSingleFile(){
       // Bars — use per-group totals
       renderBars(gN,gPos,gNeg,cN,cPos,cNeg);
 
-      // Tables — sin posición = no OK AND not NA (includes dash and old dates)
-      const gpsNegList = gpsUnits.filter(u=>!u.gpsOk);
-      const camNegList = camUnits.filter(u=>!u.camOk);
-      _g=document.getElementById('gCnt'); if(_g) _g.textContent=gpsNegList.length+' unidades';
-      _g=document.getElementById('cCnt'); if(_g) _g.textContent=camNegList.length+' unidades';
-      renderTable('gTable',gpsNegList,'gps');
-      renderTable('cTable',camNegList,'cam');
 
       setLoader(false);
       btnPdf.classList.add('show');
@@ -2766,22 +2771,46 @@ function renderBars(gN,gPos,gNeg,cN,cPos,cNeg){
 }
 
 // ── TABLES ─────────────────────────────────────────────────────────────────────
-function renderTable(id,units,tipo){
-  const el=document.getElementById(id);
-  if(!units.length){el.innerHTML=`<div class="empty"><span>✓</span>Todas las unidades posicionan hoy</div>`;return}
-  const lbl=tipo==='gps'?'Últ. fecha GPS':'Últ. fecha Cámara';
-  const getD=u=>tipo==='gps'?u.gpsDate:u.camDate;
-  const isDashU=u=>tipo==='gps'?u.gpsDash:u.camDash;
-  const statusCell=u=>{
-    if(isDashU(u)) return '<span class="sno sdash">Sin señal ( – )</span>';
-    const d=getD(u);
-    if(!d) return '<span class="sno sdash">Sin dato</span>';
-    return '<span class="sno">Últ. pos: '+fmtDate(d)+'</span>';
-  };
-  const r=units.map(u=>`<tr><td class="eco">${u.eco}</td><td class="dt">${isDashU(u)?'—':fmtDate(getD(u))}</td><td>${statusCell(u)}</td></tr>`).join('');
-  el.innerHTML=`<table><thead><tr><th>ECO</th><th>${lbl}</th><th>Estado</th></tr></thead><tbody>${r}</tbody></table>`;
-}
 
+
+// ── Matriz de conectividad por unidad ─────────────────────────────────────────
+// Muestra lastUnits tal como quedó del análisis (mismo orden, sin deduplicar ni recalcular):
+// los estados usan la misma regla que el Excel (Sin equipo > Posicionando > Sin reporte > Sin posición).
+var cmUnits = [];
+var CM_ST = {ok:'Posicionando', nopos:'Sin posición', dash:'Sin reporte', na:'Sin equipo'};
+function _cmState(u, k){ return u[k+'NA'] ? 'na' : u[k+'Ok'] ? 'ok' : u[k+'Dash'] ? 'dash' : 'nopos'; }
+var CM_FILTERS = {
+  all:     function(){ return true; },
+  gps:     function(u){ return !u.gpsNA && !u.gpsOk; },                                  // GPS con incidencia
+  cam:     function(u){ return !u.camNA && !u.camOk; },                                  // Cámara con incidencia
+  both:    function(u){ return !u.gpsNA && !u.camNA && !u.gpsOk && !u.camOk; },          // ambos con incidencia
+  bothok:  function(u){ return u.gpsOk && u.camOk; },                                    // ambos posicionando
+  missing: function(u){ return u.gpsNA || u.camNA; }                                     // al menos un equipo faltante
+};
+function _cmEsc(v){ return String(v==null?'':v).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+function _cmCell(u, k){
+  var st = _cmState(u, k), d = u[k+'Date'];
+  return '<td><span class="cm-st cm-'+st+'">'+CM_ST[st]+'</span></td><td class="cm-dt">'+(d ? fmtDate(d) : '—')+'</td>';
+}
+function renderConnMatrix(units){
+  cmUnits = units || [];
+  var q = document.getElementById('cmSearch'), f = document.getElementById('cmFilter');
+  if (q) q.value = ''; if (f) f.value = 'all';
+  renderConnMatrixRows();
+}
+function renderConnMatrixRows(){
+  var body = document.getElementById('cmBody'); if (!body) return;
+  var q = ((document.getElementById('cmSearch')||{}).value || '').trim().toLowerCase();
+  var fk = (document.getElementById('cmFilter')||{}).value || 'all';
+  var pred = CM_FILTERS[fk] || CM_FILTERS.all;
+  var list = cmUnits.filter(function(u){ return pred(u) && (!q || String(u.eco).toLowerCase().indexOf(q) >= 0); });
+  body.innerHTML = list.map(function(u){
+    return '<tr><td class="cm-eco">'+_cmEsc(u.eco)+'</td>'+_cmCell(u,'gps')+_cmCell(u,'cam')+'</tr>';
+  }).join('');
+  var cnt = document.getElementById('cmCount');
+  if (cnt) cnt.textContent = list.length+' de '+cmUnits.length+' unidades';
+  var em = document.getElementById('cmEmpty'); if (em) em.style.display = (cmUnits.length && !list.length) ? 'block' : 'none';
+}
 
 // ── PDF Posicionamiento - Ejecutivo Institucional ────────────────────────────────
 
@@ -5063,7 +5092,7 @@ document.addEventListener('DOMContentLoaded', function() {
   }
   if (fi) fi.addEventListener('change', function(e){ load(e.target.files[0]); });
   if (btnReset) btnReset.addEventListener('click', function(){
-    if(fi) fi.value=''; rows=[]; cols=[]; lastUnits=[];
+    if(fi) fi.value=''; rows=[]; cols=[]; lastUnits=[]; renderConnMatrix([]);
     gMini=cMini=gpsDonutCh=camDonutCh=mainCh=null;
     var dash=document.getElementById('dash');
     var fileBar=document.getElementById('fileBar');
@@ -5424,6 +5453,7 @@ function processDoble() {
       // ── From here: SAME LOGIC as original process() ──
       lastUnits = units;
       renderExecDashboard(units);
+      renderConnMatrix(units);
 
       var gpsUnits = units.filter(function(u){ return !u.gpsNA; });
       var gN  = gpsUnits.length;
@@ -5484,12 +5514,6 @@ function processDoble() {
 
       renderBars(gN,gPos,gNeg,cN,cPos,cNeg);
 
-      var gpsNegList = gpsUnits.filter(function(u){return !u.gpsOk;});
-      var camNegList = camUnits.filter(function(u){return !u.camOk;});
-      document.getElementById('gCnt').textContent = gpsNegList.length+' unidades';
-      document.getElementById('cCnt').textContent = camNegList.length+' unidades';
-      renderTable('gTable',gpsNegList,'gps');
-      renderTable('cTable',camNegList,'cam');
 
       setLoader(false);
       var btnPdfEl = document.getElementById('btnPdf');
