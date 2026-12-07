@@ -137,7 +137,8 @@ with sync_playwright() as p:
         test2=f'[{mode}] filtros GPS/Cámara con incidencia = tablas retiradas de main (mismas unidades, orden y conteo)'
         tabs=[]
         b,pg,_=open_mode(p,BASE,mode)
-        tabs.append(pg.evaluate("['gTable','cTable'].map(i=>[...document.querySelectorAll('#'+i+' tbody tr')].map(tr=>tr.cells[0].textContent.trim())).concat([['gCnt','cCnt'].map(i=>document.getElementById(i).textContent.trim())])"))
+        has_tables=pg.evaluate("!!document.getElementById('gTable')")
+        if has_tables: tabs.append(pg.evaluate("['gTable','cTable'].map(i=>[...document.querySelectorAll('#'+i+' tbody tr')].map(tr=>tr.cells[0].textContent.trim())).concat([['gCnt','cCnt'].map(i=>document.getElementById(i).textContent.trim())])"))
         b.close()
         b,pg,_=open_mode(p,HTML,mode); mm=[]
         for f in ('gps','cam'):
@@ -160,6 +161,7 @@ with sync_playwright() as p:
                 for k in list(x[0]['pl']):
                     if 'fecha' in k: x[0]['pl'][k]='(fecha)'
         chk(test3,pdfs[0][0]==pdfs[1][0] and 'SAVE' in pdfs[1][0]['pdf'] and not pdfs[1][1],(pdfs[0][0]['pl'],pdfs[1][0]['pl'],pdfs[1][1]))
+        if not has_tables: skip(test2,'la referencia ya no contiene las tablas retiradas (main posterior a la Mejora 12)'); continue
         old_g,old_c,(gc,cc)=tabs[0]
         chk(test2,mm[0]==old_g and mm[2]==old_c and mm[1].split()[0]==gc.split()[0] and mm[3].split()[0]==cc.split()[0],(mm,tabs[0]))
 n_pass=sum(res); n_fail=len(res)-n_pass

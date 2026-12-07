@@ -4,6 +4,7 @@ Pruebas automatizadas (Playwright + Chromium headless) con un cálculo independi
 
 - `unif_test.py` — indicadores unificados (PR #6): dashboard = Excel = PDF = Canva en todos los filtros; payload con los campos previos + distribución completa y autofill con los 6 campos como `text`.
 - `dist_test.py` — distribución Alto/Medio/Bajo del payload de Canva (PR #7).
+- `model_filter_test.py` — filtro por modelo de equipo de Uptime Mensual (Mejora 13): catálogo (orden alfabético, «Sin modelo», asignación `utVehModelo` sin cambios), cada modelo y combinaciones con mes, nivel y búsqueda contra un oráculo independiente (KPIs, Top 5, gráficas, modelos, tendencias, heatmap y tablas), catálogo persistente, limpiar, archivo nuevo, «Cambiar», estado vacío, Excel (ExcelJS y SheetJS), PDF, Canva (payload y captura), escritorio y móvil, y equivalencia con `main` con «Todos los modelos» (1 prueba que requiere la referencia). Ejecutar con `TZ_TEST=UTC` (por defecto): los datos usan registros a medianoche y `parseDate` depende de la zona horaria del navegador (comportamiento previo, documentado).
 - `matriz_test.py` — matriz de conectividad por unidad de Uptime del Día (Mejora 12): unidades, orden, estados y fechas iguales a `lastUnits`, los 6 filtros, búsqueda por ECO, contador, repetidos en modo de un archivo y depuración del modo de dos archivos, colores de estado, encabezado fijo con flotilla de 180 unidades, escritorio y móvil, y compatibilidad con `main` (KPIs, tablas existentes y Excel; 2 pruebas que requieren la referencia).
 - `dia_xlsx_test.py` — Excel completo de Uptime del Día (Mejora 11): 4 hojas, detalle sin ECO duplicados, estados y fechas iguales a los datos procesados, resumen igual al detalle y a los KPIs, formato Motum, ExcelJS y respaldo SheetJS, modos de un archivo y de dos archivos, y hojas «Sin Posicion GPS/Camara» idénticas a `main` (4 pruebas que requieren la referencia).
 - `calidad_test.py` — calidad de datos integral (Mejora 10): los 8 motivos de omisión (sin vehículo, fecha vacía / no válida / fuera de rango y los 4 de % Conectado), prioridad y ausencia de doble conteo, fila original con filas en blanco, interfaz, Excel «Registros omitidos» (ExcelJS y respaldo SheetJS), independencia de filtros, todo omitido, limpieza, CSV, conservación de `utPctStats` y `utDiscarded`, y compatibilidad con `main` (3 pruebas que requieren la referencia).
@@ -19,6 +20,7 @@ TZ=UTC python tests/desc_test.py index.html ruta/index_main.html
 TZ=UTC python tests/calidad_test.py index.html ruta/index_main.html
 TZ=UTC python tests/dia_xlsx_test.py index.html ruta/index_main.html
 TZ=UTC python tests/matriz_test.py index.html ruta/index_main.html
+TZ=UTC python tests/model_filter_test.py index.html ruta/index_main.html
 ```
 
 Variables opcionales: `UT_HTML` (ruta a `index.html`), `UT_LIBS` (carpeta `node_modules` local para no usar el CDN), `UT_FIXTURES` (carpeta de datos generados), `UT_HTML_BASE` (versión de referencia para compatibilidad).
@@ -47,3 +49,5 @@ Sin esa referencia (o si la ruta no existe) esas 4 pruebas se reportan como **SK
 `desc_test.py` (actualizado en la Mejora 10 al nuevo nombre, hoja, columnas y etiquetas del Excel de omisiones; mantiene sus validaciones de `utDiscarded`) tiene además 1 prueba de compatibilidad (`desc_mixto.xlsx`: datos e indicadores idénticos a `main`) que sigue la misma regla: sin referencia se reporta como **SKIP**. Todos sus archivos (`desc_*.xlsx`, `desc_mixto.csv`) son sintéticos y se generan al ejecutar la prueba.
 
 `TZ_TEST` define la zona horaria del navegador de prueba (por defecto `UTC`); por ejemplo `TZ_TEST=America/Mexico_City`.
+
+`matriz_test.py` incluye 2 pruebas que comparan los filtros de la matriz con las tablas «Unidades sin posición» retiradas en la Mejora 12; con una referencia de `main` posterior a esa mejora se reportan como SKIP (para ejecutarlas, usar como referencia una versión anterior, p. ej. `git show a02a863:index.html`).
