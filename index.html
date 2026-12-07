@@ -2418,6 +2418,21 @@ function parseUtDate(v){
   }
   return parseDate(v);
 }
+// Fechas de CSV en Uptime Mensual: SheetJS convierte "2026-09-01" a serial usando la zona horaria del
+// navegador (en UTC-6 llega como el día anterior). Si el texto original del CSV (row.__txt, Mejora 10)
+// es una fecha de calendario válida, se usa ese texto; si no (serial numérico, texto no reconocido,
+// fecha imposible como 11/30/2026 en dd/mm), se conserva el valor leído por SheetJS como respaldo.
+// Formatos: aaaa-mm-dd y dd/mm/aaaa (o aa), con "-", "/" o "." y hora opcional; mismos que parseDate().
+function utCsvDateText(t){
+  if(typeof t!=='string')return null;
+  const s=t.trim(); if(!s)return null;
+  let y,m,d,x=s.match(/^(\d{4})[\-\/\.](\d{1,2})[\-\/\.](\d{1,2})(?:[ T].*)?$/);
+  if(x){y=+x[1];m=+x[2];d=+x[3];}
+  else if((x=s.match(/^(\d{1,2})[\-\/\.](\d{1,2})[\-\/\.](\d{2,4})(?:[ T].*)?$/))){y=+x[3];if(y<100)y+=2000;m=+x[2];d=+x[1];}
+  else return null;
+  if(m<1||m>12||d<1||d>new Date(y,m,0).getDate())return null;   // sin desbordes (p. ej. 31/11)
+  return s;
+}
 function isToday(d){return d&&d.getFullYear()===TODAY.getFullYear()&&d.getMonth()===TODAY.getMonth()&&d.getDate()===TODAY.getDate()}
 // _refDate: overrides TODAY for comparison if dataset has no today dates
 var _refDate = null;
@@ -3070,8 +3085,9 @@ function processUptime(raw){
       omitted.push({registro,vehiculo:veh,fecha:fechaOrig,valor:row[colPct],motivo});};
     if(!veh){omit('sin_vehiculo');return;}
     if(fechaRaw===''||fechaRaw===null||fechaRaw===undefined||(typeof fechaRaw==='string'&&!fechaRaw.trim())){omit('fecha_vacia');return;}
-    // parseDate already handles Excel serial numbers (numeric) correctly
-    const d=parseUtDate(fechaRaw);
+    // XLSX: serial de Excel. CSV: el texto original si es una fecha válida (evita el desfase de SheetJS).
+    const fechaCsv=(row.__txt&&colFecha in row.__txt)?utCsvDateText(row.__txt[colFecha]):null;
+    const d=parseUtDate(fechaCsv!==null?fechaCsv:fechaRaw);
     if(!d||isNaN(d.getTime())){omit('fecha_no_valida');return;}
     // Sanity check: only accept dates within a reasonable range (2000-2100)
     if(d.getFullYear()<2000||d.getFullYear()>2100){omit('fecha_fuera_rango');return;}
