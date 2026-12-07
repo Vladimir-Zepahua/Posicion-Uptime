@@ -71,12 +71,23 @@ def state(pg):
       const g=x=>x===undefined?null:x;
       return {vis:getComputedStyle(q).display!=='none',btnVis:!!(b&&b.offsetParent),title:q.querySelector('.ut-q-title').innerText,
         proc:document.getElementById('utQProc').innerText,omit:document.getElementById('utQTotal').innerText,
-        chips:[...document.querySelectorAll('#utQMotivos .ut-q-chip')].map(e=>e.textContent.replace(/\\s+/g,' ').trim()),
+        chips:[...document.querySelectorAll('#utQMotivos tr')].map(tr=>[...tr.cells].map(td=>td.textContent.trim())),head:[...document.querySelectorAll('.ut-q-table thead th')].map(th=>th.textContent.trim()),
         font:getComputedStyle(q).fontFamily,body:document.body.innerText,
         err:getComputedStyle(document.getElementById('utErrBox')).display==='flex'?document.getElementById('utErrMsg').innerText:'',
         q:utQualityStats,pct:utPctStats,
         omitted:utOmitted.map(d=>[d.registro,d.vehiculo,g(d.fecha),g(d.valor),d.motivo]),
         disc:utDiscarded.map(d=>[d.registro,d.vehiculo,g(d.fecha),g(d.valor),d.motivo])}}""")
+def check_table(tag,st,exp_m):
+    rows=st['chips']; tot=sum(exp_m.values())
+    chk(f'tabla {tag}: encabezados Motivo | Cantidad | Porcentaje',st['head']==['Motivo','Cantidad','Porcentaje'],st['head'])
+    chk(f'tabla {tag}: siempre las 8 categorías en orden + fila total',[r[0] for r in rows]==[LBL[m] for m in MOT]+['Total de registros omitidos'],[r[0] for r in rows])
+    body=rows[:8]
+    chk(f'tabla {tag}: cantidades reales por motivo',[int(r[1]) for r in body]==[exp_m[m] for m in MOT],body)
+    chk(f'tabla {tag}: motivos en cero muestran 0 y 0.0%',all(r[2]=='0.0%' for r,m in zip(body,MOT) if exp_m[m]==0) and all(r[1]=='0' for r,m in zip(body,MOT) if exp_m[m]==0),body)
+    shown=[float(r[2].rstrip('%')) for r in body]
+    chk(f'tabla {tag}: porcentajes con 1 decimal, a menos de 0.1 del valor exacto',all(re.fullmatch(r'\d+\.\d%',r[2]) for r in body) and all(abs(v-exp_m[m]*100/tot)<0.1+1e-9 for v,m in zip(shown,MOT)),list(zip(shown,[exp_m[m]*100/tot for m in MOT])))
+    chk(f'tabla {tag}: suma de cantidades = total omitido',sum(int(r[1]) for r in body)==int(rows[8][1])==tot==int(st['omit']),rows[8])
+    chk(f'tabla {tag}: suma de porcentajes = 100%',round(sum(shown),1)==100.0 and rows[8][2]=='100%',(sum(shown),rows[8]))
 def download(pg,path):
     with pg.expect_download(timeout=30000) as dl: pg.click('#btnUtDescartados')
     d=dl.value; d.save_as(path); return d.suggested_filename
@@ -127,8 +138,15 @@ with sync_playwright() as p:
     # interfaz
     chk('interfaz: título "Calidad de datos · Uptime Mensual"',st['title'].lower()=='calidad de datos · uptime mensual',st['title'])
     chk('interfaz: procesados y omitidos',st['vis'] and st['btnVis'] and st['proc']==str(n_proc) and st['omit']==str(len(EXP)),(st['proc'],st['omit']))
-    chk('interfaz: desglose por los 8 motivos',st['chips']==[f'{LBL[m]}: {exp_m[m]}' for m in MOT],st['chips'])
+    check_table('integral',st,exp_m)
     chk('interfaz: Montserrat',"Montserrat" in st['font'],st['font'])
+    sty=pg.evaluate("""()=>{const q=document.getElementById('utQuality'),c=e=>getComputedStyle(e);
+      const th=q.querySelector('.ut-q-table thead th'),td=q.querySelector('.ut-q-table tbody td'),tr=q.querySelector('.ut-q-table tbody tr'),tot=q.querySelector('.ut-q-table tr.total');
+      return {head:c(q.querySelector('.ut-q-head')).backgroundImage,thBg:c(th).backgroundColor,thC:c(th).color,trBg:c(tr).backgroundColor,tdC:c(td).color,
+        totBg:c(tot).backgroundColor,chips:q.querySelectorAll('.ut-q-chip').length,font:c(th).fontFamily}}""")
+    chk('diseño: encabezado azul, tabla con encabezado azul/texto blanco, filas blancas, total azul claro, sin chips',
+        'gradient' in sty['head'] and sty['thBg']=='rgb(0, 51, 141)' and sty['thC']=='rgb(255, 255, 255)' and sty['trBg']=='rgb(255, 255, 255)'
+        and sty['tdC']=='rgb(31, 41, 55)' and sty['totBg']=='rgb(227, 239, 255)' and sty['chips']==0 and 'Montserrat' in sty['font'],sty)
     chk('sin notificación redundante ni aviso',st['err']=='' and 'Se procesaron' not in st['body'],st['err'])
     # 3) Excel ExcelJS
     fn=download(pg,FIX+'cal_pro.xlsx'); check_excel('ExcelJS',FIX+'cal_pro.xlsx',fn,EXP)
@@ -140,11 +158,13 @@ with sync_playwright() as p:
     pg.click('#btnUtClear'); pg.wait_for_timeout(400)
     # 5) otro archivo -> se regenera
     load(pg,fx('cal_otro.xlsx')); st=state(pg)
+    check_table('un solo motivo',st,{m:(1 if m=='fecha_no_valida' else 0) for m in MOT})
     chk('otro archivo: reporte regenerado',st['omitted']==[[3,'O-1','sin fecha',0.9,'fecha_no_valida']] and st['q']['procesados']==1 and st['disc']==[],st)
     load(pg,fx('cal_limpio.xlsx'),3000); st=state(pg)
     chk('otro archivo sin omisiones: reporte limpio',not st['vis'] and st['omitted']==[] and st['disc']==[],st['q'])
     # 6) todo omitido
     load(pg,fx('cal_todo_omitido.xlsx')); st=state(pg)
+    check_table('todo omitido (con ceros y tercios)',st,{'sin_vehiculo':1,'fecha_vacia':1,'fecha_no_valida':1,'fecha_fuera_rango':1,'vacio':0,'no_numerico':1,'negativo':0,'mayor_100':0})
     exp_all=[(2,'',D(2026,9,1),0.8,'sin_vehiculo'),(3,'T-1',None,0.8,'fecha_vacia'),(4,'T-1','xx',0.8,'fecha_no_valida'),(5,'T-1',D(1990,1,1),0.8,'fecha_fuera_rango'),(6,'T-2',D(2026,9,1),'n/d','no_numerico')]
     chk('todo omitido: error real y apartado visible',st['vis'] and 'No se encontraron registros válidos' in st['err'] and st['proc']=='0' and st['omit']=='5',(st['err'],st['proc'],st['omit']))
     fn=download(pg,FIX+'cal_todo.xlsx'); check_excel('ExcelJS todo omitido',FIX+'cal_todo.xlsx',fn,exp_all)
@@ -156,6 +176,20 @@ with sync_playwright() as p:
     chk('CSV: motivos y fechas originales de texto',[(o[0],o[2],o[4]) for o in st['omitted']]==[(3,'2026-09-02 08:00','sin_vehiculo'),(4,'','fecha_vacia'),(5,'mañana','fecha_no_valida'),(6,'1999-05-01','fecha_fuera_rango'),(7,'2026-09-02 08:00','mayor_100')],st['omitted'])
     fn=download(pg,FIX+'cal_csv.xlsx'); rows=[[c.value for c in r] for r in openpyxl.load_workbook(FIX+'cal_csv.xlsx').active.iter_rows()]
     chk('CSV: Excel con texto original',[None if empty(r[2]) else r[2] for r in rows[1:]]==['2026-09-02 08:00',None,'mañana','1999-05-01','2026-09-02 08:00'] and rows[5][3]=='101,5%',rows)
+    # 8b) redondeo: 3 motivos con 1 registro cada uno (33.3 + 33.3 + 33.4 = 100.0)
+    tf=FIX+'cal_tercios.xlsx'; write_rows(tf,[(2,['R-1',D(2026,9,1),0.9,'C']),(3,[None,D(2026,9,2),0.9,'C']),(4,['R-1','zz',0.9,'C']),(5,['R-1',D(2026,9,3),-1,'C'])])
+    load(pg,tf); st=state(pg)
+    check_table('tercios',st,{m:(1 if m in ('sin_vehiculo','fecha_no_valida','negativo') else 0) for m in MOT})
+    # 8c) pantalla pequeña (390 px): sin desbordes, tabla de ancho completo, indicadores lado a lado
+    pg.set_viewport_size({'width':390,'height':844}); load(pg,fx('cal_integral.xlsx')); pg.wait_for_timeout(400)
+    m=pg.evaluate("""()=>{const q=document.getElementById('utQuality'),w=q.querySelector('.ut-q-table-wrap'),t=q.querySelector('.ut-q-table'),
+      st=[...q.querySelectorAll('.ut-q-stat')].map(e=>e.getBoundingClientRect()),b=document.getElementById('btnUtDescartados').getBoundingClientRect(),qr=q.getBoundingClientRect();
+      return {doc:document.documentElement.scrollWidth,vw:innerWidth,qw:qr.width,wrapW:w.clientWidth,wrapSW:w.scrollWidth,tw:t.getBoundingClientRect().width,
+        sameRow:Math.abs(st[0].top-st[1].top)<1,btnW:b.width,bodyW:qr.width}}""")
+    chk('móvil: sin desbordamiento horizontal',m['doc']<=m['vw'] and m['wrapSW']<=m['wrapW']+1,m)
+    chk('móvil: tabla de ancho completo e indicadores lado a lado',abs(m['tw']-m['wrapW'])<=2 and m['sameRow'],m)
+    chk('móvil: botón de descarga a todo el ancho',m['btnW']>=m['bodyW']-40,m)
+    pg.set_viewport_size({'width':1300,'height':900})
     chk('sin errores de JavaScript',not errs,errs)
     chk('sin errores de consola',not cons,cons)
     b.close()

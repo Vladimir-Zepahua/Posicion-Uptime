@@ -243,26 +243,33 @@ td{padding:10px 16px}
 
   /* filter bar */
   .ut-filters{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-bottom:24px}
-  /* Calidad de datos: registros descartados por % Conectado inválido */
-  .ut-quality{display:none;flex-direction:column;gap:12px;background:var(--sur);border:1px solid var(--brd);border-left:4px solid var(--acc);border-radius:var(--r);padding:16px 18px;margin-bottom:20px;font-family:'Montserrat',sans-serif;color:var(--txt)}
-  .ut-q-head{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap}
-  .ut-q-title{font-size:13px;font-weight:800;letter-spacing:.4px;text-transform:uppercase;color:var(--acc3)}
-  .ut-q-sub{font-size:12px;color:var(--mut);margin-top:4px;max-width:640px;line-height:1.5}
-  .ut-q-total{display:flex;flex-direction:column;align-items:flex-end;line-height:1}
-  .ut-q-total span{font-size:28px;font-weight:800;color:#fff}
-  .ut-q-total small{font-size:10px;font-weight:600;letter-spacing:.6px;text-transform:uppercase;color:var(--mut);margin-top:4px}
-  .ut-q-stats{display:flex;gap:10px;flex-wrap:wrap}
-  .ut-q-stat{min-width:116px;padding:10px 14px;border:1px solid var(--brd);border-radius:10px;background:var(--sur2);display:flex;flex-direction:column;gap:4px;line-height:1}
-  .ut-q-stat span{font-size:24px;font-weight:800;color:#fff}
+  /* Calidad de datos de Uptime Mensual: encabezado azul, indicadores y tabla de motivos */
+  .ut-quality{position:relative;z-index:1;display:none;flex-direction:column;background:var(--sur);border:1px solid var(--brd);border-radius:var(--r);overflow:hidden;margin-bottom:20px;font-family:'Montserrat',sans-serif;color:var(--txt)}
+  .ut-q-head{background:var(--blue-xdk);background:linear-gradient(90deg,var(--blue-xdk),var(--blue-dk));padding:16px 20px}
+  .ut-q-title{font-size:14px;font-weight:800;letter-spacing:.5px;text-transform:uppercase;color:#fff}
+  .ut-q-sub{font-size:12px;color:rgba(255,255,255,.82);margin-top:6px;max-width:760px;line-height:1.5}
+  .ut-q-body{display:flex;flex-direction:column;gap:16px;padding:18px 20px 20px}
+  .ut-q-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+  .ut-q-stat{padding:14px 16px;border:1px solid var(--brd);border-top:3px solid var(--acc);border-radius:10px;background:var(--sur2);display:flex;flex-direction:column;gap:6px;line-height:1}
+  .ut-q-stat.omit{border-top-color:var(--acc3)}
+  .ut-q-stat span{font-size:30px;font-weight:800;color:#fff}
   .ut-q-stat.ok span{color:var(--acc3)}
-  .ut-q-stat small{font-size:10px;font-weight:600;letter-spacing:.6px;text-transform:uppercase;color:var(--mut)}
-  .ut-q-chips{display:flex;flex-wrap:wrap;gap:8px}
-  .ut-q-chip{display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border-radius:999px;background:rgba(26,127,255,.12);border:1px solid var(--brd);font-size:11px;font-weight:600;color:#fff}
-  .ut-q-chip b{color:var(--acc3);font-weight:800}
+  .ut-q-stat small{font-size:10px;font-weight:700;letter-spacing:.8px;text-transform:uppercase;color:var(--mut)}
+  .ut-q-table-wrap{width:100%;overflow-x:auto;border-radius:10px;border:1px solid #d6e2f5}
+  #utQuality .ut-q-table{width:100%;border-collapse:collapse;background:#fff;color:#1f2937;font-size:13px}
+  #utQuality .ut-q-table thead th{background:#00338d !important;color:#fff !important;font-weight:700;font-size:11px;letter-spacing:.6px;text-transform:uppercase;padding:10px 14px;text-align:left;border:0}
+  #utQuality .ut-q-table tbody tr{background:#fff;border:0}
+  #utQuality .ut-q-table tbody tr:hover{background:#f4f8ff}
+  #utQuality .ut-q-table tbody td{background:transparent;color:#1f2937 !important;font-size:13px;font-weight:500;padding:9px 14px;border-top:1px solid #e3eaf5}
+  #utQuality .ut-q-table th.num,#utQuality .ut-q-table td.num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+  #utQuality .ut-q-table tbody tr.zero td{color:#8a94a6 !important}
+  #utQuality .ut-q-table tr.total,#utQuality .ut-q-table tr.total:hover{background:#e3efff}
+  #utQuality .ut-q-table tbody tr.total td{color:#00338d !important;font-weight:800;border-top:2px solid #b9d3f7}
   .ut-q-btn{align-self:flex-start;display:inline-flex;align-items:center;gap:8px;padding:10px 20px;background:var(--acc);border:1px solid var(--acc);border-radius:8px;color:#fff;font-family:'Montserrat',sans-serif;font-size:12px;font-weight:700;letter-spacing:.4px;cursor:pointer;transition:background .2s}
   .ut-q-btn:hover{background:var(--blue-dk)}
   .ut-q-btn:focus-visible{outline:2px solid var(--acc3);outline-offset:2px}
-  @media(max-width:600px){.ut-q-total{flex-direction:row;align-items:baseline;gap:8px}.ut-q-btn{align-self:stretch;justify-content:center}.ut-q-stats{width:100%}.ut-q-stat{flex:1 1 0;min-width:0}}
+  @media(max-width:600px){.ut-q-head{padding:14px 16px}.ut-q-body{padding:14px 16px 16px}.ut-q-stat span{font-size:24px}
+    #utQuality .ut-q-table td{font-size:12px}#utQuality .ut-q-table th,#utQuality .ut-q-table td{padding:8px 10px}.ut-q-btn{align-self:stretch;justify-content:center}}
   .ut-filters label{font-size:11px;color:var(--mut);letter-spacing:1px;text-transform:uppercase}
   .ut-select{padding:8px 14px;background:var(--sur2);border:1px solid var(--brd);border-radius:8px;color:var(--txt);font-family:'Montserrat',sans-serif;font-size:12px;cursor:pointer;outline:none;transition:border-color .2s}
   .ut-select:focus{border-color:var(--acc3)}
@@ -2021,17 +2028,22 @@ td{padding:10px 16px}
   <div class="err" id="utErrBox" style="display:none"><span>⚠</span><span id="utErrMsg"></span></div>
   <section class="ut-quality" id="utQuality" aria-label="Calidad de datos de Uptime Mensual">
     <div class="ut-q-head">
-      <div>
-        <div class="ut-q-title">Calidad de datos · Uptime Mensual</div>
-        <div class="ut-q-sub">Registros del archivo cargado que se omitieron al procesar (vehículo, fecha o % Conectado). El reporte incluye todas las omisiones del archivo, sin importar los filtros. «Registro» es el número de fila en el archivo original.</div>
-      </div>
-      <div class="ut-q-stats">
-        <div class="ut-q-stat ok"><span id="utQProc">0</span><small>procesados</small></div>
-        <div class="ut-q-stat"><span id="utQTotal">0</span><small>omitidos</small></div>
-      </div>
+      <div class="ut-q-title">Calidad de datos · Uptime Mensual</div>
+      <div class="ut-q-sub">Registros del archivo cargado que se omitieron al procesar (vehículo, fecha o % Conectado). El reporte incluye todas las omisiones del archivo, sin importar los filtros. «Registro» es el número de fila en el archivo original.</div>
     </div>
-    <div class="ut-q-chips" id="utQMotivos"></div>
-    <button type="button" class="ut-q-btn" id="btnUtDescartados" onclick="exportUtOmitidosXlsx()">&#11015; Descargar registros omitidos</button>
+    <div class="ut-q-body">
+      <div class="ut-q-stats">
+        <div class="ut-q-stat ok"><span id="utQProc">0</span><small>Registros procesados</small></div>
+        <div class="ut-q-stat omit"><span id="utQTotal">0</span><small>Registros omitidos</small></div>
+      </div>
+      <div class="ut-q-table-wrap">
+        <table class="ut-q-table" aria-label="Registros omitidos por motivo">
+          <thead><tr><th scope="col">Motivo</th><th scope="col" class="num">Cantidad</th><th scope="col" class="num">Porcentaje</th></tr></thead>
+          <tbody id="utQMotivos"></tbody>
+        </table>
+      </div>
+      <button type="button" class="ut-q-btn" id="btnUtDescartados" onclick="exportUtOmitidosXlsx()">&#11015; Descargar registros omitidos</button>
+    </div>
   </section>
   <div id="utDash" style="display:none">
     <!-- ── FILTROS INTERACTIVOS (Uptime Mensual) ── -->
@@ -2960,14 +2972,26 @@ const _UT_MOTIVO_LBL={sin_vehiculo:'Sin vehículo',fecha_vacia:'Fecha vacía',fe
 function _utNewQualityStats(){
   return {leidos:0,procesados:0,omitidos:0,motivos:{sin_vehiculo:0,fecha_vacia:0,fecha_no_valida:0,fecha_fuera_rango:0,vacio:0,no_numerico:0,negativo:0,mayor_100:0}};
 }
+// Porcentaje de cada motivo sobre el total omitido, a un decimal; el redondeo por mayor residuo
+// hace que la suma mostrada sea exactamente 100.0% (cada valor difiere del exacto en menos de 0.1).
+function _utShares(counts,total){
+  if(!total)return counts.map(()=>0);
+  const exact=counts.map(c=>c*1000/total), base=exact.map(Math.floor);
+  let rest=1000-base.reduce((a,b)=>a+b,0);
+  exact.map((e,i)=>[e-base[i],i]).sort((a,b)=>b[0]-a[0]||a[1]-b[1]).forEach(([r,i])=>{ if(rest>0&&r>0){base[i]++;rest--;} });
+  return base.map(t=>t/10);
+}
 function renderUtQuality(){
   const box=document.getElementById('utQuality'); if(!box)return;
   if(!utOmitted.length){box.style.display='none';return;}
   const m=utQualityStats.motivos;
   document.getElementById('utQProc').textContent=utQualityStats.procesados;
   document.getElementById('utQTotal').textContent=utQualityStats.omitidos;
-  document.getElementById('utQMotivos').innerHTML=Object.keys(_UT_MOTIVO_LBL).filter(k=>m[k])
-    .map(k=>'<span class="ut-q-chip">'+_UT_MOTIVO_LBL[k]+': <b>'+m[k]+'</b></span>').join('');
+  const keys=Object.keys(_UT_MOTIVO_LBL), tot=utQualityStats.omitidos;
+  const pct=_utShares(keys.map(k=>m[k]||0),tot);
+  document.getElementById('utQMotivos').innerHTML=keys.map((k,i)=>
+    '<tr'+((m[k]||0)?'':' class="zero"')+' data-motivo="'+k+'"><td>'+_UT_MOTIVO_LBL[k]+'</td><td class="num">'+(m[k]||0)+'</td><td class="num">'+pct[i].toFixed(1)+'%</td></tr>').join('')
+    +'<tr class="total"><td>Total de registros omitidos</td><td class="num">'+tot+'</td><td class="num">100%</td></tr>';
   box.style.display='flex';
 }
 function clearUtQuality(){

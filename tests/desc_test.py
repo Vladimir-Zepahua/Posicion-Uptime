@@ -54,7 +54,7 @@ def load(pg,path,wait=2500):
 def ui(pg):
     return pg.evaluate("""()=>{const q=document.getElementById('utQuality');const b=document.getElementById('btnUtDescartados');
       return {vis:getComputedStyle(q).display!=='none',btnVis:!!(b&&b.offsetParent),total:document.getElementById('utQTotal').innerText,
-        chips:[...document.querySelectorAll('#utQMotivos .ut-q-chip')].map(e=>e.textContent.replace(/\\s+/g,' ').trim()),
+        chips:[...document.querySelectorAll('#utQMotivos tr')].map(tr=>[...tr.cells].map(td=>td.textContent.trim())),
         font:getComputedStyle(q).fontFamily,dash:getComputedStyle(document.getElementById('utDash')).display,
         err:getComputedStyle(document.getElementById('utErrBox')).display==='flex'?document.getElementById('utErrMsg').innerText:'',
         data:utDiscarded.map(d=>[d.registro,d.vehiculo,d.fecha,d.valor===undefined?null:d.valor,d.motivo])}}""")
@@ -88,7 +88,8 @@ with sync_playwright() as p:
     load(pg,fx('desc_mixto.xlsx')); u=ui(pg)
     chk('con inválidos: apartado y botón visibles',u['vis'] and u['btnVis'] and u['dash']!='none',u)
     chk('total de omitidos = 9 (8 por % Conectado + 1 sin vehículo)',u['total']=='9',u['total'])
-    chk('resumen de motivos',u['chips']==['Sin vehículo: 1','% Conectado vacío: 2','% Conectado no numérico: 2','% Conectado negativo: 2','% Conectado mayor a 100: 2'],u['chips'])
+    chk('resumen de motivos (tabla de 8 motivos + total)',[r[:2] for r in u['chips']]==[['Sin vehículo','1'],['Fecha vacía','0'],['Fecha no válida','0'],['Fecha fuera de rango','0'],
+        ['% Conectado vacío','2'],['% Conectado no numérico','2'],['% Conectado negativo','2'],['% Conectado mayor a 100','2'],['Total de registros omitidos','9']],u['chips'])
     chk('estructura: registro (fila del archivo), vehículo, valor y motivo',
         [(d[0],d[1],d[4]) for d in u['data']]==[(r,v,m) for r,v,_,_,m in EXP] and
         all((empty(d[3]) and empty(e[3])) or d[3]==e[3] for d,e in zip(u['data'],EXP)),(u['data'],EXP))
