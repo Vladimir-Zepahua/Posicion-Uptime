@@ -4,6 +4,7 @@ Pruebas automatizadas (Playwright + Chromium headless) con un cálculo independi
 
 - `unif_test.py` — indicadores unificados (PR #6): dashboard = Excel = PDF = Canva en todos los filtros; payload con los campos previos + distribución completa y autofill con los 6 campos como `text`.
 - `dist_test.py` — distribución Alto/Medio/Bajo del payload de Canva (PR #7).
+- `dia_xlsx_test.py` — Excel completo de Uptime del Día (Mejora 11): 4 hojas, detalle sin ECO duplicados, estados y fechas iguales a los datos procesados, resumen igual al detalle y a los KPIs, formato Motum, ExcelJS y respaldo SheetJS, modos de un archivo y de dos archivos, y hojas «Sin Posicion GPS/Camara» idénticas a `main` (4 pruebas que requieren la referencia).
 - `calidad_test.py` — calidad de datos integral (Mejora 10): los 8 motivos de omisión (sin vehículo, fecha vacía / no válida / fuera de rango y los 4 de % Conectado), prioridad y ausencia de doble conteo, fila original con filas en blanco, interfaz, Excel «Registros omitidos» (ExcelJS y respaldo SheetJS), independencia de filtros, todo omitido, limpieza, CSV, conservación de `utPctStats` y `utDiscarded`, y compatibilidad con `main` (3 pruebas que requieren la referencia).
 - `desc_test.py` — reporte descargable de registros descartados por % Conectado inválido (Mejora 9): visibilidad del apartado, datos de cada descarte, Excel (ExcelJS y respaldo SheetJS), independencia de filtros, todo inválido, limpieza al cargar otro archivo y con «Cambiar», CSV y consola sin errores. Con un segundo argumento compara con `main`.
 - `pct_test.py` — normalización y validación de % Conectado (Mejora 8). Con un segundo argumento (ruta a un `index.html` de `main`) compara los resultados con la versión anterior.
@@ -15,6 +16,7 @@ TZ=UTC python tests/dist_test.py
 TZ=UTC python tests/pct_test.py index.html ruta/index_main.html
 TZ=UTC python tests/desc_test.py index.html ruta/index_main.html
 TZ=UTC python tests/calidad_test.py index.html ruta/index_main.html
+TZ=UTC python tests/dia_xlsx_test.py index.html ruta/index_main.html
 ```
 
 Variables opcionales: `UT_HTML` (ruta a `index.html`), `UT_LIBS` (carpeta `node_modules` local para no usar el CDN), `UT_FIXTURES` (carpeta de datos generados), `UT_HTML_BASE` (versión de referencia para compatibilidad).
@@ -41,3 +43,5 @@ TZ=UTC python tests/pct_test.py index.html /tmp/index_main.html
 Sin esa referencia (o si la ruta no existe) esas 4 pruebas se reportan como **SKIP**, con el motivo, y no cuentan como PASS ni como FAIL. El resumen final muestra `PASS`, `FAIL` y `SKIP` por separado; el código de salida es 1 solo si hay algún FAIL.
 
 `desc_test.py` (actualizado en la Mejora 10 al nuevo nombre, hoja, columnas y etiquetas del Excel de omisiones; mantiene sus validaciones de `utDiscarded`) tiene además 1 prueba de compatibilidad (`desc_mixto.xlsx`: datos e indicadores idénticos a `main`) que sigue la misma regla: sin referencia se reporta como **SKIP**. Todos sus archivos (`desc_*.xlsx`, `desc_mixto.csv`) son sintéticos y se generan al ejecutar la prueba.
+
+`TZ_TEST` define la zona horaria del navegador de prueba (por defecto `UTC`); por ejemplo `TZ_TEST=America/Mexico_City`.

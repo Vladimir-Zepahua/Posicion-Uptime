@@ -4652,11 +4652,34 @@ function _xlsxBuildSheets() {
     });
     return out.length ? out : [['Sin registros','','','','','']];
   }
+  // Detalle completo: todas las unidades ya procesadas, sin duplicar ECO (primera aparición, mismo orden del análisis).
+  // Las fechas se guardan como serial de Excel calculado con la fecha local (sin desfase por zona horaria).
+  function serial(d){ return d ? Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())/86400000 + 25569 : '-'; }
+  var seenAll = {}, detalle = [];
+  lastUnits.forEach(function(u){
+    var eco = String(u.eco||u.ECO||u.Eco||'-'), k = eco.toLowerCase();
+    if (seenAll[k]) return; seenAll[k] = true;
+    detalle.push([eco, stGps(u), serial(u.gpsDate), stCam(u), serial(u.camDate)]);
+  });
+  // Resumen ejecutivo: conteos tomados del detalle (consistentes por construcción)
+  var ESTADOS = ['Posicionando','Sin posicion','Sin reporte','Sin equipo'];
+  var ESTADO_TXT = {'Posicionando':'Posicionando','Sin posicion':'Sin posición','Sin reporte':'Sin reporte','Sin equipo':'Sin equipo'};
+  var total = detalle.length, now = new Date();
+  var genSerial = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate(), now.getHours(), now.getMinutes(), now.getSeconds())/86400000 + 25569;
+  function count(col, st){ return detalle.filter(function(r){ return r[col]===st; }).length; }
+  var resumen = [['Fecha de generación', genSerial, ''], ['Total de unidades analizadas (ECO únicos)', total, total?1:0]];
+  [['GPS',1],['Cámara',3]].forEach(function(g){
+    ESTADOS.forEach(function(st){ var n = count(g[1], st); resumen.push([g[0]+' · '+ESTADO_TXT[st], n, total ? n/total : 0]); });
+  });
   return {
     gps: build(lastUnits.filter(function(u){ return !u.gpsNA && !u.gpsOk; }), 'GPS'),
-    cam: build(lastUnits.filter(function(u){ return !u.camNA && !u.camOk; }), 'Camara')
+    cam: build(lastUnits.filter(function(u){ return !u.camNA && !u.camOk; }), 'Camara'),
+    resumen: resumen,
+    detalle: detalle
   };
 }
+var XLSX_RESUMEN_HEADERS = ['Indicador','Valor','% del total'];
+var XLSX_DETALLE_HEADERS = ['Económico','Estado GPS','Última posición GPS','Estado Cámara','Última posición Cámara'];
 function _xlsxFileName() {
   var d=new Date(); var ds=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
   return 'Uptime_Dia_Unidades_Sin_Posicion_'+ds+'.xlsx';
@@ -4680,6 +4703,22 @@ function _loadExcelJS() {
 function _exportXlsxBasic(sh) {
   function toObjs(rows){ return rows.map(function(r){ var o={}; XLSX_HEADERS.forEach(function(h,i){ o[h]=r[i]; }); return o; }); }
   var wb = XLSX.utils.book_new();
+  if (sh.resumen && sh.detalle) {
+    var wsR = XLSX.utils.aoa_to_sheet([XLSX_RESUMEN_HEADERS].concat(sh.resumen));
+    sh.resumen.forEach(function(r,i){
+      var v = wsR[XLSX.utils.encode_cell({r:i+1,c:1})], q = wsR[XLSX.utils.encode_cell({r:i+1,c:2})];
+      if (i===0 && v) v.z = 'dd/mm/yyyy hh:mm';
+      if (i>0 && q) q.z = '0.0%';
+    });
+    wsR['!cols']=[{wch:44},{wch:20},{wch:14}];
+    wsR['!autofilter']={ref:XLSX.utils.encode_range({s:{r:0,c:0},e:{r:sh.resumen.length,c:2}})};
+    XLSX.utils.book_append_sheet(wb,wsR,'Resumen ejecutivo');
+    var wsD = XLSX.utils.aoa_to_sheet([XLSX_DETALLE_HEADERS].concat(sh.detalle));
+    sh.detalle.forEach(function(r,i){ [2,4].forEach(function(c){ var x = wsD[XLSX.utils.encode_cell({r:i+1,c:c})]; if (x && typeof r[c]==='number') x.z='dd/mm/yyyy'; }); });
+    wsD['!cols']=[{wch:22},{wch:16},{wch:22},{wch:16},{wch:24}];
+    wsD['!autofilter']={ref:XLSX.utils.encode_range({s:{r:0,c:0},e:{r:sh.detalle.length,c:4}})};
+    XLSX.utils.book_append_sheet(wb,wsD,'Detalle completo');
+  }
   var wsG = XLSX.utils.json_to_sheet(toObjs(sh.gps), {header:XLSX_HEADERS});
   wsG['!cols']=[{wch:22},{wch:12},{wch:16},{wch:16},{wch:16},{wch:16}];
   XLSX.utils.book_append_sheet(wb,wsG,'Sin Posicion GPS');
@@ -4738,6 +4777,65 @@ function _exportXlsxPro(ExcelJS, sh) {
     // Filtros automáticos sobre encabezados y todos los registros
     ws.autoFilter = {from:{row:1, column:1}, to:{row:rows.length+1, column:nCols}};
     ws.pageSetup = {orientation:'landscape', fitToPage:true, fitToWidth:1, fitToHeight:0};
+  }
+  if (sh.resumen && sh.detalle) {
+    var STATE_ALL = {
+      'Posicionando': {bg:'FFDDF5E8', fg:'FF136C43'},
+      'Sin posicion': STATE['Sin posicion'], 'Sin reporte': STATE['Sin reporte'], 'Sin equipo': STATE['Sin equipo']
+    };
+    function styleTable(ws, nRows, nCols, cellFn) {
+      var hr = ws.getRow(1); hr.height = 24;
+      for (var c=1; c<=nCols; c++) {
+        var hc = hr.getCell(c);
+        hc.font = {name:'Calibri', bold:true, color:{argb:WHITE}, size:11};
+        hc.fill = {type:'pattern', pattern:'solid', fgColor:{argb:BLUE}};
+        hc.alignment = {horizontal:'center', vertical:'middle', wrapText:true};
+        hc.border = border;
+      }
+      for (var i=2; i<=nRows+1; i++) {
+        var rw = ws.getRow(i); rw.height = 18;
+        for (var j=1; j<=nCols; j++) {
+          var cl = rw.getCell(j);
+          cl.font = {name:'Calibri', size:11, color:{argb:'FF1F2937'}};
+          cl.fill = {type:'pattern', pattern:'solid', fgColor:{argb:(i%2===0)?WHITE:LIGHT}};
+          cl.border = border;
+          cl.alignment = {horizontal:(j===1?'left':'center'), vertical:'middle'};
+          cellFn(cl, i, j);
+        }
+      }
+      ws.autoFilter = {from:{row:1, column:1}, to:{row:nRows+1, column:nCols}};
+      ws.pageSetup = {orientation:'landscape', fitToPage:true, fitToWidth:1, fitToHeight:0};
+    }
+    function fitWidths(ws, nCols, fmt) {
+      for (var c=1; c<=nCols; c++) {
+        var w = 0;
+        ws.getColumn(c).eachCell({includeEmpty:false}, function(cell, rn){ w = Math.max(w, fmt(cell.value, c, rn).length); });
+        ws.getColumn(c).width = Math.min(60, Math.max(14, w + 4));
+      }
+    }
+    // Hoja 1: Resumen ejecutivo
+    var wsR = wb.addWorksheet('Resumen ejecutivo', {views:[{state:'frozen', ySplit:1}]});
+    wsR.addRow(XLSX_RESUMEN_HEADERS);
+    sh.resumen.forEach(function(r){ wsR.addRow(r); });
+    styleTable(wsR, sh.resumen.length, 3, function(cl, i, j){
+      if (i===2 && j===2) cl.numFmt = 'dd/mm/yyyy hh:mm';
+      else if (j===2) cl.numFmt = '0';
+      if (j===3 && i>2) cl.numFmt = '0.0%';
+      if (i===3) cl.font = {name:'Calibri', size:11, bold:true, color:{argb:BLUE}};
+    });
+    fitWidths(wsR, 3, function(v, c, rn){ return (rn===2 && c===2) ? '00/00/0000 00:00' : (c===3 && typeof v==='number') ? '100.0%' : String(v==null?'':v); });
+    // Hoja 2: Detalle completo
+    var wsD = wb.addWorksheet('Detalle completo', {views:[{state:'frozen', ySplit:1}]});
+    wsD.addRow(XLSX_DETALLE_HEADERS);
+    sh.detalle.forEach(function(r){ wsD.addRow(r); });
+    styleTable(wsD, sh.detalle.length, 5, function(cl, i, j){
+      if ((j===3 || j===5) && typeof cl.value==='number') cl.numFmt = 'dd/mm/yyyy';
+      if ((j===2 || j===4) && STATE_ALL[cl.value]) {
+        cl.fill = {type:'pattern', pattern:'solid', fgColor:{argb:STATE_ALL[cl.value].bg}};
+        cl.font = {name:'Calibri', size:11, bold:true, color:{argb:STATE_ALL[cl.value].fg}};
+      }
+    });
+    fitWidths(wsD, 5, function(v, c, rn){ return (rn>1 && (c===3||c===5) && typeof v==='number') ? '00/00/0000' : String(v==null?'':v); });
   }
   addSheet('Sin Posicion GPS', sh.gps);
   addSheet('Sin Posicion Camara', sh.cam);
