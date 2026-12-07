@@ -61,6 +61,9 @@ with sync_playwright() as p:
         tag=f'[{mode}]'; cons=[]
         b,pg,errs=open_mode(p,HTML,mode,cons); U=units(pg); m=matrix(pg)
         chk(f'{tag} sección visible con título',pg.evaluate("[...document.querySelectorAll('#dash .sec-lbl')].some(e=>e.textContent.trim()==='Matriz de conectividad por unidad') && !!document.getElementById('cmCard').offsetParent"))
+        chk(f'{tag} tablas "Unidades sin posición" retiradas; "Conectividad por grupo" conservada',pg.evaluate("""()=>!document.getElementById('gTable')&&!document.getElementById('cTable')&&!document.getElementById('gCnt')&&!document.getElementById('cCnt')
+            &&![...document.querySelectorAll('#dash .sec-lbl')].some(e=>/Unidades sin posición/.test(e.textContent))
+            &&[...document.querySelectorAll('#dash .cc-head')].some(e=>e.textContent.trim()==='Conectividad por grupo')&&document.getElementById('bars').children.length>0"""))
         chk(f'{tag} encabezados',pg.evaluate("[...document.querySelectorAll('#cmTable thead th')].map(t=>t.textContent.trim())")==['Económico','Estado GPS','Última posición GPS','Estado Cámara','Última posición Cámara'])
         chk(f'{tag} todas las unidades de lastUnits, en el mismo orden ({len(U)})',[r[0] for r in m['rows']]==[u['eco'] for u in U],([r[0] for r in m['rows']],[u['eco'] for u in U]))
         chk(f'{tag} estados y fechas = lastUnits',m['rows']==[exp_row(u) for u in U],[(r,exp_row(u)) for r,u in zip(m['rows'],U) if r!=exp_row(u)][:3])
@@ -121,8 +124,8 @@ with sync_playwright() as p:
         for h in (BASE,HTML):
             b,pg,_=open_mode(p,h,mode)
             snap=pg.evaluate("""()=>({u:lastUnits.map(u=>[u.eco,u.gpsOk,u.camOk,u.gpsNA,u.camNA,u.gpsDash,u.camDash,u.gpsDate&&u.gpsDate.getTime(),u.camDate&&u.camDate.getTime()]),
-              k:['gTotal','gPosN','gNegN','cTotal','cPosN','cNegN','gCnt','cCnt'].map(i=>{const e=document.getElementById(i);return e?e.textContent:null}),
-              t:['gTable','cTable'].map(i=>document.getElementById(i).innerText),ex:document.getElementById('execDash').innerText})""")
+              k:['gTotal','gPosN','gNegN','gPosPct','gNegPct','cTotal','cPosN','cNegN','cPosPct','cNegPct'].map(i=>{const e=document.getElementById(i);return e?e.textContent:null}),
+              ex:document.getElementById('execDash').innerText,bars:document.getElementById('bars').innerText})""")
             with pg.expect_download(timeout=30000) as dl: pg.evaluate("exportSinPosicionXlsx()")
             path=FIX+f'cm_cmp_{len(out)}.xlsx'; dl.value.save_as(path); b.close()
             wb=openpyxl.load_workbook(path)
@@ -131,6 +134,34 @@ with sync_playwright() as p:
                 if row and row[0]=='Fecha de generación': row[1]='(hora)'
             out.append(snap)
         chk(test,out[0]==out[1],[k for k in out[0] if out[0][k]!=out[1][k]])
+        test2=f'[{mode}] filtros GPS/Cámara con incidencia = tablas retiradas de main (mismas unidades, orden y conteo)'
+        tabs=[]
+        b,pg,_=open_mode(p,BASE,mode)
+        tabs.append(pg.evaluate("['gTable','cTable'].map(i=>[...document.querySelectorAll('#'+i+' tbody tr')].map(tr=>tr.cells[0].textContent.trim())).concat([['gCnt','cCnt'].map(i=>document.getElementById(i).textContent.trim())])"))
+        b.close()
+        b,pg,_=open_mode(p,HTML,mode); mm=[]
+        for f in ('gps','cam'):
+            set_view(pg,f); m=matrix(pg); mm.append([r[0] for r in m['rows']]); mm.append(m['count'])
+        b.close()
+        test3=f'[{mode}] PDF y payload de Canva de Uptime del Día idénticos a main'
+        pdfs=[]
+        for h in (BASE,HTML):
+            b,pg,errs3=open_mode(p,h,mode)
+            pdfs.append([pg.evaluate("""async()=>{const rec=[];const O=window.jspdf.jsPDF;
+              window.jspdf.jsPDF=function(...a){const d=new O(...a);const t=d.text.bind(d);d.text=function(x,...r){rec.push(Array.isArray(x)?x.join(' '):String(x));return t(x,...r)};d.save=function(){rec.push('SAVE');return d};return d};
+              window.jspdf.jsPDF.API=O.API;
+              const img='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+              try{await triggerPosPdf(img,'motum')}catch(e){rec.push('ERR '+e.message)}
+              let pl;try{pl=buildReportPayload('pos')}catch(e){pl='ERR '+e.message}
+              return {pdf:rec.filter(x=>!/\\d{1,2}\\/\\d{1,2}\\/\\d{4}|\\d{1,2}:\\d{2}|20\\d\\d/.test(x)),pl}}"""),errs3])
+            b.close()
+        for x in pdfs:
+            if isinstance(x[0]['pl'],dict):
+                for k in list(x[0]['pl']):
+                    if 'fecha' in k: x[0]['pl'][k]='(fecha)'
+        chk(test3,pdfs[0][0]==pdfs[1][0] and 'SAVE' in pdfs[1][0]['pdf'] and not pdfs[1][1],(pdfs[0][0]['pl'],pdfs[1][0]['pl'],pdfs[1][1]))
+        old_g,old_c,(gc,cc)=tabs[0]
+        chk(test2,mm[0]==old_g and mm[2]==old_c and mm[1].split()[0]==gc.split()[0] and mm[3].split()[0]==cc.split()[0],(mm,tabs[0]))
 n_pass=sum(res); n_fail=len(res)-n_pass
 print(f'\nRESUMEN  PASS: {n_pass}  FAIL: {n_fail}  SKIP: {len(skips)}  (total ejecutadas: {len(res)})')
 for n in skips: print('  SKIP:',n)
