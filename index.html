@@ -2403,6 +2403,21 @@ function parseDate(v){
   if(m){let y=+m[3];if(y<100)y+=2000;const d=new Date(y,+m[2]-1,+m[1]);d.setHours(0,0,0,0);return isNaN(d)?null:d}
   const d=new Date(s);d.setHours(0,0,0,0);return isNaN(d)?null:d;
 }
+// Fechas de Uptime Mensual: un serial de Excel representa una fecha "de calendario" (sin zona horaria).
+// Se convierte a UTC y se toman año, mes y día UTC para construir la fecha LOCAL del mismo día, de modo
+// que la zona horaria del navegador no la desplace al día (o mes) anterior. La fracción de día (hora)
+// se respeta al convertir y se descarta al construir la fecha, igual que parseDate().
+// Cualquier otro tipo de entrada se interpreta exactamente como parseDate().
+function parseUtDate(v){
+  if(typeof v==='number'){
+    if(!isFinite(v))return null;
+    const u=new Date(Math.round((v-25569)*86400*1000));
+    if(isNaN(u))return null;
+    const d=new Date(u.getUTCFullYear(),u.getUTCMonth(),u.getUTCDate());
+    return isNaN(d)?null:d;
+  }
+  return parseDate(v);
+}
 function isToday(d){return d&&d.getFullYear()===TODAY.getFullYear()&&d.getMonth()===TODAY.getMonth()&&d.getDate()===TODAY.getDate()}
 // _refDate: overrides TODAY for comparison if dataset has no today dates
 var _refDate = null;
@@ -3056,7 +3071,7 @@ function processUptime(raw){
     if(!veh){omit('sin_vehiculo');return;}
     if(fechaRaw===''||fechaRaw===null||fechaRaw===undefined||(typeof fechaRaw==='string'&&!fechaRaw.trim())){omit('fecha_vacia');return;}
     // parseDate already handles Excel serial numbers (numeric) correctly
-    const d=parseDate(fechaRaw);
+    const d=parseUtDate(fechaRaw);
     if(!d||isNaN(d.getTime())){omit('fecha_no_valida');return;}
     // Sanity check: only accept dates within a reasonable range (2000-2100)
     if(d.getFullYear()<2000||d.getFullYear()>2100){omit('fecha_fuera_rango');return;}
