@@ -4,6 +4,7 @@ Pruebas automatizadas (Playwright + Chromium headless) con un cálculo independi
 
 - `unif_test.py` — indicadores unificados (PR #6): dashboard = Excel = PDF = Canva en todos los filtros; payload con los campos previos + distribución completa y autofill con los 6 campos como `text`.
 - `dist_test.py` — distribución Alto/Medio/Bajo del payload de Canva (PR #7).
+- `matriz_test.py` — matriz de conectividad por unidad de Uptime del Día (Mejora 12): unidades, orden, estados y fechas iguales a `lastUnits`, los 6 filtros, búsqueda por ECO, contador, repetidos en modo de un archivo y depuración del modo de dos archivos, colores de estado, encabezado fijo con flotilla de 180 unidades, escritorio y móvil, y compatibilidad con `main` (KPIs, tablas existentes y Excel; 2 pruebas que requieren la referencia).
 - `dia_xlsx_test.py` — Excel completo de Uptime del Día (Mejora 11): 4 hojas, detalle sin ECO duplicados, estados y fechas iguales a los datos procesados, resumen igual al detalle y a los KPIs, formato Motum, ExcelJS y respaldo SheetJS, modos de un archivo y de dos archivos, y hojas «Sin Posicion GPS/Camara» idénticas a `main` (4 pruebas que requieren la referencia).
 - `calidad_test.py` — calidad de datos integral (Mejora 10): los 8 motivos de omisión (sin vehículo, fecha vacía / no válida / fuera de rango y los 4 de % Conectado), prioridad y ausencia de doble conteo, fila original con filas en blanco, interfaz, Excel «Registros omitidos» (ExcelJS y respaldo SheetJS), independencia de filtros, todo omitido, limpieza, CSV, conservación de `utPctStats` y `utDiscarded`, y compatibilidad con `main` (3 pruebas que requieren la referencia).
 - `desc_test.py` — reporte descargable de registros descartados por % Conectado inválido (Mejora 9): visibilidad del apartado, datos de cada descarte, Excel (ExcelJS y respaldo SheetJS), independencia de filtros, todo inválido, limpieza al cargar otro archivo y con «Cambiar», CSV y consola sin errores. Con un segundo argumento compara con `main`.
@@ -17,6 +18,7 @@ TZ=UTC python tests/pct_test.py index.html ruta/index_main.html
 TZ=UTC python tests/desc_test.py index.html ruta/index_main.html
 TZ=UTC python tests/calidad_test.py index.html ruta/index_main.html
 TZ=UTC python tests/dia_xlsx_test.py index.html ruta/index_main.html
+TZ=UTC python tests/matriz_test.py index.html ruta/index_main.html
 ```
 
 Variables opcionales: `UT_HTML` (ruta a `index.html`), `UT_LIBS` (carpeta `node_modules` local para no usar el CDN), `UT_FIXTURES` (carpeta de datos generados), `UT_HTML_BASE` (versión de referencia para compatibilidad).

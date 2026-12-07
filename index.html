@@ -1649,6 +1649,42 @@ td{padding:10px 16px}
   .cc-body { display: none !important; }
   .full-wrap { display: none !important; }
 
+
+  /* ══ Matriz de conectividad por unidad (Uptime del Día) ══════════════════ */
+  #cmCard{position:relative;z-index:1;background:#fff;border:1px solid #d6e2f5;border-radius:12px;overflow:hidden;margin-bottom:16px;font-family:'Montserrat',sans-serif;color:#1a2540}
+  #cmCard .cm-tools{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:12px 14px;background:#f0f4fa;border-bottom:1px solid #d6e2f5}
+  #cmCard .cm-search,#cmCard .cm-select{font-family:'Montserrat',sans-serif !important;font-size:12px !important;color:#1a2540 !important;background:#fff !important;border:1px solid #c9d6ea !important;border-radius:8px !important;padding:8px 12px !important;outline:none;min-width:0;box-shadow:none}
+  #cmCard .cm-search::placeholder{color:#8a94a6 !important}
+  #cmCard .cm-select option{color:#1a2540;background:#fff}
+  #cmCard .cm-search{flex:1 1 200px}
+  #cmCard .cm-select{flex:0 1 260px;cursor:pointer}
+  #cmCard .cm-search:focus,#cmCard .cm-select:focus{border-color:#1a7fff !important;box-shadow:0 0 0 3px rgba(26,127,255,.15)}
+  #cmCard .cm-count{margin-left:auto;font-size:11px;font-weight:700;color:#00338d;background:#e3efff;border-radius:20px;padding:5px 12px;white-space:nowrap}
+  #cmCard .cm-scroll{max-height:520px !important;overflow:auto !important}
+  #cmCard .cm-table{width:100%;border-collapse:separate !important;border-spacing:0;font-size:12px !important;min-width:620px}
+  #cmCard .cm-table thead th{position:sticky !important;top:0 !important;z-index:2;background:#00338d !important;color:#fff !important;font-size:10px !important;font-weight:700 !important;
+    letter-spacing:.6px !important;text-transform:uppercase;text-align:left !important;padding:10px 14px !important;border:0 !important;white-space:nowrap}
+  #cmCard .cm-table tbody td{padding:8px 14px !important;color:#1a2540 !important;border-bottom:1px solid #edf1f8 !important;background:transparent;white-space:nowrap}
+  #cmCard .cm-table tbody tr:nth-child(even){background:#f5f8fd}
+  #cmCard .cm-table tbody tr:hover td{background:#e8f1ff !important}
+  #cmCard .cm-table td.cm-eco{font-weight:700;color:#003f9a !important;position:sticky;left:0;z-index:1;background:#fff !important}
+  #cmCard .cm-table tbody tr:nth-child(even) td.cm-eco{background:#f5f8fd !important}
+  #cmCard .cm-table tbody tr:hover td.cm-eco{background:#e8f1ff !important}
+  #cmCard .cm-table thead th:first-child{left:0 !important;z-index:3 !important}
+  #cmCard .cm-table td.cm-dt{color:#5b6576 !important;font-size:11px !important}
+  #cmCard .cm-st{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;font-size:11px;font-weight:700;line-height:1.4}
+  #cmCard .cm-st::before{content:'';width:7px;height:7px;border-radius:50%;background:currentColor}
+  #cmCard .cm-ok{background:#ddf5e8;color:#136c43}
+  #cmCard .cm-nopos{background:#fde3e6;color:#9b1c2e}
+  #cmCard .cm-dash{background:#fff1d6;color:#8a5a00}
+  #cmCard .cm-na{background:#e6e8ec;color:#4a5160}
+  #cmCard .cm-empty{padding:28px 16px;text-align:center;color:#5b6576;font-size:12px}
+  @media(max-width:600px){
+    #cmCard .cm-tools{padding:10px}
+    #cmCard .cm-search,#cmCard .cm-select{flex:1 1 100%}
+    #cmCard .cm-count{margin-left:0}
+    #cmCard .cm-scroll{max-height:440px !important}
+  }
 </style>
 </head>
 <body>
@@ -1987,6 +2023,28 @@ td{padding:10px 16px}
       </div>
     </div>
     <div class="cc"><div class="cc-head">Conectividad por grupo</div><div id="bars"></div></div>
+    <div class="sec-lbl">Matriz de conectividad por unidad</div>
+    <section id="cmCard" aria-label="Matriz de conectividad por unidad">
+      <div class="cm-tools">
+        <input type="search" class="cm-search" id="cmSearch" placeholder="Buscar ECO…" aria-label="Buscar por ECO" autocomplete="off" oninput="renderConnMatrixRows()">
+        <select class="cm-select" id="cmFilter" aria-label="Filtrar unidades" onchange="renderConnMatrixRows()">
+          <option value="all">Todas las unidades</option>
+          <option value="gps">GPS con incidencia</option>
+          <option value="cam">Cámara con incidencia</option>
+          <option value="both">Incidencias en ambos dispositivos</option>
+          <option value="bothok">Ambos dispositivos posicionando</option>
+          <option value="missing">Al menos un equipo faltante</option>
+        </select>
+        <span class="cm-count" id="cmCount" aria-live="polite">0 de 0 unidades</span>
+      </div>
+      <div class="cm-scroll">
+        <table class="cm-table" id="cmTable">
+          <thead><tr><th scope="col">Económico</th><th scope="col">Estado GPS</th><th scope="col">Última posición GPS</th><th scope="col">Estado Cámara</th><th scope="col">Última posición Cámara</th></tr></thead>
+          <tbody id="cmBody"></tbody>
+        </table>
+        <div class="cm-empty" id="cmEmpty" style="display:none">No hay unidades que coincidan con la búsqueda o el filtro.</div>
+      </div>
+    </section>
     <div class="sec-lbl">GPS · Unidades sin posición</div>
     <div class="tc"><div class="tc-head"><span class="cnt" id="gCnt"></span>
       <input type="text" class="search" id="gSrch" placeholder="Buscar ECO…" oninput="filterTable('gTable',this.value)">
@@ -2616,6 +2674,7 @@ function _processSingleFile(){
       if(!units.length)throw new Error('No se encontraron filas con ECO válido.');
       lastUnits=units;
       renderExecDashboard(units);
+      renderConnMatrix(units);
 
       // GPS group: exclude NA units
       const gpsUnits = units.filter(u=>!u.gpsNA);
@@ -2782,6 +2841,45 @@ function renderTable(id,units,tipo){
   el.innerHTML=`<table><thead><tr><th>ECO</th><th>${lbl}</th><th>Estado</th></tr></thead><tbody>${r}</tbody></table>`;
 }
 
+
+// ── Matriz de conectividad por unidad ─────────────────────────────────────────
+// Muestra lastUnits tal como quedó del análisis (mismo orden, sin deduplicar ni recalcular):
+// los estados usan la misma regla que el Excel (Sin equipo > Posicionando > Sin reporte > Sin posición).
+var cmUnits = [];
+var CM_ST = {ok:'Posicionando', nopos:'Sin posición', dash:'Sin reporte', na:'Sin equipo'};
+function _cmState(u, k){ return u[k+'NA'] ? 'na' : u[k+'Ok'] ? 'ok' : u[k+'Dash'] ? 'dash' : 'nopos'; }
+var CM_FILTERS = {
+  all:     function(){ return true; },
+  gps:     function(u){ return !u.gpsNA && !u.gpsOk; },                                  // GPS con incidencia
+  cam:     function(u){ return !u.camNA && !u.camOk; },                                  // Cámara con incidencia
+  both:    function(u){ return !u.gpsNA && !u.camNA && !u.gpsOk && !u.camOk; },          // ambos con incidencia
+  bothok:  function(u){ return u.gpsOk && u.camOk; },                                    // ambos posicionando
+  missing: function(u){ return u.gpsNA || u.camNA; }                                     // al menos un equipo faltante
+};
+function _cmEsc(v){ return String(v==null?'':v).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+function _cmCell(u, k){
+  var st = _cmState(u, k), d = u[k+'Date'];
+  return '<td><span class="cm-st cm-'+st+'">'+CM_ST[st]+'</span></td><td class="cm-dt">'+(d ? fmtDate(d) : '—')+'</td>';
+}
+function renderConnMatrix(units){
+  cmUnits = units || [];
+  var q = document.getElementById('cmSearch'), f = document.getElementById('cmFilter');
+  if (q) q.value = ''; if (f) f.value = 'all';
+  renderConnMatrixRows();
+}
+function renderConnMatrixRows(){
+  var body = document.getElementById('cmBody'); if (!body) return;
+  var q = ((document.getElementById('cmSearch')||{}).value || '').trim().toLowerCase();
+  var fk = (document.getElementById('cmFilter')||{}).value || 'all';
+  var pred = CM_FILTERS[fk] || CM_FILTERS.all;
+  var list = cmUnits.filter(function(u){ return pred(u) && (!q || String(u.eco).toLowerCase().indexOf(q) >= 0); });
+  body.innerHTML = list.map(function(u){
+    return '<tr><td class="cm-eco">'+_cmEsc(u.eco)+'</td>'+_cmCell(u,'gps')+_cmCell(u,'cam')+'</tr>';
+  }).join('');
+  var cnt = document.getElementById('cmCount');
+  if (cnt) cnt.textContent = list.length+' de '+cmUnits.length+' unidades';
+  var em = document.getElementById('cmEmpty'); if (em) em.style.display = (cmUnits.length && !list.length) ? 'block' : 'none';
+}
 
 // ── PDF Posicionamiento - Ejecutivo Institucional ────────────────────────────────
 
@@ -5063,7 +5161,7 @@ document.addEventListener('DOMContentLoaded', function() {
   }
   if (fi) fi.addEventListener('change', function(e){ load(e.target.files[0]); });
   if (btnReset) btnReset.addEventListener('click', function(){
-    if(fi) fi.value=''; rows=[]; cols=[]; lastUnits=[];
+    if(fi) fi.value=''; rows=[]; cols=[]; lastUnits=[]; renderConnMatrix([]);
     gMini=cMini=gpsDonutCh=camDonutCh=mainCh=null;
     var dash=document.getElementById('dash');
     var fileBar=document.getElementById('fileBar');
@@ -5424,6 +5522,7 @@ function processDoble() {
       // ── From here: SAME LOGIC as original process() ──
       lastUnits = units;
       renderExecDashboard(units);
+      renderConnMatrix(units);
 
       var gpsUnits = units.filter(function(u){ return !u.gpsNA; });
       var gN  = gpsUnits.length;
