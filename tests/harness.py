@@ -7,8 +7,11 @@ from playwright.sync_api import sync_playwright
 LIBS=os.environ.get('UT_LIBS','')  # carpeta node_modules local opcional; vacío = CDN
 MAP={'xlsx.full.min.js':'xlsx/dist/xlsx.full.min.js','chart.umd.min.js':'chart.js/dist/chart.umd.js','html2canvas.min.js':'html2canvas/dist/html2canvas.min.js','jspdf.umd.min.js':'jspdf/dist/jspdf.umd.min.js','dexie.min.js':'dexie/dist/dexie.min.js'}
 EXCELJS=('exceljs.min.js','exceljs/dist/exceljs.min.js')
+def _supabase(r):
+    return r.fulfill(path=MOCK_JS,content_type='application/javascript')
 def route(r,exceljs='abort'):
     u=r.request.url
+    if '@supabase/supabase-js' in u: return _supabase(r)   # Supabase simulado (sin red)
     if u.endswith(EXCELJS[0]):   # ExcelJS se carga bajo demanda: 'abort' (respaldo SheetJS) o 'load'
         if exceljs=='abort': return r.abort()
         if LIBS: return r.fulfill(path=os.path.join(LIBS,EXCELJS[1]),content_type='application/javascript')
@@ -16,13 +19,26 @@ def route(r,exceljs='abort'):
     for k,v in MAP.items():
         if LIBS and u.endswith(k): return r.fulfill(path=os.path.join(LIBS,v),content_type='application/javascript')
     return r.continue_() if not LIBS else r.abort()
-def new_page(p,html,exceljs='abort',console=None):
+MOCK_JS=os.path.join(os.path.dirname(os.path.abspath(__file__)),'mock_supabase.js') if os.path.exists(os.path.join(os.path.dirname(os.path.abspath(__file__)),'mock_supabase.js')) else '/home/claude/work/repo/tests/mock_supabase.js'
+SUPERADMIN={'id':'00000000-0000-0000-0000-000000000001','email':'vladimirzepahua@tecnomotum.com','app_metadata':{'provider':'google','providers':['google']}}
+def auth_mock(session_user=SUPERADMIN,users=None,**extra):
+    """Configuración del Supabase simulado. Por defecto: sesión válida del SuperAdministrador."""
+    u=users if users is not None else {SUPERADMIN['id']:{'auth_user_id':SUPERADMIN['id'],'email':SUPERADMIN['email'],'role':'superadmin','active':True}}
+    cfg={'initSession':({'access_token':'mock','user':session_user} if session_user else None),'users':u}; cfg.update(extra); return cfg
+def new_page(p,html,exceljs='abort',console=None,auth='default'):
     import os
     b=p.chromium.launch(); pg=b.new_page(timezone_id=os.environ.get('TZ_TEST','UTC'),accept_downloads=True); errs=[]
     pg.on('pageerror',lambda e:errs.append(str(e)))
     if console is not None: pg.on('console',lambda m: console.append(m.text) if m.type=='error' else None)
     pg.route('**/*',lambda r: route(r,exceljs) if r.request.url.startswith('https://') else r.continue_())
+    if auth is not None:
+        import json as _j
+        cfg=auth_mock() if auth=='default' else auth
+        pg.add_init_script('window.__SB_MOCK__='+_j.dumps(cfg)+';')
     pg.goto('file://'+os.path.abspath(html)); pg.wait_for_timeout(800)
+    if auth is not None:
+        try: pg.wait_for_function("window.authState && authState.ready", timeout=8000)
+        except Exception: pass
     return b,pg,errs
 if __name__=='__main__':
     with sync_playwright() as p:

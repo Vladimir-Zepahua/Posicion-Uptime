@@ -92,11 +92,15 @@ with sync_playwright() as p:
             pg.evaluate("()=>{sEco.value='# Economico';sGps.value='GPS Módem';sCam.value='DriverCoach';btnGo.click()}"); pg.wait_for_timeout(1500)
             o['dia']=pg.evaluate("""()=>({u:lastUnits.map(u=>[u.eco,u.gpsOk,u.camOk,u.gpsNA,u.camNA,u.gpsDash,u.camDash,u.gpsDate&&u.gpsDate.getTime(),u.camDate&&u.camDate.getTime()]),
               k:['gTotal','gPosN','gNegN','cTotal','cPosN','cNegN'].map(i=>document.getElementById(i).textContent),m:document.getElementById('cmBody').innerText})""")
+            if k=='main': o['fixed']=pg.evaluate("typeof utCsvDateText==='function'")   # main ya incluye la Mejora 15
             out[k]=o; b.close()
         chk(f'{T} Uptime del Día idéntico a main',out['main']['dia']==out['rama']['dia'])
         chk(f'{T} XLSX: resultados idénticos a main (Mejora 14)',out['main']['xlsx']==out['rama']['xlsx'])
         m={(v,mk):x for v,mk,*x in out['main']['csv']['data']}; r={(v,mk):x for v,mk,*x in out['rama']['csv']['data']}
-        if tz=='UTC':
+        if out['main']['fixed']:
+            chk(f'{T} CSV: resultados idénticos a main (main ya incluye la Mejora 15)',out['main']['csv']==out['rama']['csv'])
+            skip(f'{T} comparación con el comportamiento previo a la Mejora 15','la referencia ya incluye la corrección (usar git show 27aa735:index.html)')
+        elif tz=='UTC':
             dif={k for k in set(m)|set(r) if m.get(k)!=r.get(k)}
             chk(f'{T} CSV: única diferencia con main = 01/11/2026 leído como dd/mm (nov) en lugar de mm/dd (ene)',dif=={('V-DDMM','2026-01'),('V-DDMM','2026-11')} and m.get(('V-DDMM','2026-01'))==[1,80.0,'med'],(sorted(dif),m.get(('V-DDMM','2026-01'))))
             chk(f'{T} CSV: calidad de datos idéntica a main',out['main']['csv']['omit']==out['rama']['csv']['omit'] and out['main']['csv']['disc']==out['rama']['csv']['disc'])

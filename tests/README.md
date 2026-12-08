@@ -4,6 +4,7 @@ Pruebas automatizadas (Playwright + Chromium headless) con un cálculo independi
 
 - `unif_test.py` — indicadores unificados (PR #6): dashboard = Excel = PDF = Canva en todos los filtros; payload con los campos previos + distribución completa y autofill con los 6 campos como `text`.
 - `dist_test.py` — distribución Alto/Medio/Bajo del payload de Canva (PR #7).
+- `auth_test.py` — acceso con Google + Supabase (Etapa 1): login sin sesión, flujo OAuth (inicio, regreso con `?code=`, error devuelto, callback de Canva), SuperAdministrador, roles admin y user, rechazos (dominio, proveedor, sin autorización, inactivo, rol no válido, superadmin indebido, correo distinto, error de consulta), protección de `homeGoToMenu`/`homeOpenModule`/`openAdminPanel`/`switchTab`, recarga, cierre de sesión, ausencia del PIN, sin conexión al servicio y diseño en escritorio y móvil.
 - `fechas_csv_test.py` — fechas de CSV en Uptime Mensual (Mejora 15): texto original conservado en `__txt`; `2026-09-01`, `2026-11-01`, `2026-11-30`, `2026-12-01`, `01/11/2026`, `30/11/2026`, fechas con hora, seriales, inválidas y vacías; cambios de mes y año, días solo de registros válidos, porcentajes con coma, calidad de datos con valores originales; en UTC y America/Mexico_City y contra `main` (XLSX y Uptime del Día idénticos).
 - `fechas_ut_test.py` — fechas seriales de Excel en Uptime Mensual (Mejora 14): `parseUtDate()` con 01/11, 05/11, 30/11 y 01/12/2026 (más fin de año y bisiesto) con fracciones de día; otros tipos iguales a `parseDate()`; archivo de noviembre con registros a 00:00 y 23:59, cambio de mes, días solo de registros válidos, CSV; en 5 zonas horarias (UTC, America/Mexico_City, Pacific/Pago_Pago, Asia/Tokyo, Pacific/Kiritimati) y comparación con `main` (Uptime del Día idéntico; en UTC todo idéntico).
 - `model_filter_test.py` — filtro por modelo de equipo de Uptime Mensual (Mejora 13): catálogo (orden alfabético, «Sin modelo», asignación `utVehModelo` sin cambios), cada modelo y combinaciones con mes, nivel y búsqueda contra un oráculo independiente (KPIs, Top 5, gráficas, modelos, tendencias, heatmap y tablas), catálogo persistente, limpiar, archivo nuevo, «Cambiar», estado vacío, Excel (ExcelJS y SheetJS), PDF, Canva (payload y captura), escritorio y móvil, y equivalencia con `main` con «Todos los modelos» (1 prueba que requiere la referencia). Desde la Mejora 14 también pasa con `TZ_TEST=America/Mexico_City` (salvo la comparación con un `main` anterior a esa mejora, que sí tenía el desfase).
@@ -25,6 +26,7 @@ TZ=UTC python tests/matriz_test.py index.html ruta/index_main.html
 TZ=UTC python tests/model_filter_test.py index.html ruta/index_main.html
 TZ=UTC python tests/fechas_ut_test.py index.html ruta/index_main.html
 TZ=UTC python tests/fechas_csv_test.py index.html ruta/index_main.html
+TZ=UTC python tests/auth_test.py index.html
 ```
 
 Variables opcionales: `UT_HTML` (ruta a `index.html`), `UT_LIBS` (carpeta `node_modules` local para no usar el CDN), `UT_FIXTURES` (carpeta de datos generados), `UT_HTML_BASE` (versión de referencia para compatibilidad).
@@ -57,3 +59,9 @@ Sin esa referencia (o si la ruta no existe) esas 4 pruebas se reportan como **SK
 `matriz_test.py` incluye 2 pruebas que comparan los filtros de la matriz con las tablas «Unidades sin posición» retiradas en la Mejora 12; con una referencia de `main` posterior a esa mejora se reportan como SKIP (para ejecutarlas, usar como referencia una versión anterior, p. ej. `git show a02a863:index.html`).
 
 `fechas_ut_test.py` incluye 4 pruebas de reproducción del desfase en `main`; con una referencia que ya incluye la Mejora 14 se reportan como SKIP (para ejecutarlas, usar `git show e64676e:index.html` como referencia).
+
+## Acceso (Supabase simulado)
+
+Desde la Etapa 1 la aplicación exige una sesión de Supabase. Las pruebas no usan red ni credenciales: `harness.py` sirve `tests/mock_supabase.js` en lugar de la librería de Supabase y, por defecto, inicia con una sesión válida del SuperAdministrador (`auth_mock()`), de modo que las suites anteriores se ejecutan igual. `new_page(..., auth=None)` desactiva la simulación y `auth=auth_mock(usuario, usuarios)` permite probar otros perfiles. La simulación emula RLS (solo devuelve la fila de `app_users` cuyo `auth_user_id` es el de la sesión) y la persistencia de la sesión entre recargas.
+
+`fechas_csv_test.py` incluye 2 comparaciones con el comportamiento previo a la Mejora 15; con una referencia que ya la incluye se reportan como SKIP (usar `git show 27aa735:index.html`).
