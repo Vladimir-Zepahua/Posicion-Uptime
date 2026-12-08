@@ -6749,7 +6749,7 @@ function umErrorText(err) {
   if (/PU_INVALID_ROLE/.test(m))   return 'Rol no permitido. Solo se puede asignar Usuario o Administrador.';
   if (/PU_INVALID_STATE/.test(m))  return 'Estado no válido.';
   if (/PU_DUPLICATE/.test(m))      return 'Ese correo ya está registrado.';
-  if (/PU_AUTH_NOT_GOOGLE/.test(m)) return 'Ese correo ya tiene una cuenta en la plataforma que no es de Google. No se autorizó; revisa la cuenta en Supabase antes de continuar.';
+  if (/PU_AUTH_NOT_GOOGLE/.test(m)) return 'Ese correo ya tiene una cuenta en la plataforma que no es de Google (su proveedor principal debe ser Google). No se autorizó; revisa la cuenta en Supabase antes de continuar.';
   if (/PU_LINK_CONFLICT/.test(m))   return 'La cuenta de Google de ese correo ya está asociada a otro registro o es ambigua. No se autorizó para evitar una asociación duplicada.';
   if (/PU_PROTECTED/.test(m))      return 'La cuenta del SuperAdministrador está protegida y no se puede modificar.';
   if (/PU_NOT_FOUND/.test(m))      return 'El usuario ya no existe. Actualiza el listado.';

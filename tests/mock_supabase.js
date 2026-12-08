@@ -1,7 +1,8 @@
 /* Simulación local de @supabase/supabase-js v2 para las pruebas (sin red).
    Configuración: window.__SB_MOCK__ = { session:{user}|null, users:{<auth_user_id>: fila de app_users},
    oauthUser:{...} (usuario que "regresa" de Google), queryError:bool, persistKey,
-   authUsers:[{id,email,providers:['google'|'email'...],identityEmail?,deleted?}] (cuentas que YA existen en
+   authUsers:[{id,email,provider?,providers:['google'|'email'...],identityEmail?,deleted?}] (provider = proveedor
+   principal, raw_app_meta_data.provider; por defecto providers[0]) (cuentas que YA existen en
    auth.users; el trigger de INSERT no vuelve a ejecutarse para ellas al iniciar sesión) }.
    La sesión se guarda en localStorage para emular la persistencia de Supabase Auth entre recargas.
    La consulta a app_users emula RLS: solo devuelve la fila cuyo auth_user_id es el de la sesión. */
@@ -79,7 +80,8 @@
         if (m.length>1) return err('PU_LINK_CONFLICT','23505');
         if (m.length===1){
           var a=m[0], ie=String(a.identityEmail!==undefined?a.identityEmail:a.email).trim().toLowerCase();
-          if ((a.providers||[]).indexOf('google')<0 || ie!==email) return err('PU_AUTH_NOT_GOOGLE','22023');
+          var prov=a.provider!==undefined?a.provider:(a.providers||[])[0];
+          if (prov!=='google' || (a.providers||[]).indexOf('google')<0 || ie!==email) return err('PU_AUTH_NOT_GOOGLE','22023');
           if (t.some(function(r){ return r.auth_user_id===a.id; })) return err('PU_LINK_CONFLICT','23505');
           aid=a.id;
         }

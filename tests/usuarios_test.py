@@ -24,7 +24,8 @@ AUTH_EXIST=[{'id':EXG['id'],'email':EXG['email'],'providers':['google']},
     {'id':ADM['id'],'email':'ana.cambio@tecnomotum.com','providers':['google']},            # ya asociada al registro de ana.admin
     {'id':U(33,'x')['id'],'email':'doble@tecnomotum.com','providers':['google']},
     {'id':U(34,'x')['id'],'email':'DOBLE@tecnomotum.com ','providers':['google']},
-    {'id':U(35,'x')['id'],'email':'borrada@tecnomotum.com','providers':['google'],'deleted':True}]
+    {'id':U(35,'x')['id'],'email':'borrada@tecnomotum.com','providers':['google'],'deleted':True},
+    {'id':U(36,'x')['id'],'email':'secundaria@tecnomotum.com','provider':'email','providers':['email','google']}]   # principal email + Google secundaria
 def row(u,role,active=True,linked=True,email=None):
     return {'email':email or u['email'],'auth_user_id':(u['id'] if linked else None),'role':role,'is_active':active,
             'created_at':'2026-12-01T00:00:00Z','updated_at':'2026-12-01T00:00:00Z'}
@@ -156,6 +157,9 @@ with sync_playwright() as p:
     chk('cuenta existente que no es de Google: rechazo claro y sin registro',ok,d)
     ok,d=rejected('mezcla@tecnomotum.com','PU_AUTH_NOT_GOOGLE','no es de Google')
     chk('identidad Google con otro correo: rechazo y sin registro',ok,d)
+    ok,d=rejected('secundaria@tecnomotum.com','PU_AUTH_NOT_GOOGLE','no es de Google')
+    sec=pg.evaluate("JSON.parse(localStorage.getItem('sb-mock-app-users')).filter(r=>r.email==='secundaria@tecnomotum.com' || r.auth_user_id==='"+U(36,'x')['id']+"')")
+    chk('proveedor principal email con identidad Google secundaria: rechazo y ningún registro en app_users',ok and sec==[],(d,sec))
     ok,d=rejected('ana.cambio@tecnomotum.com','PU_LINK_CONFLICT','asociación duplicada')
     ana=pg.evaluate("JSON.parse(localStorage.getItem('sb-mock-app-users')).filter(r=>r.auth_user_id==='"+ADM['id']+"')")
     chk('cuenta Google ya asociada a otro registro: conflicto rechazado y la asociación existente no cambia',ok and len(ana)==1 and ana[0]['email']=='ana.admin@tecnomotum.com',(d,ana))

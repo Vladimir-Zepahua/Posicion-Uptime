@@ -148,6 +148,8 @@ end $$;
 --   email       → cuenta solo con proveedor 'email'              (debe rechazarse)
 --   mezcla      → identidad Google con OTRO correo               (debe rechazarse)
 --   conflicto   → cuenta Google ya asociada a otro registro      (debe rechazarse)
+--   secundaria  → proveedor principal 'email' + identidad Google secundaria con el mismo correo
+--                 (debe rechazarse: el inicio de sesión exige app_metadata.provider = 'google')
 -- Mismo requisito que D: si auth.users / auth.identities exigen otras columnas en tu
 -- versión, omite esta sección y valida con un inicio de sesión real (ver PR).
 reset role;
@@ -155,19 +157,23 @@ do $$
 declare
   v_google uuid := gen_random_uuid(); v_mail uuid := gen_random_uuid();
   v_mix uuid := gen_random_uuid();    v_conf uuid := gen_random_uuid();
+  v_sec uuid := gen_random_uuid();
 begin
   insert into auth.users (instance_id, id, aud, role, email, raw_app_meta_data, raw_user_meta_data, created_at, updated_at) values
     ('00000000-0000-0000-0000-000000000000', v_google, 'authenticated','authenticated','prueba.pr17.google@tecnomotum.com',   '{"provider":"google","providers":["google"]}', '{}', now(), now()),
     ('00000000-0000-0000-0000-000000000000', v_mail,   'authenticated','authenticated','prueba.pr17.email@tecnomotum.com',    '{"provider":"email","providers":["email"]}',   '{}', now(), now()),
     ('00000000-0000-0000-0000-000000000000', v_mix,    'authenticated','authenticated','prueba.pr17.mezcla@tecnomotum.com',   '{"provider":"google","providers":["google"]}', '{}', now(), now()),
-    ('00000000-0000-0000-0000-000000000000', v_conf,   'authenticated','authenticated','prueba.pr17.conflicto@tecnomotum.com','{"provider":"google","providers":["google"]}', '{}', now(), now());
+    ('00000000-0000-0000-0000-000000000000', v_conf,   'authenticated','authenticated','prueba.pr17.conflicto@tecnomotum.com','{"provider":"google","providers":["google"]}', '{}', now(), now()),
+    ('00000000-0000-0000-0000-000000000000', v_sec,    'authenticated','authenticated','prueba.pr17.secundaria@tecnomotum.com','{"provider":"email","providers":["email","google"]}', '{}', now(), now());
   insert into auth.identities (provider_id, user_id, identity_data, provider, created_at, updated_at) values
     ('pr17-google-'||v_google, v_google, jsonb_build_object('sub','pr17-google','email','prueba.pr17.google@tecnomotum.com'), 'google', now(), now()),
     (v_mail::text,             v_mail,   jsonb_build_object('sub',v_mail::text,'email','prueba.pr17.email@tecnomotum.com'),  'email',  now(), now()),
     ('pr17-mezcla-'||v_mix,    v_mix,    jsonb_build_object('sub','pr17-mezcla','email','otra.persona.pr17@gmail.com'),      'google', now(), now()),
-    ('pr17-conf-'||v_conf,     v_conf,   jsonb_build_object('sub','pr17-conf','email','prueba.pr17.conflicto@tecnomotum.com'), 'google', now(), now());
+    ('pr17-conf-'||v_conf,     v_conf,   jsonb_build_object('sub','pr17-conf','email','prueba.pr17.conflicto@tecnomotum.com'), 'google', now(), now()),
+    (v_sec::text,              v_sec,    jsonb_build_object('sub',v_sec::text,'email','prueba.pr17.secundaria@tecnomotum.com'), 'email', now(), now()),
+    ('pr17-sec-'||v_sec,       v_sec,    jsonb_build_object('sub','pr17-sec','email','prueba.pr17.secundaria@tecnomotum.com'), 'google', now(), now());
   -- ninguna de estas cuentas debe haber quedado vinculada por el trigger (no estaban autorizadas)
-  if exists (select 1 from public.app_users u where u.auth_user_id in (v_google, v_mail, v_mix, v_conf)) then
+  if exists (select 1 from public.app_users u where u.auth_user_id in (v_google, v_mail, v_mix, v_conf, v_sec)) then
     raise exception 'FALLO F0: datos de prueba ya vinculados antes de autorizar';
   end if;
   -- la cuenta "conflicto" ya está asociada a OTRO registro autorizado
@@ -226,6 +232,14 @@ do $$ declare r record; v_link uuid; begin
   select u.auth_user_id into v_link from public.app_users u where u.email = 'prueba.pr17.otro@tecnomotum.com';
   if v_link is distinct from current_setting('pu.f_conf')::uuid then raise exception 'FALLO F5: alteró la vinculación existente'; end if;
   raise notice 'OK F5: conflicto de asociación rechazado; la vinculación existente no cambia';
+
+  -- F7: proveedor principal 'email' con identidad Google secundaria (mismo correo) → rechazo sin insertar
+  begin perform public.posicion_uptime_admin_authorize_user('prueba.pr17.secundaria@tecnomotum.com', 'user');
+        raise exception 'FALLO F7: vinculó una cuenta cuyo proveedor principal no es Google';
+  exception when others then if sqlerrm <> 'PU_AUTH_NOT_GOOGLE' then raise; end if; end;
+  if exists (select 1 from public.app_users u where u.email = 'prueba.pr17.secundaria@tecnomotum.com') then
+    raise exception 'FALLO F7: insertó el registro en app_users'; end if;
+  raise notice 'OK F7: proveedor principal email con identidad Google secundaria rechazado; app_users sin cambios';
 end $$;
 
 -- F6: un usuario no SuperAdministrador sigue bloqueado aunque el correo tenga cuenta Google

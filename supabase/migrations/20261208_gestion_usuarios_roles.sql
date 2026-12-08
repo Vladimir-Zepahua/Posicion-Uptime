@@ -27,9 +27,10 @@
 --   · Sin cuenta en auth.users → auth_user_id NULL; la vincula el trigger existente
 --     trg_link_posicion_uptime_auth_user en el primer inicio con Google.
 --   · Con una cuenta existente (correo normalizado idéntico, no eliminada) → se
---     inserta ya vinculada, solo si tiene identidad 'google' en auth.identities con
+--     inserta ya vinculada, solo si su proveedor principal
+--     (raw_app_meta_data->>'provider') es exactamente 'google' y tiene identidad 'google' en auth.identities con
 --     ese mismo correo y no está asociada a otro registro de app_users.
---   · Cuenta no Google → PU_AUTH_NOT_GOOGLE. Varias cuentas o cuenta ya asociada →
+--   · Cuenta no Google (incluida una cuenta 'email' con identidad Google secundaria) → PU_AUTH_NOT_GOOGLE. Varias cuentas o cuenta ya asociada →
 --     PU_LINK_CONFLICT. En ambos casos no se inserta nada.
 --   · Solo inserta filas nuevas: nunca sobrescribe un auth_user_id existente.
 -- Errores: mensajes 'PU_*' que la interfaz traduce al español.
@@ -103,18 +104,23 @@ begin
     -- Más de una cuenta de Auth con el mismo correo: ambigua, no se vincula ninguna.
     raise exception 'PU_LINK_CONFLICT' using errcode = '23505';
   elsif v_matches = 1 then
-    select au.id into v_auth_id
+    select au.id, (au.raw_app_meta_data ->> 'provider') = 'google'
+      into v_auth_id, v_google
       from auth.users au
      where lower(btrim(au.email)) = v_email
        and au.deleted_at is null;
 
-    -- Debe ser una cuenta de Google: identidad 'google' propia de ese usuario y con el mismo correo.
-    select exists (
+    -- Debe ser una cuenta de Google, igual que exige el inicio de sesión (authValidate:
+    -- app_metadata.provider === 'google'):
+    --   1) proveedor principal raw_app_meta_data->>'provider' exactamente 'google', y
+    --   2) identidad 'google' propia de ese usuario con el mismo correo.
+    -- Una cuenta 'email' con identidad Google secundaria se rechaza.
+    v_google := coalesce(v_google, false) and exists (
       select 1 from auth.identities i
        where i.user_id = v_auth_id
          and i.provider = 'google'
          and lower(btrim(i.identity_data ->> 'email')) = v_email
-    ) into v_google;
+    );
     if not v_google then
       raise exception 'PU_AUTH_NOT_GOOGLE' using errcode = '22023';
     end if;
