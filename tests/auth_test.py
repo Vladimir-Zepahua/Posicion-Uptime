@@ -89,7 +89,10 @@ with sync_playwright() as p:
     chk('SuperAdministrador: botón Administrador visible',s['menu'] and s['adminBtn'],s)
     pg.click('#homeAdminBtnM'); pg.wait_for_timeout(600); s=st(pg)
     chk('SuperAdministrador: entra al panel administrativo',s['app'] and s['adminTab'],s)
-    pg.evaluate("adminClose()"); pg.wait_for_timeout(600)
+    b2=pg.evaluate("(()=>{const b=document.querySelector('#tab-admin .btn-back-home');return [b.textContent.trim(),b.getAttribute('onclick')]})()")
+    chk('panel administrativo: el botón del encabezado dice "Volver al menú" y ejecuta adminClose()',b2==['Volver al menú','adminClose()'],b2)
+    pg.click('#tab-admin .btn-back-home'); pg.wait_for_timeout(700); s=st(pg)
+    chk('panel administrativo: "Volver al menú" regresa al menú y conserva la sesión',s['menu'] and not s['app'] and s['ok'] and s['session'] is not None and 'signOut' not in s['calls'],s)
     for mod,tab in (('pos','tab-pos'),('uptime','tab-uptime'),('imei','tab-imei')):
         pg.evaluate("homeReturn()"); pg.wait_for_timeout(400); pg.evaluate(f"homeOpenModule('{mod}')"); pg.wait_for_timeout(600)
         chk(f'SuperAdministrador: módulo {mod}',pg.evaluate(f"document.getElementById('appRoot').classList.contains('show') && !!document.querySelector('#{tab}.active')"))
