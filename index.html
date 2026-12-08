@@ -12,6 +12,7 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/dexie/3.2.4/dexie.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js"></script>
 <style>
 
   /* ── MONTSERRAT — Fuente Institucional Global ───────────────────── */
@@ -1064,55 +1065,6 @@ td{padding:10px 16px}
 
 
   /* ══ ADMIN PANEL ═══════════════════════════════════════════════ */
-  /* PIN Modal */
-  .pin-modal-bg {
-    display:none;position:fixed;inset:0;
-    background:rgba(0,20,60,.75);z-index:800;
-    align-items:center;justify-content:center;
-    backdrop-filter:blur(8px);
-  }
-  .pin-modal-bg.show { display:flex; }
-  .pin-modal {
-    background:#fff;border-radius:20px;padding:40px 36px;
-    width:100%;max-width:380px;text-align:center;
-    box-shadow:0 20px 60px rgba(0,0,0,.3);animation:mIn .3s ease;
-  }
-  .pin-modal h2 {
-    font-size:20px;font-weight:800;color:var(--blue-xdk);margin-bottom:6px;
-  }
-  .pin-modal p { font-size:12px;color:var(--mut);margin-bottom:24px; }
-  .pin-dots {
-    display:flex;gap:12px;justify-content:center;margin-bottom:20px;
-  }
-  .pin-dot {
-    width:14px;height:14px;border-radius:50%;
-    border:2px solid var(--brd);transition:all .2s;
-  }
-  .pin-dot.filled { background:var(--acc);border-color:var(--acc); }
-  .pin-numpad {
-    display:grid;grid-template-columns:repeat(3,1fr);gap:10px;
-    max-width:240px;margin:0 auto 16px;
-  }
-  .pin-key {
-    padding:14px;background:var(--sur2);border:1px solid var(--brd);
-    border-radius:12px;font-size:18px;font-weight:700;color:var(--blue-xdk);
-    cursor:pointer;transition:all .15s;font-family:'Montserrat',sans-serif;
-  }
-  .pin-key:hover { background:rgba(0,91,187,.1);border-color:var(--acc); }
-  .pin-key:active { transform:scale(.95); }
-  .pin-key.pin-del { font-size:14px;color:var(--mut); }
-  .pin-key.pin-ok  {
-    background:var(--acc);color:#fff;border-color:var(--acc);
-  }
-  .pin-key.pin-ok:hover { background:#0046a0; }
-  .pin-err {
-    font-size:11px;color:#c0283c;min-height:16px;margin-bottom:8px;
-  }
-  .pin-setup-link {
-    font-size:11px;color:var(--acc);cursor:pointer;text-decoration:underline;
-  }
-
-  /* Admin tab */
   #tab-admin { display:none; }
   #tab-admin.active { display:block; }
 
@@ -1254,6 +1206,25 @@ td{padding:10px 16px}
     box-shadow: 0 4px 16px rgba(0,0,0,.2);
   }
   .home-admin-btn.visible { display: flex; }
+  /* ── Acceso con Google (Supabase) ─────────────────────────────── */
+  .auth-card{display:flex;flex-direction:column;align-items:center;gap:14px;max-width:420px;width:100%}
+  .auth-google{display:inline-flex;align-items:center;justify-content:center;gap:12px;min-width:280px;padding:14px 26px;border:0;border-radius:40px;background:#fff;color:#1a2540;
+    font-family:'Montserrat',sans-serif;font-size:15px;font-weight:700;cursor:pointer;box-shadow:0 8px 28px rgba(0,0,0,.25);transition:transform .15s,box-shadow .15s}
+  .auth-google:hover{transform:translateY(-1px);box-shadow:0 12px 32px rgba(0,0,0,.3)}
+  .auth-google:disabled{opacity:.6;cursor:wait;transform:none}
+  .auth-google svg{width:20px;height:20px;flex:0 0 auto}
+  .auth-note{font-family:'Montserrat',sans-serif;font-size:12px;color:rgba(255,255,255,.75);text-align:center;line-height:1.5}
+  .auth-msg{display:none;max-width:420px;padding:12px 16px;border-radius:12px;background:rgba(255,255,255,.95);color:#9b1c2e;font-family:'Montserrat',sans-serif;font-size:13px;font-weight:600;text-align:center;line-height:1.45}
+  .auth-msg.show{display:block}
+  .auth-msg.info{color:#003f9a}
+  .auth-user{position:absolute;top:18px;left:50%;transform:translateX(-50%);z-index:10;display:none;align-items:center;gap:10px;font-family:'Montserrat',sans-serif;white-space:nowrap}
+  .auth-user.visible{display:flex}
+  .auth-user-mail{font-size:12px;font-weight:600;color:rgba(255,255,255,.9);max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .auth-user-role{font-size:10px;font-weight:800;letter-spacing:.6px;text-transform:uppercase;color:#1a2540;background:#fff;border-radius:20px;padding:3px 9px}
+  .auth-logout{padding:6px 14px;border-radius:20px;border:1.5px solid rgba(255,255,255,.4);background:rgba(255,255,255,.1);color:#fff;font-family:'Montserrat',sans-serif;font-size:11px;font-weight:700;cursor:pointer}
+  .auth-logout:hover{background:rgba(255,255,255,.22)}
+  @media(max-width:760px){.auth-user{top:64px;gap:6px}.auth-user-mail{max-width:150px;font-size:11px}.auth-user-role{font-size:9px}.auth-logout{padding:5px 10px;font-size:10px}
+    #homeWelcome .home-content,#homeMenu .home-content{margin-top:44px}.auth-google{min-width:0;width:100%}}
   .home-admin-btn svg {
     width: 14px; height: 14px; flex-shrink: 0;
   }
@@ -1652,8 +1623,34 @@ td{padding:10px 16px}
 </head>
 <body>
 
+<!-- ══ SCREEN 0: ACCESO (Google + Supabase) ═══════════════════════ -->
+<div class="home-screen active" id="authScreen">
+  <div class="home-bg"></div>
+  <div class="home-content">
+    <img class="home-logo" id="authLogo" alt="MOTUM — Mide · Diagnostica · Decide">
+    <h1 class="home-title">Acceso al portal CX</h1>
+    <div class="auth-card">
+      <p class="home-subtitle" id="authSubtitle">Verificando sesión…</p>
+      <button type="button" class="auth-google" id="authGoogleBtn" onclick="authSignInGoogle()" style="display:none">
+        <svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34.1 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34.1 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>
+        Continuar con Google
+      </button>
+      <div class="auth-msg" id="authMsg" role="alert"></div>
+      <p class="auth-note">Acceso exclusivo para cuentas corporativas @tecnomotum.com autorizadas.</p>
+    </div>
+  </div>
+  <div class="home-footer">
+    <div class="home-footer-info">!</div>
+    <span class="home-footer-copy">© 2026 Tecnomotum · Todos los derechos reservados</span>
+  </div>
+</div>
+
 <!-- ══ SCREEN 1: WELCOME HOME ══════════════════════════════════════ -->
-<div class="home-screen active" id="homeWelcome">
+<div class="home-screen" id="homeWelcome">
+  <div class="auth-user">
+    <span class="auth-user-mail"></span><span class="auth-user-role"></span>
+    <button type="button" class="auth-logout" onclick="authSignOut()">Cerrar sesión</button>
+  </div>
 
   <div class="home-bg"></div>
   <div class="home-btn-glow"></div>
@@ -1677,8 +1674,12 @@ td{padding:10px 16px}
 
 <!-- ══ SCREEN 2: MENU HOME ════════════════════════════════════════ -->
 <div class="home-screen" id="homeMenu">
+  <div class="auth-user">
+    <span class="auth-user-mail"></span><span class="auth-user-role"></span>
+    <button type="button" class="auth-logout" onclick="authSignOut()">Cerrar sesión</button>
+  </div>
   <button class="home-admin-btn" id="homeAdminBtnM"
-          onclick="adminOpenWithPin('admin')">
+          onclick="homeOpenModule('admin')">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2a5 5 0 1 0 0 10A5 5 0 0 0 12 2z"/><path d="M20 21a8 8 0 1 0-16 0"/><circle cx="19" cy="8" r="3" fill="currentColor" stroke="none"/><path d="M19 6v4m-2-2h4" stroke="#fff" stroke-width="1.5" stroke-linecap="round"/></svg>
     Administrador
   </button>
@@ -1725,7 +1726,7 @@ td{padding:10px 16px}
 <!-- ══ APP ROOT (hidden until user navigates from Home) ══════════ -->
 <div id="appRoot">
 <div class="app-admin-bar" id="appAdminBar">
-  <button class="btn-app-admin" onclick="adminOpenWithPin('admin')">
+  <button class="btn-app-admin" onclick="homeOpenModule('admin')">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2a5 5 0 1 0 0 10A5 5 0 0 0 12 2z"/><path d="M20 21a8 8 0 1 0-16 0"/><circle cx="19" cy="8" r="3" fill="currentColor" stroke="none"/><path d="M19 6v4m-2-2h4" stroke="#fff" stroke-width="1.5" stroke-linecap="round"/></svg>
     Administrador
   </button>
@@ -1777,34 +1778,6 @@ td{padding:10px 16px}
     <h3 id="canvaInfoTitle">Informacion</h3>
     <div class="canva-info-body" id="canvaInfoBody"></div>
     <button class="canva-btn-close" onclick="document.getElementById('canvaInfoModal').classList.remove('show')">Entendido</button>
-  </div>
-</div>
-
-<!-- PIN Modal -->
-<div class="pin-modal-bg" id="pinModalBg">
-  <div class="pin-modal">
-    <h2>🔐 Acceso Administrador</h2>
-    <p id="pinModalDesc">Ingresa tu PIN de administrador para continuar. (Default: 1234)</p>
-    <div class="pin-dots" id="pinDots">
-      <div class="pin-dot" id="pd0"></div><div class="pin-dot" id="pd1"></div>
-      <div class="pin-dot" id="pd2"></div><div class="pin-dot" id="pd3"></div>
-    </div>
-    <div class="pin-err" id="pinErr"></div>
-    <div class="pin-numpad">
-      <button class="pin-key" onclick="pinKey('1')">1</button>
-      <button class="pin-key" onclick="pinKey('2')">2</button>
-      <button class="pin-key" onclick="pinKey('3')">3</button>
-      <button class="pin-key" onclick="pinKey('4')">4</button>
-      <button class="pin-key" onclick="pinKey('5')">5</button>
-      <button class="pin-key" onclick="pinKey('6')">6</button>
-      <button class="pin-key" onclick="pinKey('7')">7</button>
-      <button class="pin-key" onclick="pinKey('8')">8</button>
-      <button class="pin-key" onclick="pinKey('9')">9</button>
-      <button class="pin-key pin-del" onclick="pinDel()">⌫</button>
-      <button class="pin-key" onclick="pinKey('0')">0</button>
-      <button class="pin-key pin-ok" onclick="pinConfirm()">OK</button>
-    </div>
-    <div class="pin-setup-link" id="pinSetupLink" onclick="pinSetupMode()">Primera vez: configurar PIN</div>
   </div>
 </div>
 
@@ -2211,7 +2184,7 @@ td{padding:10px 16px}
       <span class="module-badge"><span class="module-badge-dot"></span>Solo Administrador</span>
       <span class="module-title">Administración de Archivos Maestros</span>
     </div>
-    <button class="btn-back-home" onclick="adminLogout()">
+    <button class="btn-back-home" onclick="adminClose()">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M19 12H5M12 5l-7 7 7 7"/></svg>
       Cerrar sesión
     </button>
@@ -2314,6 +2287,7 @@ var LH_RIGHT         = 18;
 // TAB SWITCHING — global scope
 // ══════════════════════════════════════════════════════════════════
 function switchTab(id, btn) {
+  if (id === 'tab-admin' && !authCanAdmin()) { authDenyAdmin(); return; }
   // Deactivate all panes — only ONE can be active at a time
   document.querySelectorAll('.tab-pane').forEach(function(p) {
     p.classList.remove('active');
@@ -5169,10 +5143,6 @@ document.addEventListener('DOMContentLoaded', function() {
     clrErr();
   });
 
-  // ── pinModalBg backdrop click ──
-  var pmb = document.getElementById('pinModalBg');
-  if (pmb) pmb.addEventListener('click', function(e){ if(e.target===pmb) pinModalBg.classList.remove('show'); });
-
   // ── Other init ──
   handleCanvaOAuthCallback();
   updateCanvaButtonStates();
@@ -5180,6 +5150,7 @@ document.addEventListener('DOMContentLoaded', function() {
   _initDosArchivos();   // register two-file upload
   _initUtListeners();   // register Uptime Mensual listeners
   adminCheckVisibility();
+  authInit();           // acceso obligatorio: Google + Supabase
   adminDbReady().then(function(){
     // Pre-warm DB
   }).catch(function(e){ console.warn('[DB] init:', e); });
@@ -5732,6 +5703,7 @@ function renderExecDashboard(units) {
 // HOME NAVIGATION
 // ══════════════════════════════════════════════════════════════════
 function homeGoToMenu() {
+  if (!authIsAuthorized()) { authShowLogin(); return; }
   var w = document.getElementById('homeWelcome');
   var m = document.getElementById('homeMenu');
   if (!w || !m) return;
@@ -5754,6 +5726,8 @@ function homeGoBack() {
 }
 
 function openAdminPanel() {
+  // Solo usuarios autorizados con rol admin o superadmin (validado contra public.app_users)
+  if (!authCanAdmin()) { authDenyAdmin(); return; }
   // Works from ANY context: inside app OR from homeMenu
   var appRoot = document.getElementById('appRoot');
   var menu    = document.getElementById('homeMenu');
@@ -5780,12 +5754,8 @@ function openAdminPanel() {
 }
 
 function homeOpenModule(module) {
-  // Admin requires authentication
-  if (module === 'admin' && !_adminSession) {
-    adminOpenWithPin('admin');
-    return;
-  }
-  // Admin uses dedicated function
+  if (!authIsAuthorized()) { authShowLogin(); return; }
+  // Admin uses dedicated function (valida el rol)
   if (module === 'admin') {
     openAdminPanel();
     return;
@@ -6141,7 +6111,7 @@ function imeiChangePage(delta){
 // ══════════════════════════════════════════════════════════════════
 // ADMINISTRACIÓN DE ARCHIVOS MAESTROS
 // Persistencia: IndexedDB via Dexie.js
-// Auth: PIN de 4 dígitos en localStorage (hash SHA-256)
+// Acceso: sesión de Supabase + rol en public.app_users (ver ACCESO CON GOOGLE)
 // ══════════════════════════════════════════════════════════════════
 
 // ── 1. Database setup ─────────────────────────────────────────────
@@ -6168,128 +6138,8 @@ function adminDbReady() {
   });
 }
 
-// ── 2. PIN auth ────────────────────────────────────────────────────
-var _pinBuffer     = '';
-var _pinSetupPhase = 0;   // 0=normal, 1=enter new, 2=confirm new
-var _pinTempNew    = '';
-var _adminSession  = false;
-var _pendingModule = null;
-
-var ADMIN_PIN_KEY = 'unitpos_admin_pin';
-
-async function pinHash(str) {
-  var buf = new TextEncoder().encode(str);
-  var hash = await crypto.subtle.digest('SHA-256', buf);
-  return Array.from(new Uint8Array(hash)).map(function(b){
-    return b.toString(16).padStart(2,'0');
-  }).join('');
-}
-
-function pinKey(d) {
-  if (_pinBuffer.length >= 4) return;
-  _pinBuffer += d;
-  pinUpdateDots();
-  if (_pinBuffer.length === 4) setTimeout(pinConfirm, 120);
-}
-
-function pinDel() {
-  _pinBuffer = _pinBuffer.slice(0,-1);
-  pinUpdateDots();
-  document.getElementById('pinErr').textContent = '';
-}
-
-function pinUpdateDots() {
-  for (var i=0; i<4; i++) {
-    var el = document.getElementById('pd'+i);
-    if (el) el.classList.toggle('filled', i < _pinBuffer.length);
-  }
-}
-
-function pinSetupMode() {
-  _pinSetupPhase = 1;
-  _pinBuffer = '';
-  pinUpdateDots();
-  document.getElementById('pinModalDesc').textContent = 'Elige un PIN de 4 dígitos:';
-  document.getElementById('pinSetupLink').style.display = 'none';
-  document.getElementById('pinErr').textContent = '';
-}
-
-async function pinConfirm() {
-  if (_pinBuffer.length < 4) return;
-  var stored = localStorage.getItem(ADMIN_PIN_KEY);
-
-  if (_pinSetupPhase === 1) {
-    _pinTempNew = _pinBuffer;
-    _pinBuffer = '';
-    pinUpdateDots();
-    document.getElementById('pinModalDesc').textContent = 'Confirma tu nuevo PIN:';
-    _pinSetupPhase = 2;
-    return;
-  }
-  if (_pinSetupPhase === 2) {
-    if (_pinBuffer !== _pinTempNew) {
-      document.getElementById('pinErr').textContent = 'Los PINs no coinciden. Intenta de nuevo.';
-      _pinBuffer = ''; _pinTempNew = ''; _pinSetupPhase = 1;
-      pinUpdateDots();
-      document.getElementById('pinModalDesc').textContent = 'Elige un PIN de 4 dígitos:';
-      return;
-    }
-    var h = await pinHash(_pinBuffer);
-    localStorage.setItem(ADMIN_PIN_KEY, h);
-    _pinSetupPhase = 0; _pinBuffer = ''; _pinTempNew = '';
-    pinUpdateDots();
-    document.getElementById('pinErr').textContent = '';
-    document.getElementById('pinModalDesc').textContent = 'Ingresa tu PIN de administrador para continuar.';
-    document.getElementById('pinSetupLink').style.display = '';
-    setToast(true, 'PIN configurado correctamente.');
-    setTimeout(function(){ setToast(false); }, 3000);
-    return;
-  }
-
-  // Normal login
-  if (!stored) {
-    document.getElementById('pinErr').textContent = 'Aún no tienes PIN. Configúralo primero.';
-    _pinBuffer = ''; pinUpdateDots(); return;
-  }
-  var h;
-  try { h = await pinHash(_pinBuffer); } catch(e) {
-    document.getElementById('pinErr').textContent = 'Error de autenticación. Recarga la página.';
-    _pinBuffer = ''; pinUpdateDots(); return;
-  }
-  console.log('[PIN] computed:', h, 'stored:', stored, 'match:', h===stored);
-  _pinBuffer = ''; pinUpdateDots();
-  if (h === stored) {
-    _adminSession = true;
-    document.getElementById('pinModalBg').classList.remove('show');
-    document.getElementById('pinErr').textContent = '';
-    adminCheckVisibility();
-    var target = _pendingModule || 'admin';
-    _pendingModule = null;
-    if (target === 'admin') {
-      openAdminPanel();
-    } else {
-      homeOpenModule(target);
-    }
-  } else {
-    document.getElementById('pinErr').textContent = 'PIN incorrecto. Intenta de nuevo.';
-  }
-}
-
-function adminOpenWithPin(targetModule) {
-  if (_adminSession) { homeOpenModule(targetModule); return; }
-  _pendingModule = targetModule;
-  _pinBuffer = ''; pinUpdateDots();
-  document.getElementById('pinErr').textContent = '';
-  document.getElementById('pinModalBg').classList.add('show');
-  var stored = localStorage.getItem(ADMIN_PIN_KEY);
-  // Always show the login prompt (default PIN 1234 is pre-configured)
-  document.getElementById('pinSetupLink').style.display = 'none';
-  document.getElementById('pinModalDesc').textContent =
-    'Ingresa tu PIN de administrador para continuar. (Default: 1234)';
-}
-
-function adminLogout() {
-  _adminSession = false;
+// ── 2. Salida del panel de administración ─────────────────────────
+function adminClose() {
   homeReturn();
   adminCheckVisibility();
 }
@@ -6601,12 +6451,194 @@ function imeiClearFromDB() {
 }
 
 
+
+// ══════════════════════════════════════════════════════════════════
+// ACCESO CON GOOGLE (Supabase Auth + public.app_users)
+// Solo la clave publicable va en el navegador; la autorización real la aplican
+// las políticas RLS de public.app_users y el Auth Hook "Before User Created".
+// ══════════════════════════════════════════════════════════════════
+var AUTH_CFG = {
+  url: 'https://uyidmdpvzxwfdifgcjyz.supabase.co',
+  key: 'sb_publishable_RbPaBVcSgRtUrqFcZvlk3A_JIe1ikt1',
+  domain: 'tecnomotum.com',
+  superadmin: 'vladimirzepahua@tecnomotum.com',
+  roles: ['superadmin','admin','user'],
+  adminRoles: ['superadmin','admin']
+};
+var authState = { ready:false, user:null, profile:null, role:null };
+var _sbClient = null;
+var _authBusy = false;
+
+function authClient() {
+  if (_sbClient) return _sbClient;
+  if (!window.supabase || typeof window.supabase.createClient !== 'function')
+    throw new Error('No se pudo cargar el servicio de autenticación. Verifica tu conexión a internet.');
+  _sbClient = window.supabase.createClient(AUTH_CFG.url, AUTH_CFG.key, {
+    auth: { persistSession:true, autoRefreshToken:true, detectSessionInUrl:false, flowType:'pkce' }
+  });
+  return _sbClient;
+}
+function authIsAuthorized() { return !!(authState.ready && authState.user && authState.profile); }
+function authCanAdmin() { return authIsAuthorized() && AUTH_CFG.adminRoles.indexOf(authState.role) >= 0; }
+
+// ── Interfaz ──
+function _authScreens(showAuth) {
+  ['homeWelcome','homeMenu'].forEach(function(id){ var e=document.getElementById(id); if(e) e.classList.remove('active','leaving'); });
+  var root=document.getElementById('appRoot'); if(root) root.classList.remove('show');
+  var a=document.getElementById('authScreen'); if(a) a.classList.toggle('active', !!showAuth);
+}
+function _authMsg(text, kind) {
+  var m=document.getElementById('authMsg'); if(!m) return;
+  m.textContent=text||''; m.classList.toggle('show', !!text); m.classList.toggle('info', kind==='info');
+}
+function authShowChecking(text) {
+  _authScreens(true);
+  var sub=document.getElementById('authSubtitle'), btn=document.getElementById('authGoogleBtn');
+  if(sub) sub.textContent=text||'Verificando sesión…';
+  if(btn) btn.style.display='none';
+}
+function authShowLogin(message) {
+  _authScreens(true);
+  var sub=document.getElementById('authSubtitle'), btn=document.getElementById('authGoogleBtn');
+  if(sub) sub.textContent='Inicia sesión con tu cuenta corporativa de Google para continuar.';
+  if(btn){ btn.style.display=''; btn.disabled=false; }
+  if(message!==undefined) _authMsg(message);
+  _authRenderUser();
+  adminCheckVisibility();
+}
+function _authRenderUser() {
+  var ok=authIsAuthorized();
+  var roleTxt={superadmin:'SuperAdministrador',admin:'Administrador',user:'Usuario'}[authState.role]||'';
+  document.querySelectorAll('.auth-user').forEach(function(box){
+    box.classList.toggle('visible', ok);
+    var m=box.querySelector('.auth-user-mail'), r=box.querySelector('.auth-user-role');
+    if(m) m.textContent= ok ? authState.user.email : '';
+    if(r) r.textContent= ok ? roleTxt : '';
+  });
+}
+function authDenyAdmin() {
+  if (!authIsAuthorized()) { authShowLogin(); return; }
+  if (typeof showCanvaToast === 'function') showCanvaToast('Tu cuenta no tiene permisos de administración.', 'error');
+  else alert('Tu cuenta no tiene permisos de administración.');
+}
+
+// ── Reglas de acceso ──
+function _authActive(p) {
+  if ('active' in p) return p.active === true;
+  if ('is_active' in p) return p.is_active === true;
+  if ('activo' in p) return p.activo === true;
+  if ('status' in p) return /^(active|activo)$/i.test(String(p.status||''));
+  return false;   // sin un indicador de estado reconocible no se concede acceso
+}
+function _authRole(p) { return String(p.role != null ? p.role : (p.rol != null ? p.rol : '')).trim().toLowerCase(); }
+function _authProvider(user) {
+  var am=user.app_metadata||{};
+  return am.provider==='google' ? 'google' : String(am.provider||'');
+}
+async function authValidate(session) {
+  if (_authBusy) return;
+  _authBusy = true;
+  try {
+    var sb=authClient(), user=session&&session.user;
+    if (!user) { authResetState(); authShowLogin(); return; }
+    authShowChecking('Validando tu acceso…');
+    var email=String(user.email||'').trim().toLowerCase();
+    if (_authProvider(user)!=='google')
+      return await authReject('Solo se permite el acceso con una cuenta de Google.');
+    if (!email.endsWith('@'+AUTH_CFG.domain))
+      return await authReject('Solo se permiten cuentas @'+AUTH_CFG.domain+'.');
+    // Perfil por auth_user_id; las políticas RLS existentes limitan lo que la sesión puede leer.
+    var res=await sb.from('app_users').select('*').eq('auth_user_id', user.id).maybeSingle();
+    if (res.error) return await authReject('No fue posible verificar tu autorización. Intenta de nuevo más tarde.');
+    var p=res.data;
+    if (!p) return await authReject('Tu cuenta no está autorizada para usar esta aplicación. Solicita acceso a un administrador.');
+    if (p.auth_user_id!==undefined && p.auth_user_id!==user.id) return await authReject('No fue posible verificar tu autorización.');
+    if (p.email!=null && String(p.email).trim().toLowerCase()!==email) return await authReject('Tu perfil no coincide con la cuenta de Google utilizada.');
+    if (!_authActive(p)) return await authReject('Tu cuenta está inactiva. Solicita la reactivación a un administrador.');
+    var role=_authRole(p);
+    if (AUTH_CFG.roles.indexOf(role)<0) return await authReject('Tu cuenta no tiene un rol válido asignado.');
+    // La cuenta SuperAdministrador es exclusiva: ese correo solo como superadmin y ningún otro correo como superadmin.
+    if ((email===AUTH_CFG.superadmin) !== (role==='superadmin'))
+      return await authReject('El rol de SuperAdministrador no corresponde a esta cuenta.');
+    authState={ ready:true, user:{ id:user.id, email:email }, profile:p, role:role };
+    _authMsg('');
+    _authRenderUser();
+    adminCheckVisibility();
+    _authScreens(false);
+    var w=document.getElementById('homeWelcome'); if(w) w.classList.add('active');
+  } catch(e) {
+    console.warn('[Auth] validación:', e && e.message);
+    await authReject('No fue posible verificar tu autorización. Intenta de nuevo más tarde.');
+  } finally {
+    _authBusy = false;
+  }
+}
+async function authReject(message) {
+  authResetState();
+  try { await authClient().auth.signOut(); } catch(e) {}
+  authShowLogin(message);
+}
+function authResetState() {
+  authState={ ready:true, user:null, profile:null, role:null };
+  _authRenderUser();
+  adminCheckVisibility();
+}
+
+// ── Flujo ──
+async function authInit() {
+  authState.ready=false;
+  authShowChecking();
+  var logo=document.getElementById('authLogo'), src=document.querySelector('#homeWelcome .home-logo');
+  if (logo && src) logo.src=src.src;
+  var sb;
+  try { sb=authClient(); } catch(e) { authResetState(); authShowLogin(e.message); return; }
+  // Regreso desde Google: ?code= (PKCE) o ?error=. Los parámetros con "state" pertenecen a Canva.
+  var q=new URLSearchParams(window.location.search);
+  if (!q.get('state') && (q.get('code') || q.get('error'))) {
+    var err=q.get('error_description')||q.get('error');
+    try { window.history.replaceState({}, document.title, window.location.pathname); } catch(e) {}
+    if (err) { authResetState(); authShowLogin('No fue posible iniciar sesión: '+err); return; }
+    var ex=await sb.auth.exchangeCodeForSession(q.get('code'));
+    if (ex.error) { authResetState(); authShowLogin('No fue posible completar el inicio de sesión. Intenta de nuevo.'); return; }
+  }
+  sb.auth.onAuthStateChange(function(event, session){
+    if (event==='SIGNED_OUT') { if (authState.user) { authResetState(); location.replace(location.pathname); } return; }
+    if (event==='SIGNED_IN' && session && (!authState.user || authState.user.id!==session.user.id)) setTimeout(function(){ authValidate(session); },0);
+  });
+  var got=await sb.auth.getSession();
+  var session=got && got.data && got.data.session;
+  if (session) await authValidate(session);
+  else { authResetState(); authShowLogin(); }
+}
+async function authSignInGoogle() {
+  var btn=document.getElementById('authGoogleBtn');
+  try {
+    if (btn) btn.disabled=true;
+    _authMsg('Redirigiendo a Google…','info');
+    var r=await authClient().auth.signInWithOAuth({
+      provider:'google',
+      options:{ redirectTo: window.location.origin + window.location.pathname,
+                queryParams:{ hd: AUTH_CFG.domain, prompt:'select_account' } }
+    });
+    if (r && r.error) throw r.error;
+  } catch(e) {
+    if (btn) btn.disabled=false;
+    _authMsg('No fue posible iniciar sesión con Google. Intenta de nuevo.');
+  }
+}
+async function authSignOut() {
+  try { await authClient().auth.signOut(); } catch(e) {}
+  authResetState();
+  location.replace(location.pathname);   // recarga limpia: no quedan datos del usuario anterior en memoria
+}
+
 // ── Admin button visibility ────────────────────────────────────────
-// Show admin controls only if a PIN has been configured
+// Botón Administrador solo para roles admin / superadmin (validados en public.app_users)
 function adminCheckVisibility() {
   // Admin btn only on homeMenu — never inside app modules
+  var canAdmin = (typeof authCanAdmin === 'function') && authCanAdmin();
   var homeBtns = document.querySelectorAll('.home-admin-btn');
-  homeBtns.forEach(function(b){ b.classList.add('visible'); });
+  homeBtns.forEach(function(b){ b.classList.toggle('visible', canAdmin); });
   // Hide the in-app admin bar completely (not needed — access via homeMenu)
   var appBar = document.getElementById('appAdminBar');
   if (appBar) appBar.style.display = 'none';
