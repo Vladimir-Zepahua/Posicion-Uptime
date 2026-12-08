@@ -4,6 +4,10 @@
    authUsers:[{id,email,provider?,providers:['google'|'email'...],identityEmail?,deleted?}] (provider = proveedor
    principal, raw_app_meta_data.provider; por defecto providers[0]) (cuentas que YA existen en
    auth.users; el trigger de INSERT no vuelve a ejecutarse para ellas al iniciar sesión) }.
+   imeiCatalog:{fileName,updatedBy,updatedAt,source,rows:[[id,modelo,imei],...]} (catálogo IMEI publicado inicial),
+   imeiFail:{rpc:'begin'|'append'|'publish'|'discard'|'remove'|'info', call:n, message?} (falla la n-ésima llamada),
+   imeiReadError:bool, imeiMissing:bool (funciones/tabla IMEI no instaladas), imeiMaxRows (límite de filas por
+   petición de PostgREST; por defecto 1000), imeiMutateDuringRead:bool (otro admin publica durante la lectura).
    La sesión se guarda en localStorage para emular la persistencia de Supabase Auth entre recargas.
    La consulta a app_users emula RLS: solo devuelve la fila cuyo auth_user_id es el de la sesión. */
 (function(){
@@ -41,6 +45,7 @@
       signOut:function(){ calls.push({fn:'signOut'}); var had=!!load(); save(null); if(had) emit('SIGNED_OUT',null); return Promise.resolve({error:null}); }
     };
     function from(table){
+      if (table==='posicion_uptime_imei_records') return imeiFrom();
       var q={table:table,filters:[]};
       var b={ select:function(c){ q.select=c; return b; }, eq:function(c,v){ q.filters.push([c,v]); return b; },
         maybeSingle:function(){ calls.push({fn:'query',q:q});
@@ -57,8 +62,84 @@
     function pub(r){ return {email:r.email,role:r.role,is_active:rowActive(r),linked:!!r.auth_user_id,created_at:r.created_at||null,updated_at:r.updated_at||null}; }
     function isSuper(){ var s=load(), uid=s&&s.user&&s.user.id; var r=uid&&appTable().find(function(x){ return x.auth_user_id===uid; });
       return !!(r && r.role==='superadmin' && rowActive(r) && r.email==='vladimirzepahua@tecnomotum.com' && s.user.email===r.email); }
+    var IKEY='sb-mock-imei';
+    function imeiStore(){
+      try{ var v=localStorage.getItem(IKEY); if(v) return JSON.parse(v); }catch(e){}
+      var st={versions:[],records:{}}; saveImei(st);
+      if (cfg().imeiCatalog) { imeiSeed(cfg().imeiCatalog); st=JSON.parse(localStorage.getItem(IKEY)); }
+      return st;
+    }
+    function saveImei(st){ try{ localStorage.setItem(IKEY,JSON.stringify(st)); }catch(e){} }
+    function imeiSeed(cat){
+      var st; try{ st=JSON.parse(localStorage.getItem(IKEY))||{versions:[],records:{}}; }catch(e){ st={versions:[],records:{}}; }
+      st.versions=st.versions.filter(function(v){ if(v.status==='published'){ delete st.records[v.id]; return false; } return true; });
+      var id='v-seed-'+Math.random().toString(36).slice(2,10);
+      st.versions.push({id:id,status:'published',source:cat.source||'excel',file_name:cat.fileName,expected_records:cat.rows.length,
+        uploaded_by:'seed',uploaded_by_email:cat.updatedBy||'ana.admin@tecnomotum.com',created_at:cat.updatedAt||'2026-12-01T15:30:00Z',published_at:cat.updatedAt||'2026-12-01T15:30:00Z'});
+      st.records[id]=cat.rows.map(function(r,i){ return {row_num:i+1,unit_id:String(r[0]),modelo:String(r[1]),imei:String(r[2])}; });
+      saveImei(st);
+    }
+    var imeiCalls={};
+    function imeiInfoRow(v){ return {version_id:v.id,file_name:v.file_name,records:v.expected_records,updated_at:v.published_at,updated_by_email:v.uploaded_by_email,source:v.source}; }
+    function imeiRpc(name,p){
+      var c=cfg(), short=name.replace('posicion_uptime_imei_','').replace('_upload','').replace('_rows','').replace('catalog_','').replace('delete_catalog','remove');
+      short={begin:'begin',append:'append',publish:'publish',discard:'discard',info:'info',remove:'remove'}[short]||short;
+      imeiCalls[short]=(imeiCalls[short]||0)+1;
+      if (c.imeiMissing) return err('Could not find the function public.'+name,'PGRST202');
+      if (c.imeiFail && c.imeiFail.rpc===short && imeiCalls[short]===(c.imeiFail.call||1)) return err(c.imeiFail.message||'Failed to fetch','');
+      if (!load()) return err('permission denied for function '+name,'42501');
+      var role=curRole(), s=load(), uid=s.user.id, st=imeiStore();
+      var admin=role==='admin'||role==='superadmin';
+      if (short==='info'){
+        if (['superadmin','admin','user'].indexOf(role)<0) return err('PU_NOT_AUTHORIZED','42501');
+        return Promise.resolve({data:st.versions.filter(function(v){ return v.status==='published'; }).map(imeiInfoRow),error:null});
+      }
+      if (!admin) return err('PU_NOT_AUTHORIZED','42501');
+      var me=appTable().find(function(x){ return x.auth_user_id===uid; });
+      if (short==='begin'){
+        var f=String(p.p_file_name||'').trim(), n=p.p_expected_records, src=String(p.p_source||'excel');
+        if (!f || f.length>255 || !Number.isInteger(n) || n<1 || n>200000 || ['excel','migracion_local'].indexOf(src)<0) return err('PU_IMEI_INVALID_UPLOAD','22023');
+        st.versions=st.versions.filter(function(v){ if(v.status==='staging' && v.uploaded_by===uid){ delete st.records[v.id]; return false; } return true; });
+        var id='v-'+Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+        st.versions.push({id:id,status:'staging',source:src,file_name:f,expected_records:n,uploaded_by:uid,uploaded_by_email:me.email,created_at:new Date().toISOString(),published_at:null});
+        st.records[id]=[]; saveImei(st); return Promise.resolve({data:id,error:null});
+      }
+      var v=st.versions.find(function(x){ return x.id===p.p_version_id && x.status==='staging' && x.uploaded_by===uid; });
+      if (short==='append'){
+        if (!v) return err('PU_IMEI_UPLOAD_NOT_FOUND','P0002');
+        var rows=p.p_rows, cur=st.records[v.id], seen={};
+        cur.forEach(function(r){ seen[r.row_num]=1; });
+        if (!Array.isArray(rows) || rows.length<1 || rows.length>2000) return err('PU_IMEI_INVALID_ROWS','22023');
+        var add=[];
+        for (var i=0;i<rows.length;i++){
+          var e=rows[i], num=Number(e.n), u=String(e.id==null?'':e.id).trim(), m=String(e.modelo==null?'':e.modelo).trim(), im=String(e.imei==null?'':e.imei).trim();
+          if (!Number.isInteger(num) || num<1 || num>v.expected_records || seen[num] || (!u&&!m&&!im) || u.length>255 || m.length>255 || im.length>255) return err('PU_IMEI_INVALID_ROWS','22023');
+          seen[num]=1; add.push({row_num:num,unit_id:u,modelo:m,imei:im});
+        }
+        st.records[v.id]=cur.concat(add); saveImei(st); return Promise.resolve({data:add.length,error:null});
+      }
+      if (short==='publish'){
+        if (!v) return err('PU_IMEI_UPLOAD_NOT_FOUND','P0002');
+        if (st.records[v.id].length!==v.expected_records) return err('PU_IMEI_INCOMPLETE','22023');
+        st.versions=st.versions.filter(function(x){ if(x.status==='published'){ delete st.records[x.id]; return false; } return true; });
+        v.status='published'; v.published_at=new Date().toISOString(); saveImei(st);
+        return Promise.resolve({data:[imeiInfoRow(v)],error:null});
+      }
+      if (short==='discard'){
+        if (!v) return Promise.resolve({data:false,error:null});
+        st.versions=st.versions.filter(function(x){ return x!==v; }); delete st.records[v.id]; saveImei(st);
+        return Promise.resolve({data:true,error:null});
+      }
+      if (short==='remove'){
+        var pub=st.versions.find(function(x){ return x.status==='published'; }), n2=pub?pub.expected_records:0;
+        if (pub){ st.versions=st.versions.filter(function(x){ return x!==pub; }); delete st.records[pub.id]; saveImei(st); }
+        return Promise.resolve({data:n2,error:null});
+      }
+      return err('Could not find the function public.'+name,'PGRST202');
+    }
     function rpc(name,params){
       calls.push({fn:'rpc',name:name,params:params});
+      if (/^posicion_uptime_imei_/.test(name)) return imeiRpc(name,params||{});
       var c=cfg();
       if (c.rpcError) return err('Failed to fetch','');
       if (c.rpcMissing) return err('Could not find the function public.'+name,'PGRST202');
@@ -98,6 +179,36 @@
         return Promise.resolve({data:[pub(r)],error:null});
       }
       return err('Could not find the function public.'+name,'PGRST202');
+    }
+    // ── Catálogo IMEI (emula la migración 20261209_catalogo_imei.sql) ──
+    // Lectura con RLS: solo usuarios activos superadmin/admin/user y solo la versión publicada.
+    function curRole(){ var s=load(), uid=s&&s.user&&s.user.id; var r=uid&&appTable().find(function(x){ return x.auth_user_id===uid; });
+      return (r && rowActive(r)) ? r.role : null; }
+    function imeiFrom(){
+      var q={filters:[],order:null,range:null};
+      var b={ select:function(c){ q.select=c; return b; }, eq:function(c,v){ q.filters.push([c,v]); return b; },
+        order:function(c,o){ q.order=[c,!o||o.ascending!==false]; return b; },
+        range:function(a,z){ q.range=[a,z]; return b; },
+        then:function(res,rej){ return run().then(res,rej); } };
+      function run(){
+        calls.push({fn:'imeiSelect',q:JSON.parse(JSON.stringify(q))});
+        var c=cfg();
+        if (c.imeiMissing) return Promise.resolve({data:null,error:{message:'Could not find the table public.posicion_uptime_imei_records in the schema cache',code:'PGRST205'}});
+        if (c.imeiReadError) return Promise.resolve({data:null,error:{message:'Failed to fetch',code:''}});
+        if (!load()) return Promise.resolve({data:null,error:{message:'permission denied for table posicion_uptime_imei_records',code:'42501'}});
+        var st=imeiStore(), pub=st.versions.find(function(v){ return v.status==='published'; });
+        var role=curRole();
+        var rows=(pub && ['superadmin','admin','user'].indexOf(role)>=0) ? (st.records[pub.id]||[]) : [];
+        rows=rows.filter(function(r){ return q.filters.every(function(f){ return String(f[0]==='version_id'?pub.id:r[f[0]])===String(f[1]); }); });
+        if (q.order) rows=rows.slice().sort(function(a,z){ return (a[q.order[0]]-z[q.order[0]])*(q.order[1]?1:-1); });
+        var max=c.imeiMaxRows||1000, a=q.range?q.range[0]:0, z=q.range?q.range[1]:rows.length-1;
+        var out=rows.slice(a, Math.min(z+1, a+max)).map(function(r){ return {row_num:r.row_num,unit_id:r.unit_id,modelo:r.modelo,imei:r.imei}; });
+        if (c.imeiMutateDuringRead && a>0 && !window.__imeiMutated){   // otro administrador publica un catálogo nuevo
+          window.__imeiMutated=true; imeiSeed({fileName:'nuevo_durante_lectura.xlsx',updatedBy:'otro.admin@tecnomotum.com',rows:[['N-1','M','1'],['N-2','M','2']]});
+        }
+        return Promise.resolve({data:out,error:null});
+      }
+      return b;
     }
     return {auth:auth, from:from, rpc:rpc};
   }
