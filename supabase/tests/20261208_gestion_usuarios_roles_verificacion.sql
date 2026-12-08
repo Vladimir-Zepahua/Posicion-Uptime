@@ -93,15 +93,36 @@ end $$;
 -- Si existe un admin real vinculado, repetir B con su auth_user_id:
 --   ... json_build_object('sub', (select auth_user_id::text from public.app_users where role='admin' and auth_user_id is not null limit 1), ...)
 
--- ── E. Escritura directa a la tabla bloqueada por RLS (sin políticas de escritura) ──
+-- E. Escritura directa a la tabla bloqueada por RLS/permisos
 do $$ declare n int; begin
-  begin insert into public.app_users (email, role) values ('directo.pr17@tecnomotum.com', 'admin');
-        raise exception 'FALLO E1: INSERT directo permitido';
-  exception when insufficient_privilege then null; end;
-  update public.app_users set role = 'admin' where email = current_setting('pu.test_email');
-  get diagnostics n = row_count;
-  if n <> 0 then raise exception 'FALLO E2: UPDATE directo modificó % filas', n; end if;
+
+  begin
+    insert into public.app_users (email, role)
+    values ('directo.pr17@tecnomotum.com', 'admin');
+
+    raise exception 'FALLO E1: INSERT directo permitido';
+
+  exception
+    when insufficient_privilege then null;
+  end;
+
+  begin
+    update public.app_users
+    set role = 'admin'
+    where email = current_setting('pu.test_email');
+
+    get diagnostics n = row_count;
+
+    if n <> 0 then
+      raise exception 'FALLO E2: UPDATE directo modificó % filas', n;
+    end if;
+
+  exception
+    when insufficient_privilege then null;
+  end;
+
   raise notice 'OK E1-E2: sin escrituras directas a app_users desde el cliente';
+
 end $$;
 
 -- ── C. Como anon (sin sesión) ───────────────────────────────────────────────
