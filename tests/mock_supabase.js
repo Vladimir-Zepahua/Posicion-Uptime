@@ -9,6 +9,15 @@
   function cfg(){ return window.__SB_MOCK__ || {}; }
   function load(){ try{ var v=localStorage.getItem(KEY); return v?JSON.parse(v):null; }catch(e){ return null; } }
   function save(s){ try{ s?localStorage.setItem(KEY,JSON.stringify(s)):localStorage.removeItem(KEY); }catch(e){} }
+  // Tabla app_users simulada (persistente entre recargas). Columnas reales:
+  // email (PK), auth_user_id, role, is_active, created_at, updated_at. Se siembra desde cfg().users.
+  var TKEY='sb-mock-app-users';
+  function appTable(){
+    try{ var v=localStorage.getItem(TKEY); if(v) return JSON.parse(v); }catch(e){}
+    var rows=cfg().users||{}; return Object.keys(rows).map(function(k){ return JSON.parse(JSON.stringify(rows[k])); });
+  }
+  function saveTable(t){ try{ localStorage.setItem(TKEY,JSON.stringify(t)); }catch(e){} }
+  function rowActive(r){ return r.is_active===true || (r.is_active===undefined && (r.active===true || r.activo===true || /^(active|activo)$/i.test(String(r.status||'')))); }
   var listeners=[];
   function emit(ev,s){ listeners.forEach(function(f){ try{ f(ev,s); }catch(e){} }); }
   function createClient(url,key,opts){
@@ -21,6 +30,8 @@
       signInWithOAuth:function(a){ calls.push({fn:'signInWithOAuth',args:a}); return Promise.resolve({data:{provider:a.provider,url:'https://accounts.google.com/o/oauth2/v2/auth?mock=1'},error:null}); },
       exchangeCodeForSession:function(code){ calls.push({fn:'exchangeCodeForSession',code:code});
         var u=cfg().oauthUser; if(!u) return Promise.resolve({data:null,error:{message:'invalid code'}});
+        var t=appTable(), em=String(u.email||'').toLowerCase(), r=t.find(function(x){ return String(x.email).toLowerCase()===em; });
+        if (r && !r.auth_user_id){ r.auth_user_id=u.id; saveTable(t); }       // emula trg_link_posicion_uptime_auth_user
         var s={access_token:'mock',user:u}; save(s); emit('SIGNED_IN',s); return Promise.resolve({data:{session:s},error:null}); },
       signOut:function(){ calls.push({fn:'signOut'}); var had=!!load(); save(null); if(had) emit('SIGNED_OUT',null); return Promise.resolve({error:null}); }
     };
@@ -29,13 +40,51 @@
       var b={ select:function(c){ q.select=c; return b; }, eq:function(c,v){ q.filters.push([c,v]); return b; },
         maybeSingle:function(){ calls.push({fn:'query',q:q});
           if (cfg().queryError) return Promise.resolve({data:null,error:{message:'network'}});
-          var s=load(), uid=s&&s.user&&s.user.id, rows=cfg().users||{};
-          var row = (uid && rows[uid]) ? rows[uid] : null;                       // RLS: solo la fila propia
+          var s=load(), uid=s&&s.user&&s.user.id;
+          var row = uid ? (appTable().find(function(r){ return r.auth_user_id===uid; })||null) : null;   // RLS: solo la fila propia
           var ok = row && q.filters.every(function(f){ return String(row[f[0]])===String(f[1]); });
           return Promise.resolve({data: ok ? JSON.parse(JSON.stringify(row)) : null, error:null}); } };
       return b;
     }
-    return {auth:auth, from:from};
+    // RPC simuladas: reproducen las validaciones de las funciones SECURITY DEFINER de la migración.
+    // NO sustituyen la verificación de seguridad en Supabase real (supabase/tests/*.sql).
+    function err(msg,code){ return Promise.resolve({data:null,error:{message:msg,code:code||'P0001'}}); }
+    function pub(r){ return {email:r.email,role:r.role,is_active:rowActive(r),linked:!!r.auth_user_id,created_at:r.created_at||null,updated_at:r.updated_at||null}; }
+    function isSuper(){ var s=load(), uid=s&&s.user&&s.user.id; var r=uid&&appTable().find(function(x){ return x.auth_user_id===uid; });
+      return !!(r && r.role==='superadmin' && rowActive(r) && r.email==='vladimirzepahua@tecnomotum.com' && s.user.email===r.email); }
+    function rpc(name,params){
+      calls.push({fn:'rpc',name:name,params:params});
+      var c=cfg();
+      if (c.rpcError) return err('Failed to fetch','');
+      if (c.rpcMissing) return err('Could not find the function public.'+name,'PGRST202');
+      if (!load()) return err('permission denied for function '+name,'42501');      // anon: sin EXECUTE
+      if (!isSuper()) return err('PU_NOT_AUTHORIZED','42501');
+      var t=appTable(), p=params||{}, now=new Date().toISOString();
+      if (name==='posicion_uptime_admin_list_users'){
+        var d=t.map(pub).sort(function(a,b){ return (b.role==='superadmin')-(a.role==='superadmin') || (a.email<b.email?-1:a.email>b.email?1:0); });
+        return Promise.resolve({data:d,error:null});
+      }
+      var email=String(p.p_email==null?'':p.p_email).trim().toLowerCase(), role=String(p.p_role==null?'':p.p_role).trim().toLowerCase();
+      if (name==='posicion_uptime_admin_authorize_user'){
+        if (!/^[a-z0-9._%+-]+@tecnomotum\.com$/.test(email)) return err('PU_INVALID_EMAIL','22023');
+        if (role!=='user' && role!=='admin') return err('PU_INVALID_ROLE','22023');
+        if (email==='vladimirzepahua@tecnomotum.com') return err('PU_PROTECTED','42501');
+        if (t.some(function(r){ return r.email===email; })) return err('PU_DUPLICATE','23505');
+        var nr={email:email,auth_user_id:null,role:role,is_active:true,created_at:now,updated_at:now}; t.push(nr); saveTable(t);
+        return Promise.resolve({data:[pub(nr)],error:null});
+      }
+      if (name==='posicion_uptime_admin_update_user'){
+        if (role!=='user' && role!=='admin') return err('PU_INVALID_ROLE','22023');
+        if (typeof p.p_is_active!=='boolean') return err('PU_INVALID_STATE','22023');
+        var r=t.find(function(x){ return x.email===email; });
+        if (!r) return err('PU_NOT_FOUND','P0002');
+        if (r.role==='superadmin' || email==='vladimirzepahua@tecnomotum.com') return err('PU_PROTECTED','42501');
+        r.role=role; r.is_active=p.p_is_active; delete r.active; r.updated_at=now; saveTable(t);
+        return Promise.resolve({data:[pub(r)],error:null});
+      }
+      return err('Could not find the function public.'+name,'PGRST202');
+    }
+    return {auth:auth, from:from, rpc:rpc};
   }
   window.supabase={createClient:createClient};
 })();
