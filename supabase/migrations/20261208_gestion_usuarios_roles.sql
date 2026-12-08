@@ -22,6 +22,16 @@
 --   · Solo roles 'user' y 'admin'; nunca crea ni asigna 'superadmin'.
 --   · La cuenta SuperAdministrador no se puede modificar.
 --   · EXECUTE solo para authenticated (se revoca a PUBLIC y anon).
+--
+-- Vinculación al autorizar (posicion_uptime_admin_authorize_user):
+--   · Sin cuenta en auth.users → auth_user_id NULL; la vincula el trigger existente
+--     trg_link_posicion_uptime_auth_user en el primer inicio con Google.
+--   · Con una cuenta existente (correo normalizado idéntico, no eliminada) → se
+--     inserta ya vinculada, solo si tiene identidad 'google' en auth.identities con
+--     ese mismo correo y no está asociada a otro registro de app_users.
+--   · Cuenta no Google → PU_AUTH_NOT_GOOGLE. Varias cuentas o cuenta ya asociada →
+--     PU_LINK_CONFLICT. En ambos casos no se inserta nada.
+--   · Solo inserta filas nuevas: nunca sobrescribe un auth_user_id existente.
 -- Errores: mensajes 'PU_*' que la interfaz traduce al español.
 -- ═══════════════════════════════════════════════════════════════════════════
 begin;
@@ -59,8 +69,12 @@ set search_path to ''
 as $$
 #variable_conflict use_column
 declare
-  v_email text := lower(btrim(coalesce(p_email, '')));
-  v_role  text := lower(btrim(coalesce(p_role,  '')));
+  v_email   text := lower(btrim(coalesce(p_email, '')));
+  v_role    text := lower(btrim(coalesce(p_role,  '')));
+  v_matches int;
+  v_auth_id uuid;
+  v_google  boolean;
+  v_constraint text;
 begin
   if not coalesce(public.is_posicion_uptime_superadmin(), false) then
     raise exception 'PU_NOT_AUTHORIZED' using errcode = '42501';
@@ -77,15 +91,60 @@ begin
   if exists (select 1 from public.app_users u where u.email = v_email) then
     raise exception 'PU_DUPLICATE' using errcode = '23505';
   end if;
+
+  -- ── Cuenta de Auth existente (el trigger de INSERT en auth.users ya no se ejecutará) ──
+  -- Coincidencia exacta del correo normalizado; se ignoran cuentas eliminadas (soft delete).
+  select count(*) into v_matches
+    from auth.users au
+   where lower(btrim(au.email)) = v_email
+     and au.deleted_at is null;
+
+  if v_matches > 1 then
+    -- Más de una cuenta de Auth con el mismo correo: ambigua, no se vincula ninguna.
+    raise exception 'PU_LINK_CONFLICT' using errcode = '23505';
+  elsif v_matches = 1 then
+    select au.id into v_auth_id
+      from auth.users au
+     where lower(btrim(au.email)) = v_email
+       and au.deleted_at is null;
+
+    -- Debe ser una cuenta de Google: identidad 'google' propia de ese usuario y con el mismo correo.
+    select exists (
+      select 1 from auth.identities i
+       where i.user_id = v_auth_id
+         and i.provider = 'google'
+         and lower(btrim(i.identity_data ->> 'email')) = v_email
+    ) into v_google;
+    if not v_google then
+      raise exception 'PU_AUTH_NOT_GOOGLE' using errcode = '22023';
+    end if;
+
+    -- La cuenta no puede estar ya asociada a otro registro autorizado.
+    if exists (select 1 from public.app_users u where u.auth_user_id = v_auth_id) then
+      raise exception 'PU_LINK_CONFLICT' using errcode = '23505';
+    end if;
+  end if;
+  -- v_matches = 0: sin cuenta todavía; auth_user_id queda NULL y lo asigna el trigger
+  -- existente trg_link_posicion_uptime_auth_user en el primer inicio de sesión con Google.
+
   begin
-    -- auth_user_id queda NULL: lo asigna el trigger existente
-    -- trg_link_posicion_uptime_auth_user en el primer inicio de sesión con Google.
+    -- Fila nueva: nunca sobrescribe un auth_user_id existente. Las restricciones
+    -- app_users_pkey / app_users_auth_user_id_key / FK cubren condiciones de carrera.
     insert into public.app_users (email, role, is_active, auth_user_id)
-    values (v_email, v_role, true, null);
+    values (v_email, v_role, true, v_auth_id);
   exception
-    when unique_violation then raise exception 'PU_DUPLICATE' using errcode = '23505';
-    when check_violation  then raise exception 'PU_INVALID_EMAIL' using errcode = '22023';
+    when unique_violation then
+      get stacked diagnostics v_constraint = constraint_name;
+      if v_constraint = 'app_users_auth_user_id_key' then
+        raise exception 'PU_LINK_CONFLICT' using errcode = '23505';
+      end if;
+      raise exception 'PU_DUPLICATE' using errcode = '23505';
+    when foreign_key_violation then
+      raise exception 'PU_LINK_CONFLICT' using errcode = '23503';
+    when check_violation then
+      raise exception 'PU_INVALID_EMAIL' using errcode = '22023';
   end;
+
   return query
     select u.email, u.role, u.is_active, (u.auth_user_id is not null),
            u.created_at, u.updated_at
@@ -149,7 +208,7 @@ grant execute on function public.posicion_uptime_admin_authorize_user(text, text
 grant execute on function public.posicion_uptime_admin_update_user(text, text, boolean) to authenticated;
 
 comment on function public.posicion_uptime_admin_list_users()                    is 'Posicion-Uptime: listado de usuarios autorizados (solo SuperAdministrador activo).';
-comment on function public.posicion_uptime_admin_authorize_user(text, text)       is 'Posicion-Uptime: autoriza un correo @tecnomotum.com con rol user/admin (solo SuperAdministrador activo).';
+comment on function public.posicion_uptime_admin_authorize_user(text, text)       is 'Posicion-Uptime: autoriza un correo @tecnomotum.com con rol user/admin y, si ya existe su cuenta de Google en auth.users, la vincula (solo SuperAdministrador activo).';
 comment on function public.posicion_uptime_admin_update_user(text, text, boolean) is 'Posicion-Uptime: cambia rol user/admin y estado activo (solo SuperAdministrador activo; protege al SuperAdministrador).';
 
 commit;

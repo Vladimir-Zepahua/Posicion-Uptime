@@ -9,7 +9,8 @@
 -- ═══════════════════════════════════════════════════════════════════════════
 begin;
 
--- Correo de prueba (no debe existir en app_users)
+-- Correos de prueba (no deben existir en app_users ni en auth.users):
+--   prueba.pr17.verificacion@ (cuenta NUEVA: sección A y D) y prueba.pr17.*@ (cuentas EXISTENTES: sección F)
 select set_config('pu.test_email', 'prueba.pr17.verificacion@tecnomotum.com', true);
 
 -- ── A. Como SuperAdministrador ─────────────────────────────────────────────
@@ -140,5 +141,104 @@ do $$ declare v_id uuid := gen_random_uuid(); v_link uuid; begin
   if (select count(*) from public.app_users u where u.auth_user_id = v_id) <> 1 then raise exception 'FALLO D3: vinculación duplicada'; end if;
   raise notice 'OK D1-D3: vinculación automática, sin duplicar ni perder la asociación';
 end $$;
+
+-- ── F. Autorizar un correo cuya cuenta de Auth YA EXISTE (el trigger de INSERT no se repite) ──
+-- Crea, dentro de esta transacción, cuentas de prueba en auth.users / auth.identities:
+--   google      → cuenta Google sin autorizar todavía            (debe vincularse al autorizar)
+--   email       → cuenta solo con proveedor 'email'              (debe rechazarse)
+--   mezcla      → identidad Google con OTRO correo               (debe rechazarse)
+--   conflicto   → cuenta Google ya asociada a otro registro      (debe rechazarse)
+-- Mismo requisito que D: si auth.users / auth.identities exigen otras columnas en tu
+-- versión, omite esta sección y valida con un inicio de sesión real (ver PR).
+reset role;
+do $$
+declare
+  v_google uuid := gen_random_uuid(); v_mail uuid := gen_random_uuid();
+  v_mix uuid := gen_random_uuid();    v_conf uuid := gen_random_uuid();
+begin
+  insert into auth.users (instance_id, id, aud, role, email, raw_app_meta_data, raw_user_meta_data, created_at, updated_at) values
+    ('00000000-0000-0000-0000-000000000000', v_google, 'authenticated','authenticated','prueba.pr17.google@tecnomotum.com',   '{"provider":"google","providers":["google"]}', '{}', now(), now()),
+    ('00000000-0000-0000-0000-000000000000', v_mail,   'authenticated','authenticated','prueba.pr17.email@tecnomotum.com',    '{"provider":"email","providers":["email"]}',   '{}', now(), now()),
+    ('00000000-0000-0000-0000-000000000000', v_mix,    'authenticated','authenticated','prueba.pr17.mezcla@tecnomotum.com',   '{"provider":"google","providers":["google"]}', '{}', now(), now()),
+    ('00000000-0000-0000-0000-000000000000', v_conf,   'authenticated','authenticated','prueba.pr17.conflicto@tecnomotum.com','{"provider":"google","providers":["google"]}', '{}', now(), now());
+  insert into auth.identities (provider_id, user_id, identity_data, provider, created_at, updated_at) values
+    ('pr17-google-'||v_google, v_google, jsonb_build_object('sub','pr17-google','email','prueba.pr17.google@tecnomotum.com'), 'google', now(), now()),
+    (v_mail::text,             v_mail,   jsonb_build_object('sub',v_mail::text,'email','prueba.pr17.email@tecnomotum.com'),  'email',  now(), now()),
+    ('pr17-mezcla-'||v_mix,    v_mix,    jsonb_build_object('sub','pr17-mezcla','email','otra.persona.pr17@gmail.com'),      'google', now(), now()),
+    ('pr17-conf-'||v_conf,     v_conf,   jsonb_build_object('sub','pr17-conf','email','prueba.pr17.conflicto@tecnomotum.com'), 'google', now(), now());
+  -- ninguna de estas cuentas debe haber quedado vinculada por el trigger (no estaban autorizadas)
+  if exists (select 1 from public.app_users u where u.auth_user_id in (v_google, v_mail, v_mix, v_conf)) then
+    raise exception 'FALLO F0: datos de prueba ya vinculados antes de autorizar';
+  end if;
+  -- la cuenta "conflicto" ya está asociada a OTRO registro autorizado
+  insert into public.app_users (email, role, is_active, auth_user_id)
+  values ('prueba.pr17.otro@tecnomotum.com', 'user', true, v_conf);
+  perform set_config('pu.f_google', v_google::text, true);
+  perform set_config('pu.f_conf',   v_conf::text,   true);
+  raise notice 'OK F0: cuentas de Auth de prueba creadas (se revierten al final)';
+end $$;
+
+select set_config('request.jwt.claims',
+  json_build_object('sub', u.auth_user_id::text, 'email', u.email, 'role', 'authenticated')::text, true)
+  from public.app_users u where u.role = 'superadmin';
+set local role authenticated;
+
+do $$ declare r record; v_link uuid; begin
+  -- F1: cuenta Google existente → se autoriza YA vinculada (correo con mayúsculas/espacios)
+  select * into r from public.posicion_uptime_admin_authorize_user('  Prueba.PR17.Google@TecnoMotum.com ', 'user');
+  if r.email <> 'prueba.pr17.google@tecnomotum.com' or not r.linked or not r.is_active then
+    raise exception 'FALLO F1: no quedó vinculada %', row_to_json(r);
+  end if;
+  select u.auth_user_id into v_link from public.app_users u where u.email = 'prueba.pr17.google@tecnomotum.com';
+  if v_link is distinct from current_setting('pu.f_google')::uuid then raise exception 'FALLO F1: vinculada a otra cuenta (%)', v_link; end if;
+  raise notice 'OK F1: cuenta de Google existente vinculada al autorizar (correo normalizado)';
+
+  -- F2: cambio de rol y desactivación/activación conservan la vinculación; sin duplicados
+  perform public.posicion_uptime_admin_update_user('prueba.pr17.google@tecnomotum.com', 'admin', false);
+  perform public.posicion_uptime_admin_update_user('prueba.pr17.google@tecnomotum.com', 'admin', true);
+  select u.auth_user_id into v_link from public.app_users u where u.email = 'prueba.pr17.google@tecnomotum.com';
+  if v_link is distinct from current_setting('pu.f_google')::uuid then raise exception 'FALLO F2: se perdió la vinculación'; end if;
+  if (select count(*) from public.app_users u where u.auth_user_id = current_setting('pu.f_google')::uuid) <> 1 then
+    raise exception 'FALLO F2: vinculación duplicada'; end if;
+  begin perform public.posicion_uptime_admin_authorize_user('prueba.pr17.google@tecnomotum.com', 'user');
+        raise exception 'FALLO F2: aceptó reautorizar (podría sobrescribir la vinculación)';
+  exception when others then if sqlerrm <> 'PU_DUPLICATE' then raise; end if; end;
+  raise notice 'OK F2: vinculación conservada tras cambios, sin duplicar ni sobrescribir';
+
+  -- F3: cuenta existente que no es de Google → rechazo sin insertar
+  begin perform public.posicion_uptime_admin_authorize_user('prueba.pr17.email@tecnomotum.com', 'user');
+        raise exception 'FALLO F3: autorizó una cuenta que no es de Google';
+  exception when others then if sqlerrm <> 'PU_AUTH_NOT_GOOGLE' then raise; end if; end;
+  if exists (select 1 from public.app_users u where u.email = 'prueba.pr17.email@tecnomotum.com') then raise exception 'FALLO F3: insertó el registro'; end if;
+
+  -- F4: identidad Google cuyo correo no coincide exactamente → rechazo sin insertar
+  begin perform public.posicion_uptime_admin_authorize_user('prueba.pr17.mezcla@tecnomotum.com', 'user');
+        raise exception 'FALLO F4: aceptó una identidad Google con otro correo';
+  exception when others then if sqlerrm <> 'PU_AUTH_NOT_GOOGLE' then raise; end if; end;
+  if exists (select 1 from public.app_users u where u.email = 'prueba.pr17.mezcla@tecnomotum.com') then raise exception 'FALLO F4: insertó el registro'; end if;
+  raise notice 'OK F3-F4: cuentas existentes que no son de Google rechazadas sin cambios';
+
+  -- F5: cuenta Google ya asociada a otro registro → conflicto, sin insertar ni tocar el otro
+  begin perform public.posicion_uptime_admin_authorize_user('prueba.pr17.conflicto@tecnomotum.com', 'admin');
+        raise exception 'FALLO F5: creó una asociación duplicada';
+  exception when others then if sqlerrm <> 'PU_LINK_CONFLICT' then raise; end if; end;
+  if exists (select 1 from public.app_users u where u.email = 'prueba.pr17.conflicto@tecnomotum.com') then raise exception 'FALLO F5: insertó el registro'; end if;
+  select u.auth_user_id into v_link from public.app_users u where u.email = 'prueba.pr17.otro@tecnomotum.com';
+  if v_link is distinct from current_setting('pu.f_conf')::uuid then raise exception 'FALLO F5: alteró la vinculación existente'; end if;
+  raise notice 'OK F5: conflicto de asociación rechazado; la vinculación existente no cambia';
+end $$;
+
+-- F6: un usuario no SuperAdministrador sigue bloqueado aunque el correo tenga cuenta Google
+reset role;
+select set_config('request.jwt.claims',
+  json_build_object('sub', current_setting('pu.f_google'), 'email', 'prueba.pr17.google@tecnomotum.com', 'role', 'authenticated')::text, true);
+set local role authenticated;
+do $$ begin
+  begin perform public.posicion_uptime_admin_authorize_user('prueba.pr17.nuevo@tecnomotum.com', 'admin');
+        raise exception 'FALLO F6: un admin no SuperAdministrador pudo autorizar';
+  exception when others then if sqlerrm <> 'PU_NOT_AUTHORIZED' then raise; end if; end;
+  raise notice 'OK F6: un administrador (no SuperAdministrador) no puede autorizar';
+end $$;
+reset role;
 
 rollback;

@@ -6749,6 +6749,8 @@ function umErrorText(err) {
   if (/PU_INVALID_ROLE/.test(m))   return 'Rol no permitido. Solo se puede asignar Usuario o Administrador.';
   if (/PU_INVALID_STATE/.test(m))  return 'Estado no válido.';
   if (/PU_DUPLICATE/.test(m))      return 'Ese correo ya está registrado.';
+  if (/PU_AUTH_NOT_GOOGLE/.test(m)) return 'Ese correo ya tiene una cuenta en la plataforma que no es de Google. No se autorizó; revisa la cuenta en Supabase antes de continuar.';
+  if (/PU_LINK_CONFLICT/.test(m))   return 'La cuenta de Google de ese correo ya está asociada a otro registro o es ambigua. No se autorizó para evitar una asociación duplicada.';
   if (/PU_PROTECTED/.test(m))      return 'La cuenta del SuperAdministrador está protegida y no se puede modificar.';
   if (/PU_NOT_FOUND/.test(m))      return 'El usuario ya no existe. Actualiza el listado.';
   if (c === 'PGRST202' || /Could not find the function/i.test(m))
@@ -6845,7 +6847,7 @@ async function umRun(rpcName, params, okMsg) {
     if (r.error) throw r.error;
     await umLoad();
     umMsg(okMsg, 'ok');
-    return true;
+    return { data: r.data };
   } catch (e) {
     umMsg(umErrorText(e));
     await umLoad().catch(function(){});
@@ -6860,11 +6862,17 @@ async function umSubmitAuthorize() {
   if (role !== 'user' && role !== 'admin') { umMsg('Rol no permitido. Solo se puede asignar Usuario o Administrador.'); return false; }
   if (email === AUTH_CFG.superadmin) { umMsg('La cuenta del SuperAdministrador está protegida y no se puede modificar.'); return false; }
   if (umUsers.some(function(u){ return u.email === email; })) { umMsg('Ese correo ya está registrado.'); return false; }
-  var ok = await umConfirm('Autorizar usuario', 'Se autorizará a ' + email + ' con el rol ' + UM_ROLE_TXT[role] + '. Podrá entrar en su primer inicio de sesión con Google.', 'Autorizar');
+  var ok = await umConfirm('Autorizar usuario', 'Se autorizará a ' + email + ' con el rol ' + UM_ROLE_TXT[role] + '. Si ya tiene una cuenta de Google en la plataforma se vinculará de inmediato; si no, en su primer inicio de sesión con Google.', 'Autorizar');
   if (!ok) return false;
   var done = await umRun(UM_RPC.authorize, { p_email: email, p_role: role }, 'Usuario autorizado: ' + email + '.');
-  if (done) umToggleForm(false), umMsg('Usuario autorizado: ' + email + '.', 'ok');
-  return done;
+  if (done) {
+    var row = Array.isArray(done.data) ? done.data[0] : done.data;
+    umToggleForm(false);
+    umMsg(row && row.linked
+      ? 'Usuario autorizado y vinculado a su cuenta de Google existente: ' + email + '.'
+      : 'Usuario autorizado: ' + email + '. Quedará vinculado en su primer inicio de sesión con Google.', 'ok');
+  }
+  return !!done;
 }
 async function umChangeRole(email, role) {
   if (!umIsSuperadmin()) return false;
@@ -6873,7 +6881,7 @@ async function umChangeRole(email, role) {
   if (role !== 'user' && role !== 'admin') { umMsg('Rol no permitido. Solo se puede asignar Usuario o Administrador.'); return false; }
   var ok = await umConfirm('Cambiar rol', 'El rol de ' + email + ' cambiará de ' + UM_ROLE_TXT[u.role] + ' a ' + UM_ROLE_TXT[role] + '.', 'Cambiar rol');
   if (!ok) return false;
-  return umRun(UM_RPC.update, { p_email: email, p_role: role, p_is_active: u.is_active }, 'Rol actualizado: ' + email + ' ahora es ' + UM_ROLE_TXT[role] + '.');
+  return !!await umRun(UM_RPC.update, { p_email: email, p_role: role, p_is_active: u.is_active }, 'Rol actualizado: ' + email + ' ahora es ' + UM_ROLE_TXT[role] + '.');
 }
 async function umSetActive(email, active) {
   if (!umIsSuperadmin()) return false;
@@ -6884,7 +6892,7 @@ async function umSetActive(email, active) {
            : 'Se desactivará la cuenta ' + email + '. No podrá iniciar sesión hasta que se vuelva a activar.',
     active ? 'Activar' : 'Desactivar');
   if (!ok) return false;
-  return umRun(UM_RPC.update, { p_email: email, p_role: u.role, p_is_active: !!active }, (active ? 'Cuenta activada: ' : 'Cuenta desactivada: ') + email + '.');
+  return !!await umRun(UM_RPC.update, { p_email: email, p_role: u.role, p_is_active: !!active }, (active ? 'Cuenta activada: ' : 'Cuenta desactivada: ') + email + '.');
 }
 
 // ── Admin button visibility ────────────────────────────────────────

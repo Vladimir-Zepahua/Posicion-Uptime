@@ -16,6 +16,15 @@ G={'provider':'google','providers':['google']}
 def U(i,email): return {'id':f'00000000-0000-0000-0000-{i:012d}','email':email,'app_metadata':G}
 SA=SUPERADMIN; ADM=U(2,'ana.admin@tecnomotum.com'); USR=U(3,'luis.user@tecnomotum.com'); INA=U(4,'inactivo@tecnomotum.com')
 NEW=U(20,'nuevo.ingreso@tecnomotum.com')
+# Cuentas que YA existen en auth.users (el trigger de INSERT no vuelve a ejecutarse para ellas)
+EXG=U(30,'existente.google@tecnomotum.com')
+AUTH_EXIST=[{'id':EXG['id'],'email':EXG['email'],'providers':['google']},
+    {'id':U(31,'x')['id'],'email':'solo.correo@tecnomotum.com','providers':['email']},
+    {'id':U(32,'x')['id'],'email':'mezcla@tecnomotum.com','providers':['google'],'identityEmail':'otra.persona@gmail.com'},
+    {'id':ADM['id'],'email':'ana.cambio@tecnomotum.com','providers':['google']},            # ya asociada al registro de ana.admin
+    {'id':U(33,'x')['id'],'email':'doble@tecnomotum.com','providers':['google']},
+    {'id':U(34,'x')['id'],'email':'DOBLE@tecnomotum.com ','providers':['google']},
+    {'id':U(35,'x')['id'],'email':'borrada@tecnomotum.com','providers':['google'],'deleted':True}]
 def row(u,role,active=True,linked=True,email=None):
     return {'email':email or u['email'],'auth_user_id':(u['id'] if linked else None),'role':role,'is_active':active,
             'created_at':'2026-12-01T00:00:00Z','updated_at':'2026-12-01T00:00:00Z'}
@@ -61,7 +70,7 @@ with sync_playwright() as p:
     chk('autorizar: RPC con correo normalizado y rol',['posicion_uptime_admin_authorize_user',{'p_email':'nuevo.ingreso@tecnomotum.com','p_role':'admin'}] in rpc_calls(pg),rpc_calls(pg))
     r=next((x for x in table(pg) if x['email']=='nuevo.ingreso@tecnomotum.com'),None)
     chk('autorizar: listado actualizado (activo, Administrador, pendiente de vincular)',r and r['cells'][1:4]==['Administrador','Activo','Pendiente de primer inicio de sesión'],r)
-    chk('autorizar: mensaje de éxito y formulario cerrado',msg(pg)==['ok','Usuario autorizado: nuevo.ingreso@tecnomotum.com.'] and not pg.evaluate("umForm.classList.contains('show')"),msg(pg))
+    chk('autorizar: mensaje de éxito (pendiente de primer inicio) y formulario cerrado',msg(pg)==['ok','Usuario autorizado: nuevo.ingreso@tecnomotum.com. Quedará vinculado en su primer inicio de sesión con Google.'] and not pg.evaluate("umForm.classList.contains('show')"),msg(pg))
     # cancelar confirmación
     n=len(rpc_calls(pg)); pg.click('#umAuthBtn'); pg.fill('#umEmail','otra.persona@tecnomotum.com'); pg.click('#umForm button[type=submit]'); confirm(pg,False)
     chk('autorizar: cancelar la confirmación no llama a Supabase',len(rpc_calls(pg))==n and not any(x['email']=='otra.persona@tecnomotum.com' for x in table(pg)))
@@ -117,6 +126,57 @@ with sync_playwright() as p:
     chk('usuario autorizado entra en su primer inicio con Google y queda vinculado (rol admin)',st[0]==NEW['email'] and st[1]=='admin' and len(st[2])==1 and st[2][0]['auth_user_id']==NEW['id'],st)
     pg.evaluate("homeGoToMenu()"); pg.wait_for_timeout(500); pg.evaluate("openAdminPanel()"); pg.wait_for_timeout(800)
     chk('el nuevo admin entra al panel pero no ve la gestión de usuarios',pg.evaluate("document.getElementById('tab-admin').classList.contains('active') && !document.getElementById('umSection').classList.contains('visible')"))
+    b.close()
+    # ── cuenta de Google EXISTENTE en Auth (antes de autorizar) ──
+    b,pg,errs,cons=page(p,None,oauthUser=EXG,authUsers=AUTH_EXIST)
+    pg.goto(URL+'?code=existente'); pg.wait_for_timeout(1800)
+    chk('cuenta Google existente sin autorizar: su inicio de sesión se rechaza',pg.evaluate("!authIsAuthorized()"))
+    b.close()
+    b,pg,errs,cons=page(p,SA,oauthUser=EXG,authUsers=AUTH_EXIST); open_admin(pg)
+    pg.click('#umAuthBtn'); pg.fill('#umEmail','  Existente.Google@TECNOMOTUM.com '); pg.select_option('#umRole','user'); pg.click('#umForm button[type=submit]')
+    ct=confirm(pg)
+    chk('confirmación: explica vinculación inmediata o en el primer inicio',('vinculará de inmediato' in ct[1] and 'primer inicio de sesión con Google' in ct[1]),ct)
+    t=pg.evaluate("JSON.parse(localStorage.getItem('sb-mock-app-users')).filter(r=>r.email==='"+EXG['email']+"')")
+    chk('cuenta Google existente: se autoriza YA vinculada (correo normalizado, auth_user_id exacto)',len(t)==1 and t[0]['auth_user_id']==EXG['id'] and t[0]['role']=='user',t)
+    chk('cuenta Google existente: mensaje de vinculación inmediata',msg(pg)==['ok','Usuario autorizado y vinculado a su cuenta de Google existente: '+EXG['email']+'.'],msg(pg))
+    r=next((x for x in table(pg) if x['email']==EXG['email']),None)
+    chk('cuenta Google existente: el listado la muestra como «Cuenta vinculada»',r and r['cells'][1:4]==['Usuario','Activo','Cuenta vinculada'],r)
+    click_row(pg,EXG['email'],'Cambiar a Administrador'); confirm(pg)
+    t=pg.evaluate("JSON.parse(localStorage.getItem('sb-mock-app-users')).filter(r=>r.auth_user_id==='"+EXG['id']+"')")
+    chk('cuenta Google existente: el cambio de rol conserva la vinculación y no la duplica',len(t)==1 and t[0]['email']==EXG['email'] and t[0]['role']=='admin',t)
+    chk('cuenta Google existente: reautorizar se rechaza (no sobrescribe la vinculación)',direct(pg,'posicion_uptime_admin_authorize_user',{'p_email':EXG['email'],'p_role':'user'})['message']=='PU_DUPLICATE')
+    def rejected(email,code,text):
+        n0=pg.evaluate("JSON.parse(localStorage.getItem('sb-mock-app-users')).length")
+        pg.click('#umAuthBtn'); pg.fill('#umEmail',email); pg.select_option('#umRole','user'); pg.click('#umForm button[type=submit]'); confirm(pg)
+        m=msg(pg); n1=pg.evaluate("JSON.parse(localStorage.getItem('sb-mock-app-users')).length")
+        last=[c for c in rpc_calls(pg) if c[0]=='posicion_uptime_admin_authorize_user'][-1]
+        pg.evaluate("umToggleForm(false)")
+        return m and m[0]=='err' and text in m[1] and n1==n0 and last[1]['p_email']==email.strip().lower(), (m,n0,n1)
+    ok,d=rejected('solo.correo@tecnomotum.com','PU_AUTH_NOT_GOOGLE','no es de Google')
+    chk('cuenta existente que no es de Google: rechazo claro y sin registro',ok,d)
+    ok,d=rejected('mezcla@tecnomotum.com','PU_AUTH_NOT_GOOGLE','no es de Google')
+    chk('identidad Google con otro correo: rechazo y sin registro',ok,d)
+    ok,d=rejected('ana.cambio@tecnomotum.com','PU_LINK_CONFLICT','asociación duplicada')
+    ana=pg.evaluate("JSON.parse(localStorage.getItem('sb-mock-app-users')).filter(r=>r.auth_user_id==='"+ADM['id']+"')")
+    chk('cuenta Google ya asociada a otro registro: conflicto rechazado y la asociación existente no cambia',ok and len(ana)==1 and ana[0]['email']=='ana.admin@tecnomotum.com',(d,ana))
+    ok,d=rejected('doble@tecnomotum.com','PU_LINK_CONFLICT','asociación duplicada')
+    chk('varias cuentas de Auth con el mismo correo: conflicto rechazado',ok,d)
+    r=direct(pg,'posicion_uptime_admin_authorize_user',{'p_email':'borrada@tecnomotum.com','p_role':'user'})
+    chk('cuenta de Auth eliminada: se ignora y el registro queda pendiente',r.get('ok') and r['data'][0]['linked'] is False,r)
+    chk('cuentas existentes: sin errores de JavaScript',not errs,errs)
+    # el usuario de la cuenta existente inicia sesión: entra con el registro ya vinculado
+    pg.evaluate("authSignOut()"); pg.wait_for_timeout(1500); pg.wait_for_function("authState.ready",timeout=8000)
+    pg.goto(URL+'?code=existente'); pg.wait_for_function("authState.ready && authState.user",timeout=8000); pg.wait_for_timeout(500)
+    st=pg.evaluate("[authIsAuthorized(),authState.user.email,authState.role,JSON.parse(localStorage.getItem('sb-mock-app-users')).filter(r=>r.auth_user_id==='"+EXG['id']+"').length]")
+    chk('cuenta Google existente: inicia sesión con su rol sin depender del trigger y sin duplicar',st==[True,EXG['email'],'admin',1],st)
+    b.close()
+    # ── control: sin la vinculación al autorizar, la cuenta existente quedaría bloqueada ──
+    b,pg,errs,cons=page(p,SA,oauthUser=EXG,authUsers=AUTH_EXIST); open_admin(pg)
+    pg.evaluate("""()=>{const k='sb-mock-app-users';const t=JSON.parse(localStorage.getItem(k)||'[]');
+        t.push({email:'"""+EXG['email']+"""',auth_user_id:null,role:'user',is_active:true});localStorage.setItem(k,JSON.stringify(t));}""")
+    pg.evaluate("authSignOut()"); pg.wait_for_timeout(1500); pg.wait_for_function("authState.ready",timeout=8000)
+    pg.goto(URL+'?code=existente'); pg.wait_for_timeout(1800)
+    chk('control: un registro pendiente de una cuenta ya existente no se vincula al iniciar sesión (escenario corregido)',pg.evaluate("!authIsAuthorized()"))
     b.close()
     # ── cuenta desactivada no puede iniciar sesión ──
     b,pg,errs,cons=page(p,SA,oauthUser=USR); open_admin(pg)

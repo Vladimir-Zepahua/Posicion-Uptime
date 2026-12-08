@@ -1,6 +1,8 @@
 /* Simulación local de @supabase/supabase-js v2 para las pruebas (sin red).
    Configuración: window.__SB_MOCK__ = { session:{user}|null, users:{<auth_user_id>: fila de app_users},
-   oauthUser:{...} (usuario que "regresa" de Google), queryError:bool, persistKey }.
+   oauthUser:{...} (usuario que "regresa" de Google), queryError:bool, persistKey,
+   authUsers:[{id,email,providers:['google'|'email'...],identityEmail?,deleted?}] (cuentas que YA existen en
+   auth.users; el trigger de INSERT no vuelve a ejecutarse para ellas al iniciar sesión) }.
    La sesión se guarda en localStorage para emular la persistencia de Supabase Auth entre recargas.
    La consulta a app_users emula RLS: solo devuelve la fila cuyo auth_user_id es el de la sesión. */
 (function(){
@@ -31,7 +33,9 @@
       exchangeCodeForSession:function(code){ calls.push({fn:'exchangeCodeForSession',code:code});
         var u=cfg().oauthUser; if(!u) return Promise.resolve({data:null,error:{message:'invalid code'}});
         var t=appTable(), em=String(u.email||'').toLowerCase(), r=t.find(function(x){ return String(x.email).toLowerCase()===em; });
-        if (r && !r.auth_user_id){ r.auth_user_id=u.id; saveTable(t); }       // emula trg_link_posicion_uptime_auth_user
+        var existed=(cfg().authUsers||[]).some(function(a){ return a.id===u.id; });
+        // emula trg_link_posicion_uptime_auth_user: solo se ejecuta al CREAR la cuenta en auth.users
+        if (r && !r.auth_user_id && !existed && !t.some(function(x){ return x.auth_user_id===u.id; })){ r.auth_user_id=u.id; saveTable(t); }
         var s={access_token:'mock',user:u}; save(s); emit('SIGNED_IN',s); return Promise.resolve({data:{session:s},error:null}); },
       signOut:function(){ calls.push({fn:'signOut'}); var had=!!load(); save(null); if(had) emit('SIGNED_OUT',null); return Promise.resolve({error:null}); }
     };
@@ -70,7 +74,16 @@
         if (role!=='user' && role!=='admin') return err('PU_INVALID_ROLE','22023');
         if (email==='vladimirzepahua@tecnomotum.com') return err('PU_PROTECTED','42501');
         if (t.some(function(r){ return r.email===email; })) return err('PU_DUPLICATE','23505');
-        var nr={email:email,auth_user_id:null,role:role,is_active:true,created_at:now,updated_at:now}; t.push(nr); saveTable(t);
+        // Cuenta de Auth existente: coincidencia exacta del correo normalizado (ver migración)
+        var m=(cfg().authUsers||[]).filter(function(a){ return !a.deleted && String(a.email||'').trim().toLowerCase()===email; }), aid=null;
+        if (m.length>1) return err('PU_LINK_CONFLICT','23505');
+        if (m.length===1){
+          var a=m[0], ie=String(a.identityEmail!==undefined?a.identityEmail:a.email).trim().toLowerCase();
+          if ((a.providers||[]).indexOf('google')<0 || ie!==email) return err('PU_AUTH_NOT_GOOGLE','22023');
+          if (t.some(function(r){ return r.auth_user_id===a.id; })) return err('PU_LINK_CONFLICT','23505');
+          aid=a.id;
+        }
+        var nr={email:email,auth_user_id:aid,role:role,is_active:true,created_at:now,updated_at:now}; t.push(nr); saveTable(t);
         return Promise.resolve({data:[pub(nr)],error:null});
       }
       if (name==='posicion_uptime_admin_update_user'){

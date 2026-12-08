@@ -8,3 +8,4 @@ $P -c "drop database if exists pu17_local" -c "create database pu17_local"
 $P -d pu17_local -f supabase/tests/local/replica_esquema_local.sql
 $P -d pu17_local -f supabase/migrations/20261208_gestion_usuarios_roles.sql
 $P -d pu17_local -f supabase/tests/20261208_gestion_usuarios_roles_verificacion.sql 2>&1 | grep -E "OK |FALLO|ERROR"
+$P -d pu17_local -f supabase/tests/local/casos_extra_local.sql 2>&1 | grep -E "OK |FALLO|ERROR"

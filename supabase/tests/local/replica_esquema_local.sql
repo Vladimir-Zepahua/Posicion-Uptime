@@ -18,7 +18,15 @@ create schema auth;
 grant usage on schema auth to anon, authenticated, service_role;
 create table auth.users (
   instance_id uuid, id uuid primary key, aud text, role text, email text,
-  raw_app_meta_data jsonb, raw_user_meta_data jsonb, created_at timestamptz, updated_at timestamptz);
+  raw_app_meta_data jsonb, raw_user_meta_data jsonb, created_at timestamptz, updated_at timestamptz,
+  deleted_at timestamptz);
+-- Como en Supabase: una fila por proveedor de inicio de sesión (google, email, ...).
+create table auth.identities (
+  id uuid primary key default gen_random_uuid(), provider_id text not null,
+  user_id uuid not null references auth.users(id) on delete cascade, identity_data jsonb not null,
+  provider text not null, last_sign_in_at timestamptz, created_at timestamptz, updated_at timestamptz,
+  email text generated always as (lower(identity_data ->> 'email')) stored,
+  constraint identities_provider_id_provider_unique unique (provider_id, provider));
 create function auth.uid() returns uuid language sql stable as $$
   select nullif(coalesce(nullif(current_setting('request.jwt.claim.sub', true), ''),
                          (nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'sub')), '')::uuid $$;
@@ -76,6 +84,9 @@ create trigger trg_protect_posicion_uptime_superadmin before update or delete on
 insert into auth.users (id, aud, role, email, raw_app_meta_data) values
   ('00000000-0000-0000-0000-000000000001','authenticated','authenticated','vladimirzepahua@tecnomotum.com','{"provider":"google"}'),
   ('00000000-0000-0000-0000-000000000002','authenticated','authenticated','ana.admin@tecnomotum.com','{"provider":"google"}');
+insert into auth.identities (provider_id, user_id, identity_data, provider) values
+  ('g-sa','00000000-0000-0000-0000-000000000001','{"email":"vladimirzepahua@tecnomotum.com"}','google'),
+  ('g-ana','00000000-0000-0000-0000-000000000002','{"email":"ana.admin@tecnomotum.com"}','google');
 insert into public.app_users (email, auth_user_id, role) values
   ('vladimirzepahua@tecnomotum.com','00000000-0000-0000-0000-000000000001','superadmin'),
   ('ana.admin@tecnomotum.com','00000000-0000-0000-0000-000000000002','admin'),
