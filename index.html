@@ -1149,6 +1149,50 @@ td{padding:10px 16px}
   }
   .btn-maestro.danger:hover { background:rgba(192,40,60,.08); }
   .btn-maestro:disabled { opacity:.4;cursor:not-allowed; }
+  /* Gestión de usuarios y roles (solo SuperAdministrador) */
+  .um-section{display:none;margin-top:32px}
+  .um-section.visible{display:block}
+  .um-hdr-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .um-counts{display:flex;gap:8px;flex-wrap:wrap}
+  .um-count{font-family:'Montserrat',sans-serif;font-size:10px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;color:var(--mut);
+    border:1px solid var(--brd);border-radius:20px;padding:4px 10px}
+  .um-count b{color:#fff;font-size:12px;margin-right:4px}
+  .um-form{display:none;gap:10px;flex-wrap:wrap;align-items:flex-end;padding:14px 18px;border-bottom:1px solid var(--brd);background:rgba(26,127,255,.05)}
+  .um-form.show{display:flex}
+  .um-field{display:flex;flex-direction:column;gap:5px;min-width:0}
+  .um-field label{font-family:'Montserrat',sans-serif;font-size:10px;font-weight:700;letter-spacing:.8px;text-transform:uppercase;color:var(--mut)}
+  .um-field.grow{flex:1 1 260px}
+  .um-input{font-family:'Montserrat',sans-serif;font-size:12px;color:#fff;background:rgba(255,255,255,.05);border:1px solid var(--brd);border-radius:8px;padding:9px 12px;outline:none;min-width:0}
+  .um-input:focus{border-color:var(--acc)}
+  .um-input option{color:#1a2540}
+  .um-form .btn-maestro{flex:0 0 auto}
+  .um-msg{display:none;margin:0;padding:10px 18px;font-family:'Montserrat',sans-serif;font-size:12px;font-weight:600;border-bottom:1px solid var(--brd)}
+  .um-msg.show{display:block}
+  .um-msg.err{color:#ff8a9a;background:rgba(192,40,60,.12)}
+  .um-msg.ok{color:#7ee2b0;background:rgba(22,160,100,.12)}
+  .um-pill{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;font-size:10px;font-weight:700;letter-spacing:.3px;white-space:nowrap}
+  .um-pill.role-superadmin{background:rgba(255,196,0,.16);color:#ffd45c}
+  .um-pill.role-admin{background:rgba(26,127,255,.18);color:#8cc0ff}
+  .um-pill.role-user{background:rgba(255,255,255,.08);color:#dfe6f3}
+  .um-pill.on{background:rgba(22,160,100,.16);color:#7ee2b0}
+  .um-pill.off{background:rgba(192,40,60,.16);color:#ff8a9a}
+  .um-pill.linked{background:rgba(26,127,255,.12);color:#8cc0ff}
+  .um-pill.pending{background:rgba(255,170,0,.14);color:#ffc266}
+  .um-row-actions{display:flex;gap:6px;flex-wrap:nowrap}
+  .um-row-actions .btn-maestro{flex:0 0 auto;min-width:0;padding:6px 10px;font-size:10px}
+  .um-protected{font-size:10px;font-weight:700;color:#ffd45c;white-space:nowrap}
+  .um-scroll{max-height:420px;overflow:auto}
+  .um-table td{white-space:nowrap}
+  .um-confirm-bg{position:fixed;inset:0;z-index:3000;display:none;align-items:center;justify-content:center;background:rgba(2,8,24,.72);padding:16px}
+  .um-confirm-bg.show{display:flex}
+  .um-confirm{width:100%;max-width:420px;background:var(--sur);border:1px solid var(--brd);border-radius:16px;padding:22px;font-family:'Montserrat',sans-serif;color:#fff;box-shadow:0 20px 60px rgba(0,0,0,.5)}
+  .um-confirm h3{margin:0 0 10px;font-size:16px;font-weight:800}
+  .um-confirm p{margin:0 0 18px;font-size:13px;line-height:1.5;color:#dfe6f3;word-break:break-word}
+  .um-confirm .um-confirm-actions{display:flex;gap:10px;justify-content:flex-end}
+  .um-confirm .btn-maestro{flex:0 0 auto}
+  .btn-maestro.ghost{background:transparent;color:#dfe6f3;border-color:var(--brd)}
+  .btn-maestro.ghost:hover{background:rgba(255,255,255,.06)}
+  @media(max-width:640px){.um-form{padding:12px}.um-field,.um-form .btn-maestro{flex:1 1 100%}.um-hdr-actions{width:100%}.audit-table-hdr.um-head{flex-wrap:wrap;gap:10px}}
 
   /* Audit table */
   .audit-table-wrap {
@@ -1781,6 +1825,18 @@ td{padding:10px 16px}
   </div>
 </div>
 
+<!-- Confirmación de gestión de usuarios -->
+<div class="um-confirm-bg" id="umConfirmBg" role="dialog" aria-modal="true" aria-labelledby="umConfirmTitle">
+  <div class="um-confirm">
+    <h3 id="umConfirmTitle">Confirmar cambio</h3>
+    <p id="umConfirmText"></p>
+    <div class="um-confirm-actions">
+      <button type="button" class="btn-maestro ghost" id="umConfirmNo">Cancelar</button>
+      <button type="button" class="btn-maestro primary" id="umConfirmYes">Confirmar</button>
+    </div>
+  </div>
+</div>
+
 <!-- Brand selector modal -->
 <div class="modal-bg" id="brandModalBg">
   <div class="modal brand-modal" style="max-width:460px;width:100%">
@@ -2247,6 +2303,35 @@ td{padding:10px 16px}
         </table>
       </div>
     </div>
+
+    <section class="um-section" id="umSection" aria-label="Gestión de usuarios y roles">
+      <div class="sec-lbl">Gestión de usuarios y roles</div>
+      <div class="audit-table-wrap">
+        <div class="audit-table-hdr um-head">
+          <h4>Usuarios autorizados</h4>
+          <div class="um-hdr-actions">
+            <div class="um-counts" id="umCounts"></div>
+            <button type="button" class="btn-maestro primary" id="umAuthBtn" onclick="umToggleForm()" style="flex:0 0 auto">＋ Autorizar usuario</button>
+          </div>
+        </div>
+        <form class="um-form" id="umForm" onsubmit="event.preventDefault();umSubmitAuthorize();" autocomplete="off" novalidate>
+          <div class="um-field grow"><label for="umEmail">Correo corporativo</label>
+            <input class="um-input" id="umEmail" type="email" placeholder="nombre@tecnomotum.com" maxlength="254"></div>
+          <div class="um-field"><label for="umRole">Rol inicial</label>
+            <select class="um-input" id="umRole"><option value="user">Usuario</option><option value="admin">Administrador</option></select></div>
+          <button type="submit" class="btn-maestro primary">Autorizar</button>
+          <button type="button" class="btn-maestro ghost" onclick="umToggleForm(false)">Cancelar</button>
+        </form>
+        <p class="um-msg" id="umMsg" role="status"></p>
+        <div class="audit-scroll um-scroll">
+          <table class="audit-table um-table"><thead><tr>
+            <th>Correo electrónico</th><th>Rol</th><th>Estado</th><th>Vinculación</th><th>Acciones</th>
+          </tr></thead>
+          <tbody id="umTbody"><tr><td colspan="5" style="text-align:center;padding:24px;color:var(--mut)">Cargando usuarios…</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
   </div><!-- /tab-admin -->
 
 </div><!-- /appRoot -->
@@ -5735,6 +5820,7 @@ function openAdminPanel() {
     // Already inside app — just switch tab
     switchTab('tab-admin', null);
     if (typeof adminLoadState === 'function') adminLoadState();
+    umInit();
     return;
   }
   // From homeMenu
@@ -5744,6 +5830,7 @@ function openAdminPanel() {
     if (appRoot) appRoot.classList.add('show');
     switchTab('tab-admin', null);
     if (typeof adminLoadState === 'function') adminLoadState();
+    umInit();
   };
   if (animate) {
     menu.classList.add('leaving');
@@ -6630,6 +6717,182 @@ async function authSignOut() {
   try { await authClient().auth.signOut(); } catch(e) {}
   authResetState();
   location.replace(location.pathname);   // recarga limpia: no quedan datos del usuario anterior en memoria
+}
+
+
+// ══════════════════════════════════════════════════════════════════
+// GESTIÓN DE USUARIOS Y ROLES (solo SuperAdministrador)
+// Todas las operaciones se ejecutan en Supabase mediante RPC SECURITY DEFINER
+// que validan en el servidor al SuperAdministrador activo (ver supabase/migrations).
+// La interfaz solo oculta/guía; no concede permisos.
+// ══════════════════════════════════════════════════════════════════
+var UM_RPC = {
+  list:      'posicion_uptime_admin_list_users',
+  authorize: 'posicion_uptime_admin_authorize_user',
+  update:    'posicion_uptime_admin_update_user'
+};
+var UM_ROLE_TXT = { superadmin:'SuperAdministrador', admin:'Administrador', user:'Usuario' };
+var umUsers = [];
+var _umBusy = false;
+
+function umIsSuperadmin() {
+  return authCanAdmin() && authState.role === 'superadmin' && authState.user && authState.user.email === AUTH_CFG.superadmin;
+}
+function umIsProtected(u) { return !!u && (u.role === 'superadmin' || String(u.email).toLowerCase() === AUTH_CFG.superadmin); }
+function umNormEmail(v) { return String(v == null ? '' : v).trim().toLowerCase(); }
+function umValidEmail(e) { return /^[a-z0-9._%+-]+@tecnomotum\.com$/.test(e); }
+
+function umErrorText(err) {
+  var m = String((err && (err.message || err.details)) || err || ''), c = String((err && err.code) || '');
+  if (/PU_NOT_AUTHORIZED/.test(m)) return 'Operación no autorizada: solo el SuperAdministrador activo puede gestionar usuarios.';
+  if (/PU_INVALID_EMAIL/.test(m))  return 'El correo debe ser una cuenta válida @tecnomotum.com.';
+  if (/PU_INVALID_ROLE/.test(m))   return 'Rol no permitido. Solo se puede asignar Usuario o Administrador.';
+  if (/PU_INVALID_STATE/.test(m))  return 'Estado no válido.';
+  if (/PU_DUPLICATE/.test(m))      return 'Ese correo ya está registrado.';
+  if (/PU_AUTH_NOT_GOOGLE/.test(m)) return 'Ese correo ya tiene una cuenta en la plataforma que no es de Google (su proveedor principal debe ser Google). No se autorizó; revisa la cuenta en Supabase antes de continuar.';
+  if (/PU_LINK_CONFLICT/.test(m))   return 'La cuenta de Google de ese correo ya está asociada a otro registro o es ambigua. No se autorizó para evitar una asociación duplicada.';
+  if (/PU_PROTECTED/.test(m))      return 'La cuenta del SuperAdministrador está protegida y no se puede modificar.';
+  if (/PU_NOT_FOUND/.test(m))      return 'El usuario ya no existe. Actualiza el listado.';
+  if (c === 'PGRST202' || /Could not find the function/i.test(m))
+    return 'Las funciones de gestión de usuarios no están instaladas en Supabase. Ejecuta la migración del PR #17.';
+  if (c === '42501' || /permission denied/i.test(m)) return 'Supabase rechazó la operación por falta de permisos.';
+  return 'No fue posible completar la operación en Supabase. Intenta de nuevo.';
+}
+function umMsg(text, kind) {
+  var m = document.getElementById('umMsg'); if (!m) return;
+  m.textContent = text || ''; m.className = 'um-msg' + (text ? ' show ' + (kind || 'err') : '');
+}
+function umEsc(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+
+function umInit() {
+  var sec = document.getElementById('umSection');
+  var ok = umIsSuperadmin();
+  if (sec) sec.classList.toggle('visible', ok);
+  if (!ok) { umUsers = []; var tb = document.getElementById('umTbody'); if (tb) tb.innerHTML = ''; return; }
+  umLoad();
+}
+async function umLoad() {
+  if (!umIsSuperadmin()) return;
+  var tb = document.getElementById('umTbody');
+  try {
+    var r = await authClient().rpc(UM_RPC.list);
+    if (r.error) throw r.error;
+    umUsers = (r.data || []).map(function(u){ return { email: umNormEmail(u.email), role: u.role, is_active: u.is_active === true, linked: u.linked === true }; });
+    umRender();
+  } catch (e) {
+    umUsers = [];
+    if (tb) tb.innerHTML = '<tr><td colspan="5" style="text-align:center;padding:24px;color:var(--mut)">No se pudo cargar el listado.</td></tr>';
+    umRenderCounts();
+    umMsg(umErrorText(e));
+  }
+}
+function umRenderCounts() {
+  var c = document.getElementById('umCounts'); if (!c) return;
+  var act = umUsers.filter(function(u){ return u.is_active; }).length, pend = umUsers.filter(function(u){ return !u.linked; }).length;
+  c.innerHTML = '<span class="um-count"><b>'+umUsers.length+'</b>usuarios</span><span class="um-count"><b>'+act+'</b>activos</span><span class="um-count"><b>'+pend+'</b>pendientes</span>';
+}
+function umRender() {
+  var tb = document.getElementById('umTbody'); if (!tb) return;
+  umRenderCounts();
+  if (!umUsers.length) { tb.innerHTML = '<tr><td colspan="5" style="text-align:center;padding:24px;color:var(--mut)">Sin usuarios registrados</td></tr>'; return; }
+  tb.innerHTML = umUsers.map(function(u, i){
+    var prot = umIsProtected(u);
+    var acts = prot ? '<span class="um-protected">🔒 SuperAdministrador protegido</span>'
+      : '<div class="um-row-actions">'
+        + '<button type="button" class="btn-maestro primary" data-um-act="role" data-um-i="'+i+'">'+(u.role === 'admin' ? 'Cambiar a Usuario' : 'Cambiar a Administrador')+'</button>'
+        + '<button type="button" class="btn-maestro '+(u.is_active ? 'danger' : 'primary')+'" data-um-act="active" data-um-i="'+i+'">'+(u.is_active ? 'Desactivar' : 'Activar')+'</button>'
+        + '</div>';
+    return '<tr data-email="'+umEsc(u.email)+'">'
+      + '<td>'+umEsc(u.email)+'</td>'
+      + '<td><span class="um-pill role-'+umEsc(u.role)+'">'+umEsc(UM_ROLE_TXT[u.role] || u.role)+'</span></td>'
+      + '<td><span class="um-pill '+(u.is_active ? 'on">Activo' : 'off">Inactivo')+'</span></td>'
+      + '<td><span class="um-pill '+(u.linked ? 'linked">Cuenta vinculada' : 'pending">Pendiente de primer inicio de sesión')+'</span></td>'
+      + '<td>'+acts+'</td></tr>';
+  }).join('');
+  tb.querySelectorAll('[data-um-act]').forEach(function(b){
+    b.addEventListener('click', function(){
+      var u = umUsers[+b.getAttribute('data-um-i')]; if (!u) return;
+      if (b.getAttribute('data-um-act') === 'role') umChangeRole(u.email, u.role === 'admin' ? 'user' : 'admin');
+      else umSetActive(u.email, !u.is_active);
+    });
+  });
+}
+function umToggleForm(force) {
+  if (!umIsSuperadmin()) return;
+  var f = document.getElementById('umForm'); if (!f) return;
+  var show = force === undefined ? !f.classList.contains('show') : !!force;
+  f.classList.toggle('show', show);
+  if (show) { var e = document.getElementById('umEmail'); if (e) { e.value = ''; e.focus(); } }
+  umMsg('');
+}
+function umConfirm(title, text, okText) {
+  return new Promise(function(resolve){
+    var bg = document.getElementById('umConfirmBg'), yes = document.getElementById('umConfirmYes'), no = document.getElementById('umConfirmNo');
+    document.getElementById('umConfirmTitle').textContent = title;
+    document.getElementById('umConfirmText').textContent = text;
+    yes.textContent = okText || 'Confirmar';
+    var done = function(v){ bg.classList.remove('show'); yes.onclick = no.onclick = bg.onclick = null; document.removeEventListener('keydown', esc); resolve(v); };
+    var esc = function(e){ if (e.key === 'Escape') done(false); };
+    yes.onclick = function(){ done(true); }; no.onclick = function(){ done(false); };
+    bg.onclick = function(e){ if (e.target === bg) done(false); };
+    document.addEventListener('keydown', esc);
+    bg.classList.add('show'); yes.focus();
+  });
+}
+async function umRun(rpcName, params, okMsg) {
+  if (_umBusy) return false;
+  _umBusy = true;
+  try {
+    var r = await authClient().rpc(rpcName, params);
+    if (r.error) throw r.error;
+    await umLoad();
+    umMsg(okMsg, 'ok');
+    return { data: r.data };
+  } catch (e) {
+    umMsg(umErrorText(e));
+    await umLoad().catch(function(){});
+    return false;
+  } finally { _umBusy = false; }
+}
+async function umSubmitAuthorize() {
+  if (!umIsSuperadmin()) { umMsg('Operación no autorizada: solo el SuperAdministrador puede gestionar usuarios.'); return false; }
+  var email = umNormEmail((document.getElementById('umEmail') || {}).value);
+  var role = (document.getElementById('umRole') || {}).value;
+  if (!umValidEmail(email)) { umMsg('El correo debe ser una cuenta válida @tecnomotum.com.'); return false; }
+  if (role !== 'user' && role !== 'admin') { umMsg('Rol no permitido. Solo se puede asignar Usuario o Administrador.'); return false; }
+  if (email === AUTH_CFG.superadmin) { umMsg('La cuenta del SuperAdministrador está protegida y no se puede modificar.'); return false; }
+  if (umUsers.some(function(u){ return u.email === email; })) { umMsg('Ese correo ya está registrado.'); return false; }
+  var ok = await umConfirm('Autorizar usuario', 'Se autorizará a ' + email + ' con el rol ' + UM_ROLE_TXT[role] + '. Si ya tiene una cuenta de Google en la plataforma se vinculará de inmediato; si no, en su primer inicio de sesión con Google.', 'Autorizar');
+  if (!ok) return false;
+  var done = await umRun(UM_RPC.authorize, { p_email: email, p_role: role }, 'Usuario autorizado: ' + email + '.');
+  if (done) {
+    var row = Array.isArray(done.data) ? done.data[0] : done.data;
+    umToggleForm(false);
+    umMsg(row && row.linked
+      ? 'Usuario autorizado y vinculado a su cuenta de Google existente: ' + email + '.'
+      : 'Usuario autorizado: ' + email + '. Quedará vinculado en su primer inicio de sesión con Google.', 'ok');
+  }
+  return !!done;
+}
+async function umChangeRole(email, role) {
+  if (!umIsSuperadmin()) return false;
+  var u = umUsers.find(function(x){ return x.email === email; });
+  if (!u || umIsProtected(u)) { umMsg('La cuenta del SuperAdministrador está protegida y no se puede modificar.'); return false; }
+  if (role !== 'user' && role !== 'admin') { umMsg('Rol no permitido. Solo se puede asignar Usuario o Administrador.'); return false; }
+  var ok = await umConfirm('Cambiar rol', 'El rol de ' + email + ' cambiará de ' + UM_ROLE_TXT[u.role] + ' a ' + UM_ROLE_TXT[role] + '.', 'Cambiar rol');
+  if (!ok) return false;
+  return !!await umRun(UM_RPC.update, { p_email: email, p_role: role, p_is_active: u.is_active }, 'Rol actualizado: ' + email + ' ahora es ' + UM_ROLE_TXT[role] + '.');
+}
+async function umSetActive(email, active) {
+  if (!umIsSuperadmin()) return false;
+  var u = umUsers.find(function(x){ return x.email === email; });
+  if (!u || umIsProtected(u)) { umMsg('La cuenta del SuperAdministrador está protegida y no se puede modificar.'); return false; }
+  var ok = await umConfirm(active ? 'Activar cuenta' : 'Desactivar cuenta',
+    active ? 'Se activará la cuenta ' + email + '. Podrá volver a iniciar sesión.'
+           : 'Se desactivará la cuenta ' + email + '. No podrá iniciar sesión hasta que se vuelva a activar.',
+    active ? 'Activar' : 'Desactivar');
+  if (!ok) return false;
+  return !!await umRun(UM_RPC.update, { p_email: email, p_role: u.role, p_is_active: !!active }, (active ? 'Cuenta activada: ' : 'Cuenta desactivada: ') + email + '.');
 }
 
 // ── Admin button visibility ────────────────────────────────────────
