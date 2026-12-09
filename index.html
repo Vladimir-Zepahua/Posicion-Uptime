@@ -6949,8 +6949,11 @@ function eqPick(kind){ var i = document.getElementById('eqInput-' + kind); if (i
 
 var _eqSelSeq = { tecnico:0, unidades:0 }, _eqRel = null, _eqRelSeq = 0;
 function eqSelValid(s){ return !!(s && s.status === 'done' && !s.errors.length); }
+// Publicar solo depende de los dos archivos: seleccionados, validados, válidos y con registros.
+// El análisis de coincidencias es informativo y no condiciona la publicación.
 function eqReadyToPublish(){
-  return eqSelValid(_eqSel.tecnico) && eqSelValid(_eqSel.unidades) && _eqRel && _eqRel.done && !_eqRel.error;
+  var a = _eqSel.tecnico, b = _eqSel.unidades;
+  return eqSelValid(a) && eqSelValid(b) && a.rows.length > 0 && b.rows.length > 0;
 }
 
 async function eqFileSelected(event, kind){
@@ -6994,7 +6997,7 @@ async function eqAnalyzeRelations(){
   } catch (e) {
     if (seq !== _eqRelSeq) return;
     console.error('[Equipos] Relaciones:', e);
-    _eqRel = { done:true, error:'No se pudieron analizar las relaciones entre los archivos: ' + (e && e.message || e) + '.' };
+    _eqRel = { done:true, error:'No se pudieron analizar las coincidencias entre los archivos: ' + (e && e.message || e) + '.' };
   }
   eqRenderSummary();
 }
@@ -7031,54 +7034,64 @@ function eqRenderSlots(){
 function eqRenderSummary(){
   var box = document.getElementById('eqSummary'), btn = document.getElementById('eqPublishBtn');
   var a = _eqSel.tecnico, b = _eqSel.unidades;
-  if (btn) btn.disabled = !eqReadyToPublish() || _eqBusy;
+  var ready = false;
+  try { ready = eqReadyToPublish(); } catch (e) { console.error('[Equipos] Estado de publicación:', e); }
+  if (btn) btn.disabled = !ready || _eqBusy;
   var clr = document.getElementById('eqClearBtn'); if (clr) clr.style.display = (a || b) ? '' : 'none';
   if (!box) return;
   if (!a && !b) { box.innerHTML = ''; box.style.display = 'none'; return; }
-  var fmt = function(n){ return Number(n).toLocaleString('es-MX'); };
+  var fmt = function(n){ n = Number(n) || 0; try { return n.toLocaleString('es-MX'); } catch (e) { return String(n); } };
+  var esc = function(t){ return String(t == null ? '' : t).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); };
   var html = '';
-  try {
-    [['tecnico', a, 'Archivo 1'], ['unidades', b, 'Archivo 2']].forEach(function(p){
-      var s = p[1], label = p[2];
+  // 1) Estado de cada archivo: siempre visible, aunque falle otra parte del resumen.
+  [['tecnico', a, 'Archivo 1'], ['unidades', b, 'Archivo 2']].forEach(function(p){
+    var s = p[1], label = p[2];
+    try {
       if (!s) { html += '<li class="pend">' + label + ': pendiente de seleccionar.</li>'; return; }
-      if (s.status === 'validating') { html += '<li class="pend">' + label + ' (' + escHtml(s.name) + '): leyendo y validando...</li>'; return; }
-      s.errors.forEach(function(e){ html += '<li class="err">' + label + ' (' + escHtml(s.name) + '): ' + escHtml(e) + '</li>'; });
-      if (s.errors.length) return;
-      html += '<li class="ok">' + label + ' (' + escHtml(s.name) + '): encabezados correctos · ' + fmt(s.rows.length) + ' registros' +
-        (s.skipped ? ' · ' + fmt(s.skipped) + ' filas vacías omitidas' : '') + '.</li>';
+      var head = label + ' (' + esc(s.name) + '): ';
+      if (s.status === 'validating') { html += '<li class="pend">' + head + 'Validando...</li>'; return; }
+      var n = (s.rows || []).length, errs = s.errors || [];
+      if (errs.length) {
+        html += '<li class="err">' + head + 'No válido · ' + fmt(n) + ' registros.</li>';
+        errs.forEach(function(e){ html += '<li class="err">' + label + ': ' + esc(e) + '</li>'; });
+        return;
+      }
+      if (!n) { html += '<li class="err">' + head + 'No válido · 0 registros.</li><li class="err">' + label + ': el archivo no contiene registros.</li>'; return; }
+      html += '<li class="ok">' + head + 'Válido · ' + fmt(n) + ' registros' + (s.skipped ? ' · ' + fmt(s.skipped) + ' filas vacías omitidas' : '') + '.</li>';
       if (s.dups && s.dups.full) html += '<li class="warn">' + label + ': ' + fmt(s.dups.full) + ' registros idénticos a otro registro del mismo archivo (se conservarán).</li>';
-      (s.dups ? s.dups.cols : []).forEach(function(c){
-        html += '<li class="warn">' + label + ': ' + fmt(c.values) + ' valores de «' + escHtml(c.h) + '» aparecen en más de un registro.</li>';
+      ((s.dups && s.dups.cols) || []).forEach(function(c){
+        html += '<li class="warn">' + label + ': ' + fmt(c.values) + ' valores de «' + esc(c.h) + '» aparecen en más de un registro.</li>';
       });
-    });
-    if (eqSelValid(a) && eqSelValid(b)) {
-      html += '<li class="info">Cantidades: Archivo 1 con ' + fmt(a.rows.length) + ' registros y Archivo 2 con ' + fmt(b.rows.length) +
-        ' registros. No es necesario que coincidan: se conservan todos los registros de ambos archivos.</li>';
+    } catch (e) {
+      console.error('[Equipos] Resumen ' + label + ':', e);
+      html += '<li class="err">' + label + ': no se pudo mostrar su estado (' + esc(e && e.message || e) + ').</li>';
+    }
+  });
+  // 2) Coincidencias (informativo; no condiciona la publicación).
+  try {
+    if (ready) {
       var r = _eqRel;
-      if (!r || r.pending) html += '<li class="pend">Analizando relaciones entre los archivos...</li>';
-      else if (r.error) html += '<li class="err">' + escHtml(r.error) + '</li>';
+      if (!r || r.pending) html += '<li class="pend">Analizando coincidencias (informativo; no impide publicar)...</li>';
+      else if (r.error) html += '<li class="err">' + esc(r.error) + ' Esto no impide publicar.</li>';
       else {
-        var st = r.stats;
-        html += '<li class="ok">Resultados del buscador: ' + fmt(st.results) + ' (' + fmt(st.linked) + ' relaciones entre equipos y unidades).</li>';
-        if (st.techAlone) html += '<li class="info">' + fmt(st.techAlone) + ' equipos del Archivo 1 sin unidad relacionada: se conservan y podrán consultarse.</li>';
-        if (st.unitAlone) html += '<li class="info">' + fmt(st.unitAlone) + ' unidades del Archivo 2 sin equipo relacionado: se conservan y podrán consultarse.</li>';
-        if (st.multiTech) html += '<li class="info">' + fmt(st.multiTech) + ' registros del Archivo 1 se relacionan con más de una unidad o cliente.</li>';
-        if (st.multiUnit) html += '<li class="info">' + fmt(st.multiUnit) + ' registros del Archivo 2 se relacionan con más de un equipo.</li>';
-        // Valores de relleno: avisos informativos por archivo y campo.
-        r.fillers.forEach(function(x){
+        var st = r.stats || {};
+        html += '<li class="ok">Coincidencias encontradas: ' + fmt(st.linked) + '.</li>';
+        html += '<li class="info">Equipos sin coincidencia: ' + fmt(st.techAlone) + ' (se conservan y podrán consultarse).</li>';
+        html += '<li class="info">Unidades sin coincidencia: ' + fmt(st.unitAlone) + ' (se conservan y podrán consultarse).</li>';
+        (r.fillers || []).forEach(function(x){
           html += '<li class="info">' + (x.file === 'tecnico' ? 'Archivo 1' : 'Archivo 2') + ': ' + fmt(x.count) +
-            (x.count === 1 ? ' registro tiene' : ' registros tienen') + ' «' + escHtml(x.value) + '» en «' + escHtml(eqFieldHeader(x.file, x.field)) +
-            '». Es un valor de relleno, no un identificador, así que no se usa para relacionar; los registros se conservan con su valor original.</li>';
+            (x.count === 1 ? ' registro tiene' : ' registros tienen') + ' «' + esc(x.value) + '» en «' + esc(eqFieldHeader(x.file, x.field)) +
+            '» (valor de relleno: no se usa para relacionar).</li>';
         });
       }
-    } else if (a && b && a.status === 'done' && b.status === 'done') {
+    } else if (a && b && a.status !== 'validating' && b.status !== 'validating') {
       html += '<li class="err">Corrige los archivos marcados como no válidos para poder publicar.</li>';
     } else if (!a || !b) {
       html += '<li class="pend">Se requieren ambos archivos para publicar una nueva versión.</li>';
     }
   } catch (e) {
-    console.error('[Equipos] Resumen:', e);
-    html += '<li class="err">No se pudo generar el resumen de validación: ' + escHtml(e && e.message || String(e)) + '</li>';
+    console.error('[Equipos] Resumen de coincidencias:', e);
+    html += '<li class="err">No se pudo mostrar el análisis de coincidencias: ' + esc(e && e.message || e) + '. Esto no impide publicar.</li>';
   }
   box.innerHTML = '<div class="eq-sum-title">Resumen de validación</div><ul>' + html + '</ul>';
   box.style.display = '';
@@ -7124,7 +7137,7 @@ async function eqPublish(){
         var db = await adminDbReady(); await db.data_imei.clear(); await db.maestros.delete('imei');
       }
     } catch (ce) { console.warn('[Equipos] Sin limpieza local:', ce); }
-    _eqSel = { tecnico:null, unidades:null }; _eqRel = null;
+    _eqSel = { tecnico:null, unidades:null }; _eqRel = null; _eqRelSeq++;
     await logAudit('imei', label, total, 'ok', null);
     await adminLoadState();
     imeiAdminMsg('Versión publicada: ' + a.name + ' (' + a.rows.length.toLocaleString('es-MX') + ' registros) y ' + b.name + ' (' +

@@ -72,7 +72,7 @@ def select(pg,kind,path):
     first=pg.evaluate(f"document.getElementById('eqState-{kind}').textContent")
     pg.wait_for_function(f"document.getElementById('eqState-{kind}').textContent!=='Validando...'",timeout=300000)
     return first,time.time()-t0
-def wait_rel(pg): pg.wait_for_function("!/Analizando|leyendo y validando/.test(eqSummary.textContent)",timeout=300000); pg.wait_for_timeout(200)
+def wait_rel(pg): pg.wait_for_function("!/Analizando|Validando\\.\\.\\./.test(eqSummary.textContent)",timeout=300000); pg.wait_for_timeout(200)
 def summary(pg): return [t for _,t in pg.evaluate("[...document.querySelectorAll('#eqSummary li')].map(l=>[l.className,l.textContent])")]
 def li(pg): return pg.evaluate("[...document.querySelectorAll('#eqSummary li')].map(l=>[l.className,l.textContent])")
 def slot(pg,k): return pg.evaluate(f"['eqName','eqRecs','eqState'].map(x=>document.getElementById(x+'-{k}').textContent)")
@@ -94,19 +94,17 @@ with sync_playwright() as p:
     lag=pg.evaluate("Math.round(__lag)")
     chk('la interfaz no se bloquea: mayor pausa del hilo principal < 1,000 ms durante lectura, validación y relaciones',lag<1000,lag)
     snaps=pg.evaluate("__snaps")
-    early=[s for s in snaps if 'Analizando relaciones' in s[0] and 'Archivo 2 (vol_u_80003.xlsx): encabezados correctos · 80,003 registros.' in s[0]]
-    chk('el resumen de cada archivo se muestra antes de terminar las relaciones (con publicar deshabilitado)',early and all(s[1] for s in early),len(early))
+    early=[s for s in snaps if 'Analizando coincidencias' in s[0] and 'Archivo 2 (vol_u_80003.xlsx): Válido · 80,003 registros.' in s[0]]
+    chk('el resumen de cada archivo se muestra antes de terminar el análisis, con publicar ya habilitado',early and not any(s[1] for s in early),len(early))
     chk('nunca queda vacío: todos los estados del resumen tienen contenido',all(len(s[0])>len('Resumen de validación') for s in snaps if s[0]),[s[0][:60] for s in snaps][:5])
     sm=summary(pg)
-    chk('cantidades distintas aceptadas: aviso informativo, sin errores',any('Archivo 1 con 93,895 registros y Archivo 2 con 80,003 registros. No es necesario que coincidan' in x for x in sm) and not [c for c,_ in li(pg) if c=='err'],sm)
-    chk('equipos sin unidad y unidades sin equipo: avisos informativos que conservan los registros',any(x.endswith('equipos del Archivo 1 sin unidad relacionada: se conservan y podrán consultarse.') for x in sm) and all(c in ('ok','warn','info') for c,_ in li(pg)),sm)
-    fl=[x for x in sm if 'Es un valor de relleno' in x]
-    exp=['Archivo 1: 31,298 registros tienen «0» en «IMEI».','Archivo 1: 31,298 registros tienen «N/A» en «TELEFONO».',
-         'Archivo 2: 26,667 registros tienen «0» en «IMEI Cámara».','Archivo 2: 26,667 registros tienen «N/A» en «Teléfono».']
-    chk('valores de relleno («0» en IMEI/IMEI Cámara, «N/A» en TELEFONO/Teléfono): aviso informativo con la cantidad y el motivo',len(fl)==4 and all(any(x.startswith(e) for x in fl) for e in exp) and all('no se usa para relacionar; los registros se conservan con su valor original' in x for x in fl),fl)
+    chk('cantidades distintas aceptadas: cada archivo Válido con su cantidad, sin errores',any(x.startswith('Archivo 1 (vol_t_93895.xlsx): Válido · 93,895 registros') for x in sm) and any(x.startswith('Archivo 2 (vol_u_80003.xlsx): Válido · 80,003 registros') for x in sm) and not [c for c,_ in li(pg) if c=='err'],sm)
+    chk('coincidencias y equipos sin coincidencia: avisos informativos que conservan los registros',any(x.startswith('Coincidencias encontradas: ') for x in sm) and any(x.startswith('Equipos sin coincidencia: ') and x.endswith('(se conservan y podrán consultarse).') for x in sm) and all(c in ('ok','warn','info') for c,_ in li(pg)),sm)
+    fl=[x for x in sm if 'valor de relleno' in x]
+    exp=['Archivo 1: 31,298 registros tienen «0» en «IMEI»','Archivo 1: 31,298 registros tienen «N/A» en «TELEFONO»',
+         'Archivo 2: 26,667 registros tienen «0» en «IMEI Cámara»','Archivo 2: 26,667 registros tienen «N/A» en «Teléfono»']
+    chk('valores de relleno («0» en IMEI/IMEI Cámara, «N/A» en TELEFONO/Teléfono): aviso informativo con la cantidad y el motivo',len(fl)==4 and all(any(x.startswith(e) for x in fl) for e in exp) and all('no se usa para relacionar' in x for x in fl),fl)
     chk('sin límites de combinaciones: ningún valor legítimo se excluye',not any('combinaciones' in x for x in sm),sm)
-    res_line=[x for x in sm if x.startswith('Resultados del buscador')]
-    chk('resultados = todos los equipos (con o sin unidad) + unidades sin equipo',res_line and res_line[0].startswith('Resultados del buscador: '),res_line)
     chk('ambos válidos con cantidades distintas: publicar habilitado',not pg.evaluate("eqPublishBtn.disabled"))
     pg.click('#eqPublishBtn'); pg.wait_for_selector('#umConfirmBg.show',timeout=5000); pg.click('#umConfirmYes')
     t0=time.time(); pg.wait_for_function("!_eqBusy",timeout=600000); pg.wait_for_timeout(800)
@@ -207,7 +205,7 @@ with sync_playwright() as p:
     b,pg,errs,cons=page(p,ADM); open_admin(pg); lag_probe(pg)
     select(pg,'tecnico',F1M); select(pg,'unidades',F2M); wait_rel(pg)
     sm=summary(pg)
-    chk('2,200,000 relaciones potenciales: resumen completo y publicar habilitado (sin rechazo por cantidad)',any(x.startswith('Resultados del buscador: 2,200,000 (2,200,000 relaciones') for x in sm) and not [c for c,_ in li(pg) if c=='err'] and not pg.evaluate("eqPublishBtn.disabled"),sm)
+    chk('2,200,000 relaciones potenciales: resumen completo y publicar habilitado (sin rechazo por cantidad)',any(x=='Coincidencias encontradas: 2,200,000.' for x in sm) and not [c for c,_ in li(pg) if c=='err'] and not pg.evaluate("eqPublishBtn.disabled"),sm)
     pg.click('#eqPublishBtn'); pg.wait_for_selector('#umConfirmBg.show',timeout=5000); pg.click('#umConfirmYes')
     pg.wait_for_function("!_eqBusy",timeout=600000); pg.wait_for_timeout(500)
     chk('publicación de ambos archivos (2,000 + 1,100) con 2.2 millones de relaciones',store_counts(pg)==[2000,1100,2000,1100,1],store_counts(pg))

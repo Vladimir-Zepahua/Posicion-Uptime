@@ -97,7 +97,7 @@ def audit(pg): return pg.evaluate("[...document.querySelectorAll('#auditTbody tr
 def select_file(pg,kind,path):
     # La validación y el análisis de relaciones son asíncronos (Web Worker): esperar a que terminen.
     pg.set_input_files(f'#eqInput-{kind}',path)
-    pg.wait_for_function(f"document.getElementById('eqState-{kind}').textContent!=='Validando...' && !/Analizando|leyendo y validando/.test(document.getElementById('eqSummary').textContent)",timeout=120000)
+    pg.wait_for_function(f"document.getElementById('eqState-{kind}').textContent!=='Validando...' && !/Analizando|Validando\.\.\./.test(document.getElementById('eqSummary').textContent)",timeout=120000)
     pg.wait_for_timeout(150)
 def publish(pg,yes=True):
     pg.click('#eqPublishBtn'); t=confirm(pg,yes)
@@ -267,9 +267,9 @@ with sync_playwright() as p:
     select_file(pg,'unidades',F2)
     sm=summary(pg); txt=' | '.join(t for _,t in sm)
     chk('Archivo 2: encabezados sin acentos ni espacio tras «#» aceptados',slot(pg,'unidades')==['eq_unidades_ok.xlsx','4 registros','Válido'],slot(pg,'unidades'))
-    chk('resumen: encabezados correctos, registros y filas vacías',"Archivo 1 (eq_tecnico_ok.xlsx): encabezados correctos · 4 registros · 1 filas vacías omitidas." in txt and "Archivo 2 (eq_unidades_ok.xlsx): encabezados correctos · 4 registros." in txt,txt)
+    chk('resumen: estado de cada archivo, registros y filas vacías',"Archivo 1 (eq_tecnico_ok.xlsx): Válido · 4 registros · 1 filas vacías omitidas." in txt and "Archivo 2 (eq_unidades_ok.xlsx): Válido · 4 registros." in txt,txt)
     chk('resumen: duplicados detectados (registro idéntico y valores repetidos)',"Archivo 1: 1 registros idénticos a otro registro del mismo archivo (se conservarán)." in txt and '«SERIE» aparecen en más de un registro' in txt and '«IMEI» aparecen' in txt,txt)
-    chk('resumen: posibles inconsistencias (sin relación y relaciones múltiples)','1 equipos del Archivo 1 sin unidad relacionada: se conservan y podrán consultarse.' in txt and '1 unidades del Archivo 2 sin equipo relacionado: se conservan y podrán consultarse.' in txt and 'se relacionan con más de una unidad o cliente' in txt,txt)
+    chk('resumen: coincidencias encontradas, equipos y unidades sin coincidencia',re.search(r'Coincidencias encontradas: \d+\.',txt) and 'Equipos sin coincidencia: 1 (se conservan y podrán consultarse).' in txt and 'Unidades sin coincidencia: 1 (se conservan y podrán consultarse).' in txt,txt)
     chk('ambos válidos: publicar habilitado',pub_enabled(pg))
     t=publish(pg,yes=False)
     chk('confirmación con ambos archivos y registros; cancelar no publica',t[0]=='Publicar nueva versión' and '«eq_tecnico_ok.xlsx» (4 registros)' in t[1] and '«eq_unidades_ok.xlsx» (4 registros)' in t[1] and pub(store(pg))[0]['archivo_tecnico']=='tecnico_sintetico.xlsx' and 'iniciar' not in rpcs(pg),t)
@@ -304,6 +304,45 @@ with sync_playwright() as p:
     chk('publicación imposible con archivos no válidos (ni confirmación ni RPC)',not shown and 'iniciar' not in rpcs(pg))
     pg.click('#eqClearBtn'); pg.wait_for_timeout(200)
     chk('limpiar selección',slot(pg,'tecnico')[2]=='Pendiente' and slot(pg,'unidades')[2]=='Pendiente' and pg.evaluate("getComputedStyle(eqSummary).display")=='none')
+    b.close()
+
+    # ── 5c. Publicar depende solo de los archivos; el análisis de coincidencias es informativo ──
+    def sel_only(pg,kind,path):
+        # Espera solo la validación del archivo (el análisis de coincidencias puede quedar pendiente).
+        pg.set_input_files(f'#eqInput-{kind}',path)
+        pg.wait_for_function(f"document.getElementById('eqState-{kind}').textContent!=='Validando...'",timeout=120000); pg.wait_for_timeout(150)
+    def lines(pg): return [t for _,t in summary(pg)]
+    STUCK="()=>{window.__eqRun0=eqRun; eqRun=function(op,p,t){ return op==='relate' ? new Promise(()=>{}) : window.__eqRun0(op,p,t); };}"
+    FAILR="()=>{window.__eqRun0=eqRun; eqRun=function(op,p,t){ return op==='relate' ? Promise.reject(new Error('fallo simulado del análisis')) : window.__eqRun0(op,p,t); };}"
+    # Reproducción del caso reportado: ambos archivos válidos, análisis sin terminar.
+    b,pg,errs,cons=page(p,ADM,equipos=SEED); open_admin(pg); pg.evaluate(STUCK)
+    pg.evaluate("()=>{window.__snaps=[];new MutationObserver(()=>__snaps.push(eqSummary.querySelectorAll('li').length)).observe(eqSummary,{childList:true,subtree:true});}")
+    sel_only(pg,'tecnico',F1_BIG); sel_only(pg,'unidades',F2_BIG); pg.wait_for_timeout(300)
+    sm=lines(pg)
+    chk('reproducción: ambos archivos seleccionados y validados por separado',slot(pg,'tecnico')==['eq_tecnico_2600.xlsx','2,600 registros','Válido'] and slot(pg,'unidades')==['eq_unidades_1500.xlsx','1,500 registros','Válido'],(slot(pg,'tecnico'),slot(pg,'unidades')))
+    chk('resumen con estado y registros de cada archivo mientras el análisis sigue pendiente',sm[0].startswith('Archivo 1 (eq_tecnico_2600.xlsx): Válido · 2,600 registros') and any(x.startswith('Archivo 2 (eq_unidades_1500.xlsx): Válido · 1,500 registros') for x in sm) and 'Analizando coincidencias (informativo; no impide publicar)...' in sm,sm)
+    chk('el resumen nunca queda vacío (todas sus actualizaciones tienen líneas)',pg.evaluate("__snaps.length>0 && __snaps.every(n=>n>0)"),pg.evaluate("__snaps"))
+    chk('ambos válidos con análisis pendiente: Publicar versión habilitado',pub_enabled(pg))
+    t=publish(pg)
+    l,tt,uu=pub(store(pg))
+    chk('publicación con cantidades distintas (2,600 y 1,500) sin esperar el análisis',l['registros_tecnico']==2600 and l['registros_unidades']==1500 and len(tt)==2600 and len(uu)==1500 and '(2,600 registros)' in t[1] and '(1,500 registros)' in t[1],(l.get('registros_tecnico'),l.get('registros_unidades'),len(tt),len(uu)))
+    chk('tras publicar: mensaje correcto',amsg(pg)==['ok','Versión publicada: eq_tecnico_2600.xlsx (2,600 registros) y eq_unidades_1500.xlsx (1,500 registros).'],amsg(pg))
+    chk('análisis pendiente: sin errores de JavaScript',not errs,errs)
+    b.close()
+    # Un archivo no válido bloquea aunque el otro sea válido (y aunque el análisis no intervenga).
+    b,pg,errs,cons=page(p,ADM,equipos=SEED); open_admin(pg); pg.evaluate(STUCK)
+    sel_only(pg,'tecnico',F1_BIG); sel_only(pg,'unidades',F2_BAD); pg.wait_for_timeout(200)
+    sm=lines(pg)
+    chk('Archivo 2 no válido: publicar deshabilitado, estado No válido y errores concretos',not pub_enabled(pg) and any(x.startswith('Archivo 2 (eq_unidades_mal.xlsx): No válido') for x in sm) and 'Archivo 2: Encabezados repetidos: Cliente.' in sm and sm[0].startswith('Archivo 1 (eq_tecnico_2600.xlsx): Válido'),sm)
+    sel_only(pg,'tecnico',F1_BAD); sel_only(pg,'unidades',F2_BIG); pg.wait_for_timeout(200)
+    chk('Archivo 1 no válido: publicar deshabilitado',not pub_enabled(pg) and any(x.startswith('Archivo 1 (eq_tecnico_sin_iccid.xlsx): No válido') for x in lines(pg)),lines(pg))
+    b.close()
+    # Error del análisis: se muestra claramente, sin ocultar el estado de los archivos ni impedir publicar.
+    b,pg,errs,cons=page(p,ADM,equipos=SEED); open_admin(pg); pg.evaluate(FAILR)
+    sel_only(pg,'tecnico',F1); sel_only(pg,'unidades',F2); pg.wait_for_timeout(300)
+    sm=summary(pg)
+    chk('error del análisis visible y sin ocultar los estados de los archivos',[c for c,t in sm if t.startswith('Archivo 1 (') or t.startswith('Archivo 2 (')]==['ok','ok'] and any(c=='err' and 'No se pudieron analizar las coincidencias entre los archivos: fallo simulado del análisis. Esto no impide publicar.' in t for c,t in sm),sm)
+    chk('error del análisis: publicar sigue habilitado',pub_enabled(pg))
     b.close()
 
     # ── 5b. Identificadores numéricos largos ──
