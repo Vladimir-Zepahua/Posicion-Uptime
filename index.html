@@ -6142,9 +6142,13 @@ function eqViewItems(from, to){
   for (var i = Math.max(0, from || 0); i < end; i++) out.push(eqPair(_eqView[i]));
   return out;
 }
+// Clave de orden: sin acentos ni mayúsculas; cada número (sin ceros a la izquierda) se codifica como
+// su cantidad de dígitos en 4 cifras seguida de los dígitos. Así un número con más dígitos siempre es
+// mayor y, a igual longitud, la comparación de texto equivale a la numérica, para cualquier longitud
+// (los valores tienen como máximo 500 caracteres). Se sigue comparando con < y > (rápido en volumen).
 function eqSortKeyOf(v){
   return v.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
-    .replace(/\d+/g, function(d){ d = d.replace(/^0+(?=\d)/, ''); return d.length >= 20 ? d : ('00000000000000000000' + d).slice(-20); });
+    .replace(/\d+/g, function(d){ d = d.replace(/^0+(?=\d)/, ''); return ('0000' + d.length).slice(-4) + d; });
 }
 function imeiFilter(){
   if (_eqFilterTimer) { clearTimeout(_eqFilterTimer); _eqFilterTimer = null; }

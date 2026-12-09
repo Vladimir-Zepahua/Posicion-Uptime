@@ -199,6 +199,28 @@ with sync_playwright() as p:
     chk('valores almacenados sin modificar',[r['telefono'] for r in st['tecnico'][l['id']]]==[x['telefono'] for x in PHONE_TECH] and [r['telefono'] for r in st['unidades'][l['id']]]==[x['telefono'] for x in PHONE_UNITS])
     b.close()
 
+    # ── 1c. Orden numérico de identificadores largos (15, 20, 21, 25 y 30 dígitos) ──
+    NUMS=['100000000000000000000','352094081234567','1000000000000000000000000','99999999999999999999',
+          '123456789012345678901234567890','000000000000000000099','5','99999999999999999999999999999']
+    NUM_ASC=['5','000000000000000000099','352094081234567','99999999999999999999','100000000000000000000',
+             '1000000000000000000000000','99999999999999999999999999999','123456789012345678901234567890']
+    ECO=['EC-100000000000000000000','EC-352094081234567','EC-99999999999999999999','EC-1000000000000000000000000']
+    ECO_ASC=['EC-352094081234567','EC-99999999999999999999','EC-100000000000000000000','EC-1000000000000000000000000']
+    b,pg,errs,cons=page(p,USR,equipos={'tech':[T(n,'','M','','') for n in NUMS]+[T('','IM-SOLO','M','','')],
+        'units':[UN(economico=e,cliente='Cliente '+str(i)) for i,e in enumerate(ECO)],'techFile':'t.xlsx','unitsFile':'u.xlsx'}); open_mod(pg)
+    def col(h): return [f(x,h) for x in cards(pg)]
+    pg.select_option('#eqSortSel','t.serie'); pg.wait_for_timeout(200)
+    chk('SERIE ascendente: 15 < 20 < 21 < 25 < 29 < 30 dígitos (ceros a la izquierda por valor); vacíos al final',[v for v in col('SERIE') if v!='—']==NUM_ASC and col('SERIE')[-5:]==['—']*5,col('SERIE'))
+    pg.click('#eqSortDirBtn'); pg.wait_for_timeout(200)
+    chk('SERIE descendente: 30 > 29 > 25 > 21 > 20 > 15 dígitos; vacíos al final',[v for v in col('SERIE') if v!='—']==NUM_ASC[::-1] and col('SERIE')[-5:]==['—']*5,col('SERIE'))
+    pg.select_option('#eqSortSel','u.economico'); pg.wait_for_timeout(200)
+    chk('# Económico ascendente con números de 15, 20, 21 y 25 dígitos dentro del texto',[v for v in col('# Económico') if v!='—']==ECO_ASC,col('# Económico'))
+    pg.click('#eqSortDirBtn'); pg.wait_for_timeout(200)
+    chk('# Económico descendente',[v for v in col('# Económico') if v!='—']==ECO_ASC[::-1],col('# Económico'))
+    k=pg.evaluate("['99999999999999999999','100000000000000000000'].map(eqSortKeyOf)")
+    chk('clave de orden: 20 dígitos antes que 21 (99999999999999999999 < 100000000000000000000)',k[0]<k[1],k)
+    b.close()
+
     # ── 2. Volumen: paginación de API y de resultados ──
     b,pg,errs,cons=page(p,USR,equipos={'tech':BIG_T,'units':BIG_U,'techFile':'t.xlsx','unitsFile':'u.xlsx'}); open_mod(pg)
     q=selects(pg)
