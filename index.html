@@ -6124,47 +6124,77 @@ function imeiProcess(raw, file){
 }
 
 // ── Search / filter (Identificación de Equipos e IMEI) ───────────
-// Búsqueda dinámica en todos los campos de ambos archivos; cada resultado conserva los datos
-// completos del equipo y de la unidad relacionada. El orden de cada campo se calcula una vez y
-// se reutiliza; con volúmenes grandes la búsqueda espera a que se deje de escribir (150 ms).
-var _eqOrderCache = {}, _eqFilterTimer = null;
+// Las relaciones viven como pares de enteros (_eqData.pairT/pairU: fila del Archivo 1 y del
+// Archivo 2, -1 = sin relación) y la vista actual como un Int32Array de índices de pares. Solo se
+// crean objetos y HTML para las 20 tarjetas de la página visible, así que el número de relaciones
+// no está limitado por la memoria de objetos ni por el renderizado.
+// Búsqueda: cada registro de cada archivo tiene su texto en minúsculas; un par coincide si su equipo
+// o su unidad contienen el texto. Orden: rango por valor de cada registro + ordenamiento por conteo
+// (estable) de los pares, en caché por campo y dirección.
+var _eqData = null, _eqView = new Int32Array(0), _eqViewLen = 0, _eqOrderCache = {}, _eqFilterTimer = null;
+function eqTotalResults(){ return _eqData ? _eqData.pairT.length : 0; }
+function eqPair(k){
+  var d = _eqData;
+  return { t: d.pairT[k] >= 0 ? d.tech[d.pairT[k]] : null, u: d.pairU[k] >= 0 ? d.units[d.pairU[k]] : null };
+}
+function eqViewItems(from, to){
+  var out = [], end = Math.min(to == null ? _eqViewLen : to, _eqViewLen);
+  for (var i = Math.max(0, from || 0); i < end; i++) out.push(eqPair(_eqView[i]));
+  return out;
+}
 function eqSortKeyOf(v){
-  return v.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+  return v.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
     .replace(/\d+/g, function(d){ d = d.replace(/^0+(?=\d)/, ''); return d.length >= 20 ? d : ('00000000000000000000' + d).slice(-20); });
 }
 function imeiFilter(){
   if (_eqFilterTimer) { clearTimeout(_eqFilterTimer); _eqFilterTimer = null; }
-  if (_eqResults.length > 5000) _eqFilterTimer = setTimeout(function(){ _eqFilterTimer = null; eqApplyFilter(); }, 150);
+  if (eqTotalResults() > 5000) _eqFilterTimer = setTimeout(function(){ _eqFilterTimer = null; eqApplyFilter(); }, 150);
   else eqApplyFilter();
 }
 function eqApplyFilter(){
   var q = (document.getElementById('imeiSearch').value || '').toLowerCase().trim();
-  var order = eqSortedOrder(), out = [];
-  for (var i = 0; i < order.length; i++) { var r = _eqResults[order[i]]; if (!q || r.text.indexOf(q) >= 0) out.push(r); }
-  _eqFiltered = out;
+  var order = eqSortedOrder(), d = _eqData;
+  if (!q || !d) { _eqView = order; _eqViewLen = order.length; }
+  else {
+    var tm = new Uint8Array(d.tech.length), um = new Uint8Array(d.units.length), i, n = 0;
+    for (i = 0; i < d.tText.length; i++) if (d.tText[i].indexOf(q) >= 0) tm[i] = 1;
+    for (i = 0; i < d.uText.length; i++) if (d.uText[i].indexOf(q) >= 0) um[i] = 1;
+    var out = new Int32Array(order.length), pT = d.pairT, pU = d.pairU;
+    for (i = 0; i < order.length; i++) {
+      var k = order[i], t = pT[k], u = pU[k];
+      if ((t >= 0 && tm[t]) || (u >= 0 && um[u])) out[n++] = k;
+    }
+    _eqView = out; _eqViewLen = n;
+  }
   _eqPage = 1;
   eqSortButton();
   imeiRender();
 }
-// Índices de _eqResults ordenados por el campo y la dirección actuales (vacíos al final; empates por orden original).
+// Índices de todos los pares ordenados por el campo y la dirección actuales (vacíos al final;
+// empates en el orden original de los resultados).
 function eqSortedOrder(){
+  var d = _eqData; if (!d) return new Int32Array(0);
   var key = _eqSortKey + '|' + _eqSortDir;
-  if (_eqOrderCache[key] && _eqOrderCache[key].length === _eqResults.length) return _eqOrderCache[key];
-  var p = _eqSortKey.split('.'), side = p[0], k = p[1], dir = _eqSortDir, n = _eqResults.length;
-  // Clave de orden precalculada (sin acentos ni mayúsculas y con los números completados a 20 cifras
-  // para ordenarlos por valor): equivale al orden alfabético-numérico y es mucho más rápida de comparar.
-  var vals = new Array(n), idx = new Array(n);
-  for (var i = 0; i < n; i++) {
-    var r = _eqResults[i], rec = side === 't' ? r.t : r.u, v = rec ? String(rec[k]).trim() : '';
-    vals[i] = v ? eqSortKeyOf(v) : ''; idx[i] = i;
+  if (_eqOrderCache[key]) return _eqOrderCache[key];
+  var p = _eqSortKey.split('.'), side = p[0], k = p[1], dir = _eqSortDir;
+  var recs = side === 't' ? d.tech : d.units, pairs = side === 't' ? d.pairT : d.pairU, nR = recs.length;
+  // Rango denso de cada registro según su valor (claves sin acentos/mayúsculas, números por valor).
+  var keys = new Array(nR), idx = [], i;
+  for (i = 0; i < nR; i++) { var v = String(recs[i][k] == null ? '' : recs[i][k]).trim(); keys[i] = v ? eqSortKeyOf(v) : ''; if (v) idx.push(i); }
+  idx.sort(function(a, b){ var av = keys[a], bv = keys[b]; return av < bv ? -1 : av > bv ? 1 : a - b; });
+  var rank = new Int32Array(nR).fill(-1), r = -1, prev = null;
+  for (i = 0; i < idx.length; i++) { if (keys[idx[i]] !== prev) { r++; prev = keys[idx[i]]; } rank[idx[i]] = r; }
+  var maxR = r, empty = maxR + 1, N = pairs.length, counts = new Int32Array(maxR + 3), bucket = new Int32Array(N);
+  for (i = 0; i < N; i++) {
+    var rec = pairs[i], b = rec >= 0 ? rank[rec] : -1;
+    b = b < 0 ? empty : (dir === 1 ? b : maxR - b);
+    bucket[i] = b; counts[b + 1]++;
   }
-  idx.sort(function(a, b){
-    var av = vals[a], bv = vals[b];
-    if (!av || !bv) { if (!av && !bv) return a - b; return av ? -1 : 1; }
-    return av < bv ? -dir : av > bv ? dir : a - b;
-  });
-  _eqOrderCache[key] = idx;
-  return idx;
+  for (i = 1; i < counts.length; i++) counts[i] += counts[i - 1];
+  var order = new Int32Array(N);
+  for (i = 0; i < N; i++) order[counts[bucket[i]]++] = i;   // estable: respeta el orden original
+  _eqOrderCache[key] = order;
+  return order;
 }
 function eqSortButton(){
   var btn = document.getElementById('eqSortDirBtn');
@@ -6186,14 +6216,14 @@ function imeiApplySort(){ eqApplyFilter(); }
 
 // ── Render: una tarjeta por resultado + paginación ─────────────────
 function imeiRender(){
-  var total = _eqFiltered.length, size = EQ.cardsPerPage;
+  var total = _eqViewLen, size = EQ.cardsPerPage;
   var pages = Math.max(1, Math.ceil(total / size));
   _eqPage = Math.min(_eqPage, pages);
-  var start = (_eqPage - 1) * size, slice = _eqFiltered.slice(start, start + size);
+  var start = (_eqPage - 1) * size, slice = eqViewItems(start, start + size);
   var q = (document.getElementById('imeiSearch').value || '').toLowerCase().trim();
   var one = function(n){ return n === 1 ? ' resultado' : ' resultados'; };
   document.getElementById('imeiStats').innerHTML = q
-    ? '<strong>' + total.toLocaleString('es-MX') + '</strong>' + one(total) + ' de ' + _eqResults.length.toLocaleString('es-MX')
+    ? '<strong>' + total.toLocaleString('es-MX') + '</strong>' + one(total) + ' de ' + eqTotalResults().toLocaleString('es-MX')
     : '<strong>' + total.toLocaleString('es-MX') + '</strong>' + one(total);
 
   function escH(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
@@ -6256,7 +6286,7 @@ function imeiGoPage(p){
   var d = document.getElementById('imeiDash'); if (d && d.scrollIntoView) d.scrollIntoView({ block:'start' });
 }
 function imeiChangePage(delta){
-  var pages = Math.max(1, Math.ceil(_eqFiltered.length / EQ.cardsPerPage));
+  var pages = Math.max(1, Math.ceil(_eqViewLen / EQ.cardsPerPage));
   imeiGoPage(Math.min(pages, Math.max(1, _eqPage + delta)));
 }
 
@@ -6566,6 +6596,13 @@ var EQ = {
   },
   // Relación entre archivos: [campo del Archivo 1, campo del Archivo 2]. MODELO e ICCID no relacionan.
   links: [['serie','dispositivo_rastreo'],['serie','serie_satelital'],['imei','imei_camara'],['telefono','telefono','phone']],
+  // Valores de relleno: no identifican un equipo ni una unidad, así que no se usan para relacionar
+  // (como los vacíos). Se definen por archivo y campo; se comparan tras la normalización de ese campo.
+  // Los registros y sus valores originales se conservan y se muestran tal cual.
+  fillers: {
+    tecnico:  { imei:['0'], telefono:['N/A'] },
+    unidades: { imei_camara:['0'], telefono:['N/A'] }
+  },
   phoneFields: { telefono:true },   // TELEFONO (Archivo 1) y Teléfono (Archivo 2)
   // Campos de identificación: un número de Excel con más de 15 dígitos puede haber perdido precisión.
   idFields: { serie:1, imei:1, telefono:1, iccid:1, economico:1, dispositivo_rastreo:1, placas:1, vin:1, serie_satelital:1, imei_camara:1 },
@@ -6574,19 +6611,13 @@ var EQ = {
 };
 var _eqMeta = null, _eqLoadSeq = 0, _eqBusy = false;
 var _eqSel = { tecnico:null, unidades:null };   // archivos seleccionados y validados en el panel
-var _eqResults = [], _eqFiltered = [], _eqPage = 1, _eqSortKey = 'u.cliente', _eqSortDir = 1;
+var _eqPage = 1, _eqSortKey = 'u.cliente', _eqSortDir = 1;
 
 // ── Núcleo de procesamiento (funciones puras). Se ejecuta en un Web Worker para no bloquear
 // la interfaz y, si el navegador no permite workers, en el hilo principal.
 var EQ_CORE_CFG = {
   files: EQ.files, links: EQ.links, idFields: EQ.idFields, phoneFields: EQ.phoneFields,
-  maxLen: EQ.maxLen, maxRecords: EQ.maxRecords,
-  // Un mismo valor presente en muchos registros de AMBOS archivos (p. ej. «0» o «N/A») multiplicaría
-  // las relaciones (equipos × unidades). Por encima de este número de combinaciones para un solo valor,
-  // ese valor no se usa para relacionar y se informa en el resumen; los registros se conservan.
-  valuePairLimit: 50000,
-  // Límite de resultados del buscador para que la consulta sea manejable en el navegador.
-  totalResultsLimit: 2000000
+  maxLen: EQ.maxLen, maxRecords: EQ.maxRecords, fillers: EQ.fillers
 };
 function eqCoreFactory(CFG){
   // Comparación exacta tras recortar espacios exteriores y sin distinguir mayúsculas.
@@ -6684,52 +6715,64 @@ function eqCoreFactory(CFG){
     });
     return out;
   }
-  // Relaciones entre archivos sin estructuras intermedias por par: índices por valor normalizado,
-  // marca por equipo para no repetir una unidad relacionada por varios identificadores, y el
-  // resultado como dos arreglos de enteros (fila del Archivo 1, fila del Archivo 2; -1 = sin relación).
+  // Valores de relleno normalizados por archivo y campo (según la normalización de cada relación).
+  var fillerSets = { tecnico:{}, unidades:{} };
+  CFG.links.forEach(function(L){
+    [['tecnico', L[0]], ['unidades', L[1]]].forEach(function(p){
+      var list = (CFG.fillers[p[0]] || {})[p[1]] || [];
+      var set = fillerSets[p[0]][p[1]] = fillerSets[p[0]][p[1]] || new Set();
+      list.forEach(function(v){ var k = normBy(L[2], v); if (k) set.add(k); });
+    });
+  });
+  // Clave de relación: vacía si el valor está vacío o es un valor de relleno de ese campo.
+  function linkKey(side, field, kind, raw){
+    var k = normBy(kind, raw); if (!k) return '';
+    var f = fillerSets[side][field]; return (f && f.has(k)) ? '' : k;
+  }
+  // Relaciones entre archivos, sin límites de cantidad: índices por valor normalizado, una marca por
+  // equipo para no repetir una unidad relacionada por varios identificadores, y el resultado como dos
+  // arreglos de enteros (fila del Archivo 1, fila del Archivo 2; -1 = sin relación), 8 bytes por par.
   // Orden: cada equipo con sus unidades (en orden del archivo) o solo; después, unidades sin equipo.
-  function relate(tk, uk, nT, nU){
-    var maps = [], excluded = [];
-    CFG.links.forEach(function(L, li){
-      var m = new Map(), uv = uk[L[1]], tv = tk[L[0]], j, i, k, arr;
+  // countOnly: solo cuenta (resumen del panel), sin reservar los pares.
+  function relate(tk, uk, nT, nU, countOnly){
+    var maps = [], tKeys = [], fillerCount = [], seenF = {}, i, j, li, a, k2;
+    CFG.links.forEach(function(L){
+      var m = new Map(), uv = uk[L[1]], tv = tk[L[0]], ks = new Array(nT), k, arr;
       for (j = 0; j < nU; j++) {
-        k = normBy(L[2], uv[j]); if (!k) continue;
+        k = linkKey('unidades', L[1], L[2], uv[j]); if (!k) continue;
         arr = m.get(k); if (!arr) { arr = []; m.set(k, arr); } arr.push(j);
       }
-      var tc = new Map();
-      for (i = 0; i < nT; i++) { k = normBy(L[2], tv[i]); if (k && m.has(k)) tc.set(k, (tc.get(k) || 0) + 1); }
-      tc.forEach(function(n, key){
-        var nu = m.get(key).length;
-        if (n * nu > CFG.valuePairLimit) {
-          excluded.push({ tf:L[0], uf:L[1], value:String(uv[m.get(key)[0]]).trim(), nT:n, nU:nu, pairs:n * nu });
-          m.delete(key);
-        }
+      for (i = 0; i < nT; i++) ks[i] = linkKey('tecnico', L[0], L[2], tv[i]);
+      maps.push(m); tKeys.push(ks);
+      // Registros con valores de relleno (por archivo y campo, una vez por campo).
+      [['tecnico', L[0], tv, nT], ['unidades', L[1], uv, nU]].forEach(function(p){
+        var id = p[0] + '.' + p[1], set = fillerSets[p[0]][p[1]];
+        if (seenF[id] || !set || !set.size) return; seenF[id] = true;
+        var byVal = new Map();
+        for (var r = 0; r < p[3]; r++) { var v = normBy(L[2], p[2][r]); if (v && set.has(v)) byVal.set(v, (byVal.get(v) || 0) + 1); }
+        var orig = (CFG.fillers[p[0]] || {})[p[1]] || [];
+        orig.forEach(function(o){ var n = byVal.get(normBy(L[2], o)); if (n) fillerCount.push({ file:p[0], field:p[1], value:o, count:n }); });
       });
-      maps.push(m);
     });
-    var nl = maps.length, tKeys = [], stamp = new Int32Array(nU), total = 0, i, j, li, a, k2;
-    for (li = 0; li < nl; li++) {
-      var L2 = CFG.links[li], tv2 = tk[L2[0]], ks = new Array(nT);
-      for (i = 0; i < nT; i++) ks[i] = normBy(L2[2], tv2[i]);
-      tKeys.push(ks);
-    }
-    // 1.ª pasada: contar resultados (para reservar memoria y controlar el volumen).
-    var perUnit = new Int32Array(nU);
+    var nl = maps.length, stamp = new Int32Array(nU), perUnit = new Int32Array(nU), total = 0, techAlone = 0, multiTech = 0;
+    // 1.ª pasada: contar.
     for (i = 0; i < nT; i++) {
       var c = 0;
       for (li = 0; li < nl; li++) {
         k2 = tKeys[li][i]; if (!k2) continue; a = maps[li].get(k2); if (!a) continue;
         for (var x = 0; x < a.length; x++) { j = a[x]; if (stamp[j] !== i + 1) { stamp[j] = i + 1; c++; perUnit[j]++; } }
       }
+      if (!c) techAlone++; else if (c > 1) multiTech++;
       total += c || 1;
-      if (total > CFG.totalResultsLimit) return { tooMany:true, total:total, excluded:excluded };
     }
     var unitAlone = 0, multiUnit = 0;
     for (j = 0; j < nU; j++) { if (!perUnit[j]) unitAlone++; else if (perUnit[j] > 1) multiUnit++; }
     total += unitAlone;
-    if (total > CFG.totalResultsLimit) return { tooMany:true, total:total, excluded:excluded };
+    var stats = { results:total, linked:total - techAlone - unitAlone, techAlone:techAlone, unitAlone:unitAlone,
+                  multiTech:multiTech, multiUnit:multiUnit };
+    if (countOnly) return { stats:stats, fillers:fillerCount };
     // 2.ª pasada: llenar los pares.
-    var pairT = new Int32Array(total), pairU = new Int32Array(total), idx = 0, tmp = [], techAlone = 0, multiTech = 0;
+    var pairT = new Int32Array(total), pairU = new Int32Array(total), idx = 0, tmp = [];
     stamp.fill(0);
     for (i = 0; i < nT; i++) {
       tmp.length = 0;
@@ -6737,15 +6780,12 @@ function eqCoreFactory(CFG){
         k2 = tKeys[li][i]; if (!k2) continue; a = maps[li].get(k2); if (!a) continue;
         for (var y = 0; y < a.length; y++) { j = a[y]; if (stamp[j] !== i + 1) { stamp[j] = i + 1; tmp.push(j); } }
       }
-      if (!tmp.length) { pairT[idx] = i; pairU[idx] = -1; idx++; techAlone++; continue; }
-      if (tmp.length > 1) { multiTech++; tmp.sort(function(p, q){ return p - q; }); }
+      if (!tmp.length) { pairT[idx] = i; pairU[idx] = -1; idx++; continue; }
+      if (tmp.length > 1) tmp.sort(function(p, q){ return p - q; });
       for (var z = 0; z < tmp.length; z++) { pairT[idx] = i; pairU[idx] = tmp[z]; idx++; }
     }
     for (j = 0; j < nU; j++) if (!perUnit[j]) { pairT[idx] = -1; pairU[idx] = j; idx++; }
-    excluded.sort(function(p, q){ return q.pairs - p.pairs; });
-    return { pairT:pairT, pairU:pairU, excluded:excluded,
-             stats:{ results:total, linked:total - techAlone - unitAlone, techAlone:techAlone, unitAlone:unitAlone,
-                     multiTech:multiTech, multiUnit:multiUnit } };
+    return { pairT:pairT, pairU:pairU, stats:stats, fillers:fillerCount };
   }
   return { norm:norm, normPhone:normPhone, normBy:normBy, normHeader:normHeader, cellText:cellText,
            parseSheet:parseSheet, duplicates:duplicates, validate:validate, keysOf:keysOf, relate:relate };
@@ -6763,7 +6803,7 @@ function eqWorkerGet(){
       'self.onmessage=function(e){var d=e.data;try{' +
       'if(d.op==="validate"){if(!XLSX_OK){try{importScripts(d.xlsxUrl);XLSX_OK=true;}catch(ie){postMessage({id:d.id,ok:false,fallback:true,error:String(ie&&ie.message||ie)});return;}}' +
       'postMessage({id:d.id,ok:true,res:C.validate(d.buf,d.kind)});}' +
-      'else if(d.op==="relate"){var r=C.relate(d.tk,d.uk,d.nT,d.nU);postMessage({id:d.id,ok:true,res:r},r.pairT?[r.pairT.buffer,r.pairU.buffer]:[]);}' +
+      'else if(d.op==="relate"){var r=C.relate(d.tk,d.uk,d.nT,d.nU,d.countOnly);postMessage({id:d.id,ok:true,res:r},r.pairT?[r.pairT.buffer,r.pairU.buffer]:[]);}' +
       '}catch(err){postMessage({id:d.id,ok:false,error:String(err&&err.message||err)});}};';
     var w = new Worker(URL.createObjectURL(new Blob([src], { type:'text/javascript' })));
     w.onmessage = function(e){
@@ -6787,7 +6827,7 @@ function eqXlsxUrl(){
 async function eqRunMain(op, p){
   await eqYield();                      // deja pintar el estado «Validando…» antes del trabajo
   if (op === 'validate') return EQC.validate(p.buf, p.kind);
-  return EQC.relate(p.tk, p.uk, p.nT, p.nU);
+  return EQC.relate(p.tk, p.uk, p.nT, p.nU, p.countOnly);
 }
 async function eqRun(op, p, transfer){
   var w = eqWorkerGet();
@@ -6820,6 +6860,8 @@ function eqErrorText(err){
   if (/PU_EQUIPOS_INVALID_UPLOAD/.test(m)) return 'Los datos de la carga no son válidos (nombres de archivo o cantidad de registros).';
   if (/PU_EQUIPOS_UPLOAD_NOT_FOUND/.test(m)) return 'La carga en curso ya no está disponible. Se conservó la versión anterior.';
   if (/EQ_INCONSISTENT/.test(m)) return 'La información cambió mientras se consultaba. Vuelve a intentarlo.';
+  if (/Array buffer allocation|Invalid typed array length|out of memory|RangeError/i.test(m))
+    return 'Este navegador no tiene memoria suficiente para preparar todas las relaciones del catálogo. Cierra otras pestañas o usa un equipo con más memoria.';
   if (c === 'PGRST202' || c === 'PGRST205' || c === '42P01' || c === '42883' || /Could not find the (function|table)/i.test(m))
     return 'El catálogo de equipos no está instalado en Supabase. Ejecuta la migración 20261210_catalogo_equipos.sql.';
   if (c === '42501' || /permission denied/i.test(m)) return 'Sin permiso para consultar la información. Inicia sesión con una cuenta autorizada.';
@@ -6839,19 +6881,26 @@ async function eqInfo(){
   return eqMetaFrom(Array.isArray(r.data) ? r.data[0] : r.data);
 }
 
-// Construye los resultados del buscador a partir de los pares de relate(), por bloques
-// (cede el control al navegador para que la interfaz siga respondiendo).
-async function eqResultsFromPairs(tech, units, rel, onProgress){
-  var n = rel.pairT.length, out = new Array(n), tf = EQ.files.tecnico.fields, uf = EQ.files.unidades.fields;
-  for (var i = 0; i < n; i++) {
-    var t = rel.pairT[i] >= 0 ? tech[rel.pairT[i]] : null, u = rel.pairU[i] >= 0 ? units[rel.pairU[i]] : null, parts = [];
-    for (var a = 0; a < tf.length; a++) parts.push(t ? t[tf[a].k] : '');
-    for (var b = 0; b < uf.length; b++) parts.push(u ? u[uf[b].k] : '');
-    out[i] = { t:t, u:u, ord:i, text:parts.join('\u0001').toLowerCase() };
-    if (i % 20000 === 19999) { if (onProgress) onProgress(i + 1, n); await eqYield(); }
-  }
-  return out;
+// Datos del buscador: registros de ambos archivos, pares de relate() y el texto de búsqueda de cada
+// REGISTRO (no de cada par), preparado por bloques para no bloquear la interfaz.
+async function eqBuildData(tech, units, rel, onProgress){
+  var tf = EQ.files.tecnico.fields, uf = EQ.files.unidades.fields, n = tech.length + units.length, done = 0;
+  var text = function(rows, fields){
+    var out = new Array(rows.length);
+    return (async function(){
+      for (var i = 0; i < rows.length; i++) {
+        var r = rows[i], parts = new Array(fields.length);
+        for (var f = 0; f < fields.length; f++) parts[f] = r[fields[f].k];
+        out[i] = parts.join('\u0001').toLowerCase();
+        if (++done % 20000 === 0) { if (onProgress) onProgress(done, n); await eqYield(); }
+      }
+      return out;
+    })();
+  };
+  var tText = await text(tech, tf), uText = await text(units, uf);
+  return { tech:tech, units:units, pairT:rel.pairT, pairU:rel.pairU, tText:tText, uText:uText, stats:rel.stats };
 }
+
 // ── 6b. Panel de Administrador ──
 function imeiAdminMsg(text, kind){
   var el = document.getElementById('imeiAdminMsg'); if (!el) return;
@@ -6897,7 +6946,7 @@ function eqPick(kind){ var i = document.getElementById('eqInput-' + kind); if (i
 var _eqSelSeq = { tecnico:0, unidades:0 }, _eqRel = null, _eqRelSeq = 0;
 function eqSelValid(s){ return !!(s && s.status === 'done' && !s.errors.length); }
 function eqReadyToPublish(){
-  return eqSelValid(_eqSel.tecnico) && eqSelValid(_eqSel.unidades) && _eqRel && _eqRel.done && !_eqRel.error && !_eqRel.tooMany;
+  return eqSelValid(_eqSel.tecnico) && eqSelValid(_eqSel.unidades) && _eqRel && _eqRel.done && !_eqRel.error;
 }
 
 async function eqFileSelected(event, kind){
@@ -6934,9 +6983,10 @@ async function eqAnalyzeRelations(){
   if (!eqSelValid(a) || !eqSelValid(b)) { _eqRel = null; eqRenderSummary(); return; }
   _eqRel = { pending:true }; eqRenderSummary();
   try {
-    var r = await eqRun('relate', { tk:EQC.keysOf('tecnico', a.rows), uk:EQC.keysOf('unidades', b.rows), nT:a.rows.length, nU:b.rows.length });
+    // Solo conteos (sin reservar los pares): el resumen no necesita los resultados.
+    var r = await eqRun('relate', { tk:EQC.keysOf('tecnico', a.rows), uk:EQC.keysOf('unidades', b.rows), nT:a.rows.length, nU:b.rows.length, countOnly:true });
     if (seq !== _eqRelSeq) return;
-    _eqRel = { done:true, tooMany:!!r.tooMany, total:r.total, stats:r.stats, excluded:r.excluded || [] };
+    _eqRel = { done:true, stats:r.stats, fillers:r.fillers || [] };
   } catch (e) {
     if (seq !== _eqRelSeq) return;
     console.error('[Equipos] Relaciones:', e);
@@ -7003,8 +7053,6 @@ function eqRenderSummary(){
       var r = _eqRel;
       if (!r || r.pending) html += '<li class="pend">Analizando relaciones entre los archivos...</li>';
       else if (r.error) html += '<li class="err">' + escHtml(r.error) + '</li>';
-      else if (r.tooMany) html += '<li class="err">Las relaciones entre los archivos generarían más de ' + fmt(EQ_CORE_CFG.totalResultsLimit) +
-        ' resultados. Revisa los identificadores repetidos en ambos archivos antes de publicar.</li>';
       else {
         var st = r.stats;
         html += '<li class="ok">Resultados del buscador: ' + fmt(st.results) + ' (' + fmt(st.linked) + ' relaciones entre equipos y unidades).</li>';
@@ -7012,12 +7060,12 @@ function eqRenderSummary(){
         if (st.unitAlone) html += '<li class="info">' + fmt(st.unitAlone) + ' unidades del Archivo 2 sin equipo relacionado: se conservan y podrán consultarse.</li>';
         if (st.multiTech) html += '<li class="info">' + fmt(st.multiTech) + ' registros del Archivo 1 se relacionan con más de una unidad o cliente.</li>';
         if (st.multiUnit) html += '<li class="info">' + fmt(st.multiUnit) + ' registros del Archivo 2 se relacionan con más de un equipo.</li>';
-        r.excluded.slice(0, 10).forEach(function(x){
-          html += '<li class="warn">El valor «' + escHtml(x.value) + '» aparece en ' + fmt(x.nT) + ' registros de «' + escHtml(eqFieldHeader('tecnico', x.tf)) +
-            '» y en ' + fmt(x.nU) + ' de «' + escHtml(eqFieldHeader('unidades', x.uf)) + '»; no se usa para relacionar (generaría ' + fmt(x.pairs) +
-            ' combinaciones). Los registros se conservan.</li>';
+        // Valores de relleno: avisos informativos por archivo y campo.
+        r.fillers.forEach(function(x){
+          html += '<li class="info">' + (x.file === 'tecnico' ? 'Archivo 1' : 'Archivo 2') + ': ' + fmt(x.count) +
+            (x.count === 1 ? ' registro tiene' : ' registros tienen') + ' «' + escHtml(x.value) + '» en «' + escHtml(eqFieldHeader(x.file, x.field)) +
+            '». Es un valor de relleno, no un identificador, así que no se usa para relacionar; los registros se conservan con su valor original.</li>';
         });
-        if (r.excluded.length > 10) html += '<li class="warn">Otros ' + fmt(r.excluded.length - 10) + ' valores tampoco se usan para relacionar por el mismo motivo.</li>';
       }
     } else if (a && b && a.status === 'done' && b.status === 'done') {
       html += '<li class="err">Corrige los archivos marcados como no válidos para poder publicar.</li>';
@@ -7192,11 +7240,10 @@ async function imeiLoadCatalog(){
     info('Preparando resultados...');
     var rel = await eqRun('relate', { tk:EQC.keysOf('tecnico', tech), uk:EQC.keysOf('unidades', units), nT:tech.length, nU:units.length });
     if (seq !== _eqLoadSeq) return;
-    if (rel.tooMany) throw new Error('EQ_TOO_MANY');
-    var results = await eqResultsFromPairs(tech, units, rel, function(n, t){ info('Preparando resultados... ' + n.toLocaleString('es-MX') + ' / ' + t.toLocaleString('es-MX')); });
+    var data = await eqBuildData(tech, units, rel, function(n, t){ info('Preparando resultados... ' + n.toLocaleString('es-MX') + ' / ' + t.toLocaleString('es-MX')); });
     if (seq !== _eqLoadSeq) return;
     _eqMeta = meta;
-    _eqResults = results; _imeiData = results; _eqOrderCache = {};
+    _eqData = data; _imeiData = []; _eqOrderCache = {};
     _eqPage = 1;
     eqApplyFilter();
     if (fnEl) fnEl.textContent = meta.techFile + ' · ' + meta.unitsFile;
@@ -7205,7 +7252,7 @@ async function imeiLoadCatalog(){
   } catch (e) {
     if (seq !== _eqLoadSeq) return;
     console.error('[Equipos] Consulta:', e);
-    _eqResults = []; _eqFiltered = []; _imeiData = []; _eqOrderCache = {};
+    _eqData = null; _eqView = new Int32Array(0); _eqViewLen = 0; _imeiData = []; _eqOrderCache = {};
     info('—');
     if (dash) dash.style.display = 'none';
     if (fbar) fbar.classList.remove('show');
@@ -7214,7 +7261,7 @@ async function imeiLoadCatalog(){
 }
 
 function imeiClearFromDB() {
-  _imeiData = []; _imeiFiltered = []; _eqResults = []; _eqFiltered = []; _eqOrderCache = {};
+  _imeiData = []; _imeiFiltered = []; _eqData = null; _eqView = new Int32Array(0); _eqViewLen = 0; _eqOrderCache = {};
   var dash = document.getElementById('imeiDash');
   var fbar = document.getElementById('imeiFileBar');
   var nb   = document.getElementById('imeiNoDataBanner');
