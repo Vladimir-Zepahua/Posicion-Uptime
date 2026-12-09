@@ -66,8 +66,11 @@ def to_menu(pg):
     else: pg.evaluate("homeGoToMenu()")
     pg.wait_for_timeout(500)
 def open_mod(pg):
-    to_menu(pg); pg.evaluate("homeOpenModule('imei')")
-    pg.wait_for_function("(()=>!/Cargando/.test(document.getElementById('imeiFInfo').textContent))()",timeout=15000); pg.wait_for_timeout(300)
+    to_menu(pg); pg.evaluate("window.__eqSeq0=_eqLoadSeq"); pg.evaluate("homeOpenModule('imei')")
+    # espera a que termine ESTA carga (consulta, relaciones y resultados se preparan de forma asíncrona)
+    pg.wait_for_function("""(()=>_eqLoadSeq>window.__eqSeq0 && !/Cargando|Preparando/.test(imeiFInfo.textContent) &&
+        (imeiDash.style.display==='block' || getComputedStyle(imeiNoDataBanner).display!=='none' || getComputedStyle(imeiErrBox).display!=='none'))()""",timeout=120000)
+    pg.wait_for_timeout(300)
 def open_admin(pg): to_menu(pg); pg.evaluate("openAdminPanel()"); pg.wait_for_timeout(1500)
 def search(pg,q): pg.fill('#imeiSearch',q); pg.wait_for_timeout(250)
 def cards(pg):
@@ -78,7 +81,7 @@ def f(c,h): return dict(c['f']).get(h)
 def stats(pg): return pg.evaluate("imeiStats.textContent.trim()")
 def selects(pg): return pg.evaluate("__sbCalls.filter(c=>c.fn==='eqSelect').map(c=>c.q)")
 def rpcs(pg): return pg.evaluate("__sbCalls.filter(c=>c.fn==='rpc' && /equipos/.test(c.name)).map(c=>c.name.replace('posicion_uptime_equipos_',''))")
-def store(pg): return pg.evaluate("JSON.parse(localStorage.getItem('sb-mock-equipos')||'null')")
+def store(pg): return pg.evaluate("window.__eqMem ? JSON.parse(JSON.stringify(window.__eqMem)) : JSON.parse(localStorage.getItem('sb-mock-equipos')||'null')")
 def pub(st):
     l=[x for x in st['lotes'] if x['estado']=='publicado']
     return (l[0],st['tecnico'][l[0]['id']],st['unidades'][l[0]['id']]) if l else (None,[],[])
@@ -91,7 +94,11 @@ def confirm(pg,yes=True):
     t=pg.evaluate("[umConfirmTitle.textContent,umConfirmText.textContent]")
     pg.click('#umConfirmYes' if yes else '#umConfirmNo'); pg.wait_for_timeout(900); return t
 def audit(pg): return pg.evaluate("[...document.querySelectorAll('#auditTbody tr')].map(tr=>[...tr.cells].slice(1).map(td=>td.textContent.trim()))")
-def select_file(pg,kind,path): pg.set_input_files(f'#eqInput-{kind}',path); pg.wait_for_timeout(700)
+def select_file(pg,kind,path):
+    # La validación y el análisis de relaciones son asíncronos (Web Worker): esperar a que terminen.
+    pg.set_input_files(f'#eqInput-{kind}',path)
+    pg.wait_for_function(f"document.getElementById('eqState-{kind}').textContent!=='Validando...' && !/Analizando|leyendo y validando/.test(document.getElementById('eqSummary').textContent)",timeout=120000)
+    pg.wait_for_timeout(150)
 def publish(pg,yes=True):
     pg.click('#eqPublishBtn'); t=confirm(pg,yes)
     if yes: pg.wait_for_function("!_eqBusy",timeout=30000); pg.wait_for_timeout(700)
@@ -240,7 +247,7 @@ with sync_playwright() as p:
     chk('Archivo 2: encabezados sin acentos ni espacio tras «#» aceptados',slot(pg,'unidades')==['eq_unidades_ok.xlsx','4 registros','Válido'],slot(pg,'unidades'))
     chk('resumen: encabezados correctos, registros y filas vacías',"Archivo 1 (eq_tecnico_ok.xlsx): encabezados correctos · 4 registros · 1 filas vacías omitidas." in txt and "Archivo 2 (eq_unidades_ok.xlsx): encabezados correctos · 4 registros." in txt,txt)
     chk('resumen: duplicados detectados (registro idéntico y valores repetidos)',"Archivo 1: 1 registros idénticos a otro registro del mismo archivo (se conservarán)." in txt and '«SERIE» aparecen en más de un registro' in txt and '«IMEI» aparecen' in txt,txt)
-    chk('resumen: posibles inconsistencias (sin relación y relaciones múltiples)','1 registros del Archivo 1 sin unidad relacionada' in txt and '1 registros del Archivo 2 sin equipo relacionado' in txt and 'se relacionan con más de una unidad o cliente' in txt,txt)
+    chk('resumen: posibles inconsistencias (sin relación y relaciones múltiples)','1 equipos del Archivo 1 sin unidad relacionada: se conservan y podrán consultarse.' in txt and '1 unidades del Archivo 2 sin equipo relacionado: se conservan y podrán consultarse.' in txt and 'se relacionan con más de una unidad o cliente' in txt,txt)
     chk('ambos válidos: publicar habilitado',pub_enabled(pg))
     t=publish(pg,yes=False)
     chk('confirmación con ambos archivos y registros; cancelar no publica',t[0]=='Publicar nueva versión' and '«eq_tecnico_ok.xlsx» (4 registros)' in t[1] and '«eq_unidades_ok.xlsx» (4 registros)' in t[1] and pub(store(pg))[0]['archivo_tecnico']=='tecnico_sintetico.xlsx' and 'iniciar' not in rpcs(pg),t)
