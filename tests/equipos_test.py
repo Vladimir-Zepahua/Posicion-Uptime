@@ -43,6 +43,19 @@ UNITS=[
   UN(economico='MIN-07',cliente='Cliente Minúsculas',dispositivo_rastreo='sat-777'),
   UN(economico='DUA-08',cliente='Cliente Triple Coincidencia',dispositivo_rastreo='DUAL-9',telefono='5599999999',serie_satelital='dual-9'),
 ]
+# Teléfonos con distintos separadores (solo se normalizan para comparar)
+PHONE_TECH=[T('PH-1','','VT-1','+52 (55) 1234-5678',''),     # ↔ '52 55 1234 5678'
+            T('PH-2','','VT-2','(55) 9876-5432',''),         # ↔ '55-9876-5432'
+            T('PH-3','','VT-3','+52 5511112222',''),         # código de país: NO ↔ '5511112222'
+            T('PH-4','','VT-4','044 55 1234 0000',''),       # ceros iniciales: ↔ '(044)55-1234-0000', NO ↔ '44 55 1234 0000'
+            T('PH-5','','VT-5','55.1234.9999','')]           # el punto no es un separador admitido: NO ↔ '5512349999'
+PHONE_UNITS=[UN(economico='P-01',cliente='Cliente Tel Uno',telefono='52 55 1234 5678'),
+             UN(economico='P-02',cliente='Cliente Tel Dos',telefono='55-9876-5432'),
+             UN(economico='P-03',cliente='Cliente Sin Lada',telefono='5511112222'),
+             UN(economico='P-04',cliente='Cliente Cero',telefono='(044)55-1234-0000'),
+             UN(economico='P-05',cliente='Cliente Sin Cero',telefono='44 55 1234 0000'),
+             UN(economico='P-06',cliente='Cliente Punto',telefono='5512349999')]
+PHONE_SEED={'techFile':'tel_tecnico.xlsx','unitsFile':'tel_unidades.xlsx','tech':PHONE_TECH,'units':PHONE_UNITS}
 SEED={'techFile':'tecnico_sintetico.xlsx','unitsFile':'unidades_sinteticas.xlsx','publishedBy':'ana.admin@tecnomotum.com','publishedAt':'2026-12-01T15:30:00Z','tech':TECH,'units':UNITS}
 FORBIDDEN=re.compile(r'coincidencia por|ambig|vinculad|relacionad|coincidió|match',re.I)
 
@@ -104,6 +117,14 @@ F2=xlsx('eq_unidades_ok.xlsx',['#Economico','CLIENTE','Dispositivo de rastreo pr
 F1_BAD=xlsx('eq_tecnico_sin_iccid.xlsx',['SERIE','IMEI','MODELO','TELEFONO'],[['1','2','3','4']])
 F2_BAD=xlsx('eq_unidades_mal.xlsx',['# Económico','Cliente','Cliente','Producto','Placas','VIN','Teléfono','Número de serie satelital'],[['1','2','3','4','5','6','7','8']])
 F1_EMPTY=xlsx('eq_tecnico_vacio.xlsx',TECH_H,[[None]*5])
+# Identificadores numéricos largos: ICCID de 20 dígitos como texto (válido) y como número (pérdida de precisión)
+F1_ICCID_TXT=xlsx('eq_tecnico_iccid_texto.xlsx',TECH_H,[['S-1',352094081234567,'VT-1','5512345678','89521400612345678901'],
+                                                      ['S-2','352094081234568','VT-1','','8952140061234567890']])
+F1_ICCID_NUM=xlsx('eq_tecnico_iccid_numero.xlsx',TECH_H,[['S-1',352094081234567,'VT-1','5512345678',89521400612345678901],
+                                                       ['S-2','352094081234568','VT-1','','8952140061234567890'],
+                                                       ['S-3',352094081234569,'VT-1',5512345678,8952140061234567890]])
+F1_IMEI16=xlsx('eq_tecnico_imei16.xlsx',TECH_H,[['S-1',3520940812345670,'VT-1','','89521400612345678901']])
+F2_LONGNUM=xlsx('eq_unidades_numeros.xlsx',UNIT_H,[['E-1','Cliente A',1234567890123456789,'GPS','AA-1','1HGCM82633A004352',525512345678,'','']])
 BIG_T=[T(f'S{i:05d}',str(350000000000000+i),f'M-{i%4}','','') for i in range(1,2601)]
 BIG_U=[UN(economico=f'E-{i:05d}',cliente=f'Cliente {i%60:02d}',dispositivo_rastreo=f'S{i:05d}') for i in range(1,1501)]
 F1_BIG=xlsx('eq_tecnico_2600.xlsx',TECH_H,[[r[k] for k in TK] for r in BIG_T])
@@ -152,6 +173,23 @@ with sync_playwright() as p:
     pg.select_option('#eqSortSel','u.cliente'); pg.wait_for_timeout(200)
     chk('ordenamiento por Cliente',[x['cli'] for x in cards(pg)][:2]==['Cliente Cámara Sintético','Cliente Minúsculas'],[x['cli'] for x in cards(pg)])
     chk('módulo (user): sin errores de JavaScript',not errs,errs)
+    b.close()
+
+    # ── 1b. Teléfonos con distintos separadores ──
+    b,pg,errs,cons=page(p,USR,equipos=PHONE_SEED); open_mod(pg)
+    def by_serie(sr): return [x for x in cards(pg) if f(x,'SERIE')==sr]
+    def clis(sr): return sorted(x['cli'] for x in by_serie(sr))
+    chk('teléfono con +, espacios, paréntesis y guiones ↔ espacios',clis('PH-1')==['Cliente Tel Uno'],clis('PH-1'))
+    chk('teléfono con paréntesis y guion ↔ guiones',clis('PH-2')==['Cliente Tel Dos'],clis('PH-2'))
+    chk('no se quita el código de país (+52 5511112222 ≠ 5511112222)',clis('PH-3')==['—'] and any(x['cli']=='Cliente Sin Lada' and f(x,'SERIE')=='—' for x in cards(pg)),clis('PH-3'))
+    chk('se conservan los ceros iniciales (044… ↔ (044)…, ≠ 44…)',clis('PH-4')==['Cliente Cero'] and any(x['cli']=='Cliente Sin Cero' and f(x,'SERIE')=='—' for x in cards(pg)),clis('PH-4'))
+    chk('solo se normalizan espacios, guiones, paréntesis y + (el punto no)',clis('PH-5')==['—'],clis('PH-5'))
+    c=by_serie('PH-1')[0]
+    chk('tarjeta: teléfonos mostrados con su formato original',f(c,'TELEFONO')=='+52 (55) 1234-5678' and f(c,'Teléfono')=='52 55 1234 5678',c['f'])
+    search(pg,'(55) 9876'); c=cards(pg)
+    chk('búsqueda con el formato original del teléfono',len(c)==1 and c[0]['cli']=='Cliente Tel Dos',[x['cli'] for x in c])
+    st=store(pg); l=[x for x in st['lotes'] if x['estado']=='publicado'][0]
+    chk('valores almacenados sin modificar',[r['telefono'] for r in st['tecnico'][l['id']]]==[x['telefono'] for x in PHONE_TECH] and [r['telefono'] for r in st['unidades'][l['id']]]==[x['telefono'] for x in PHONE_UNITS])
     b.close()
 
     # ── 2. Volumen: paginación de API y de resultados ──
@@ -231,10 +269,35 @@ with sync_playwright() as p:
     chk('Archivo 2: encabezado repetido y faltantes detectados','Encabezados repetidos: Cliente.' in tx and 'Encabezados faltantes: Dispositivo de rastreo principal, IMEI Cámara.' in tx,tx)
     select_file(pg,'tecnico',F1_EMPTY)
     chk('Archivo sin registros: No válido','El archivo no contiene registros.' in ' '.join(t for _,t in summary(pg)))
-    pg.evaluate("eqPublish()"); pg.wait_for_timeout(300)
-    chk('publicación imposible con archivos no válidos (ni confirmación ni RPC)',not pg.evaluate("umConfirmBg.classList.contains('show')") and 'iniciar' not in rpcs(pg))
+    pg.evaluate("()=>{ eqPublish(); }"); pg.wait_for_timeout(300)   # sin esperar la promesa (el modal la dejaría pendiente)
+    shown=pg.evaluate("umConfirmBg.classList.contains('show')")
+    if shown: pg.click('#umConfirmNo'); pg.wait_for_timeout(300)
+    chk('publicación imposible con archivos no válidos (ni confirmación ni RPC)',not shown and 'iniciar' not in rpcs(pg))
     pg.click('#eqClearBtn'); pg.wait_for_timeout(200)
     chk('limpiar selección',slot(pg,'tecnico')[2]=='Pendiente' and slot(pg,'unidades')[2]=='Pendiente' and pg.evaluate("getComputedStyle(eqSummary).display")=='none')
+    b.close()
+
+    # ── 5b. Identificadores numéricos largos ──
+    b,pg,errs,cons=page(p,ADM,equipos=SEED); open_admin(pg)
+    select_file(pg,'tecnico',F1_ICCID_NUM); select_file(pg,'unidades',F2)
+    tx=' | '.join(t for _,t in summary(pg))
+    chk('ICCID numérico de 20 dígitos: No válido con filas señaladas y publicar deshabilitado',slot(pg,'tecnico')[2]=='No válido' and '«ICCID»: 2 valores numéricos de más de 15 dígitos (filas 2, 4)' in tx and 'Captura esa columna como texto en el archivo original' in tx and not pub_enabled(pg),tx)
+    chk('IMEI y TELEFONO numéricos de hasta 15 dígitos no se señalan','«IMEI»: ' not in tx and '«TELEFONO»: ' not in tx,tx)
+    pg.evaluate("()=>{ eqPublish(); }"); pg.wait_for_timeout(300)   # sin esperar la promesa (el modal la dejaría pendiente)
+    shown=pg.evaluate("umConfirmBg.classList.contains('show')")
+    if shown: pg.click('#umConfirmNo'); pg.wait_for_timeout(300)   # no dejar el modal abierto si la prueba falla
+    chk('no se puede publicar el valor potencialmente alterado',not shown and 'iniciar' not in rpcs(pg))
+    select_file(pg,'tecnico',F1_IMEI16)
+    tx=' | '.join(t for _,t in summary(pg))
+    chk('IMEI numérico de 16 dígitos: señalado (fila 2)','«IMEI»: 1 valor numérico de más de 15 dígitos (fila 2)' in tx and not pub_enabled(pg),tx)
+    select_file(pg,'tecnico',F1); select_file(pg,'unidades',F2_LONGNUM)
+    tx=' | '.join(t for _,t in summary(pg))
+    chk('Archivo 2: Dispositivo de rastreo principal numérico de 19 dígitos señalado; Teléfono de 12 dígitos no','«Dispositivo de rastreo principal»: 1 valor numérico' in tx and '«Teléfono»: ' not in tx and slot(pg,'unidades')[2]=='No válido',tx)
+    select_file(pg,'tecnico',F1_ICCID_TXT); select_file(pg,'unidades',F2)
+    chk('ICCID de 20 dígitos como texto: válido y publicable',slot(pg,'tecnico')==['eq_tecnico_iccid_texto.xlsx','2 registros','Válido'] and pub_enabled(pg),summary(pg))
+    publish(pg)
+    tt=pub(store(pg))[1]
+    chk('ICCID de 20 dígitos publicado completo; IMEI numérico de 15 dígitos exacto',[r['iccid'] for r in tt]==['89521400612345678901','8952140061234567890'] and tt[0]['imei']=='352094081234567',tt)
     b.close()
 
     # ── 6. Publicación atómica: errores conservan el lote anterior ──

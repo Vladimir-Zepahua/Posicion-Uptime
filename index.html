@@ -6542,7 +6542,10 @@ var EQ = {
               {k:'serie_satelital',h:'Número de serie satelital'},{k:'imei_camara',h:'IMEI Cámara'}] }
   },
   // Relación entre archivos: [campo del Archivo 1, campo del Archivo 2]. MODELO e ICCID no relacionan.
-  links: [['serie','dispositivo_rastreo'],['serie','serie_satelital'],['imei','imei_camara'],['telefono','telefono']],
+  links: [['serie','dispositivo_rastreo'],['serie','serie_satelital'],['imei','imei_camara'],['telefono','telefono','phone']],
+  phoneFields: { telefono:true },   // TELEFONO (Archivo 1) y Teléfono (Archivo 2)
+  // Campos de identificación: un número de Excel con más de 15 dígitos puede haber perdido precisión.
+  idFields: { serie:1, imei:1, telefono:1, iccid:1, economico:1, dispositivo_rastreo:1, placas:1, vin:1, serie_satelital:1, imei_camara:1 },
   // Orden disponible en el buscador (encabezados originales)
   sorts: [['u','cliente'],['u','economico'],['t','serie'],['t','imei'],['t','modelo'],['u','placas'],['u','vin'],['u','producto']]
 };
@@ -6552,6 +6555,10 @@ var _eqResults = [], _eqFiltered = [], _eqPage = 1, _eqSortKey = 'u.cliente', _e
 
 // Comparación exacta tras recortar espacios exteriores y sin distinguir mayúsculas.
 function eqNorm(v){ return String(v == null ? '' : v).trim().toLowerCase(); }
+// Teléfonos: solo para comparar, se quitan espacios, guiones, paréntesis y el signo +.
+// Se conservan todos los dígitos (código de país y ceros iniciales); no se agregan ni quitan prefijos.
+function eqNormPhone(v){ return eqNorm(v).replace(/[\s\-()+]/g, ''); }
+function eqNormBy(kind, v){ return kind === 'phone' ? eqNormPhone(v) : eqNorm(v); }
 function eqNormHeader(h){
   return String(h == null ? '' : h).normalize('NFD').replace(/[̀-ͯ]/g, '')
     .toLowerCase().replace(/\s+/g, ' ').replace(/#\s*/g, '#').trim();
@@ -6615,13 +6622,13 @@ function eqBuildResults(tech, units){
   var idx = {};
   EQ.links.forEach(function(l){
     var m = {}; idx[l[1]] = m;
-    units.forEach(function(u, i){ var k = eqNorm(u[l[1]]); if (k) (m[k] = m[k] || []).push(i); });
+    units.forEach(function(u, i){ var k = eqNormBy(l[2], u[l[1]]); if (k) (m[k] = m[k] || []).push(i); });
   });
   var used = new Array(units.length), out = [];
   tech.forEach(function(t){
     var set = {};
     EQ.links.forEach(function(l){
-      var k = eqNorm(t[l[0]]); if (!k) return;
+      var k = eqNormBy(l[2], t[l[0]]); if (!k) return;
       (idx[l[1]][k] || []).forEach(function(i){ set[i] = true; });
     });
     var list = Object.keys(set).map(Number).sort(function(a,b){ return a - b; });
@@ -6665,18 +6672,27 @@ function eqParseSheet(ws, kind){
   if (missing.length) res.errors.push('Encabezados faltantes: ' + missing.join(', ') + '.');
   if (dup.length) res.errors.push('Encabezados repetidos: ' + dup.join(', ') + '.');
   if (res.errors.length) return res;
-  var long = 0;
+  var long = 0, lossy = {};   // lossy: identificadores guardados como número con más de 15 dígitos
   for (var r = rg.s.r + 1; r <= rg.e.r; r++) {
     var o = {}, any = false;
     spec.fields.forEach(function(f){
-      var v = eqCellText(ws[XLSX.utils.encode_cell({ r:r, c:rg.s.c + col[f.k] })]);
+      var cell = ws[XLSX.utils.encode_cell({ r:r, c:rg.s.c + col[f.k] })], v = eqCellText(cell);
       o[f.k] = v; if (v.trim()) any = true; if (v.length > EQ.maxLen) long++;
+      if (EQ.idFields[f.k] && cell && cell.t === 'n' && isFinite(cell.v) && Math.abs(cell.v) >= 1e15)
+        (lossy[f.h] = lossy[f.h] || []).push(r + 1);
     });
     if (any) res.rows.push(o); else res.skipped++;
   }
   if (!res.rows.length) res.errors.push('El archivo no contiene registros.');
   if (res.rows.length > EQ.maxRecords) res.errors.push('El archivo supera el máximo de ' + EQ.maxRecords.toLocaleString('es-MX') + ' registros.');
   if (long) res.errors.push(long.toLocaleString('es-MX') + ' valores superan ' + EQ.maxLen + ' caracteres.');
+  // Excel solo conserva 15 dígitos significativos en celdas numéricas: el valor pudo alterarse.
+  Object.keys(lossy).forEach(function(h){
+    var rowsL = lossy[h], ej = rowsL.slice(0, 5).join(', ') + (rowsL.length > 5 ? '…' : '');
+    res.errors.push('«' + h + '»: ' + rowsL.length.toLocaleString('es-MX') + (rowsL.length === 1 ? ' valor numérico' : ' valores numéricos') +
+      ' de más de 15 dígitos (fila' + (rowsL.length === 1 ? ' ' : 's ') + ej + '). Excel conserva solo 15 dígitos en los números, ' +
+      'así que el valor pudo alterarse. Captura esa columna como texto en el archivo original y vuelve a seleccionarlo.');
+  });
   return res;
 }
 
@@ -6690,7 +6706,7 @@ function eqDuplicates(kind, rows){
   spec.fields.forEach(function(f){
     if (f.k === 'modelo' || f.k === 'producto' || f.k === 'cliente') return;   // repetirse es normal
     var cnt = {}, rep = 0;
-    rows.forEach(function(o){ var v = eqNorm(o[f.k]); if (v) cnt[v] = (cnt[v] || 0) + 1; });
+    rows.forEach(function(o){ var v = EQ.phoneFields[f.k] ? eqNormPhone(o[f.k]) : eqNorm(o[f.k]); if (v) cnt[v] = (cnt[v] || 0) + 1; });
     Object.keys(cnt).forEach(function(v){ if (cnt[v] > 1) rep++; });
     if (rep) cols.push({ h:f.h, values:rep });
   });
