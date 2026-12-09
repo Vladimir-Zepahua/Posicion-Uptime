@@ -40,7 +40,8 @@ def open_admin(pg):
 def table(pg):
     return pg.evaluate("""()=>[...document.querySelectorAll('#umTbody tr[data-email]')].map(tr=>({email:tr.dataset.email,
        cells:[...tr.cells].map(td=>td.textContent.trim()),btns:[...tr.querySelectorAll('button')].map(b=>b.textContent.trim())}))""")
-def rpc_calls(pg): return pg.evaluate("__sbCalls.filter(c=>c.fn==='rpc').map(c=>[c.name,c.params||null])")
+# Solo las RPC de gestión de usuarios (el Panel de Administrador también consulta el catálogo IMEI central).
+def rpc_calls(pg): return pg.evaluate("__sbCalls.filter(c=>c.fn==='rpc' && c.name.indexOf('posicion_uptime_admin_')===0).map(c=>[c.name,c.params||null])")
 def msg(pg): return pg.evaluate("(()=>{const m=document.getElementById('umMsg');return m.classList.contains('show')?[m.className.includes('ok')?'ok':'err',m.textContent]:null})()")
 def confirm(pg,yes=True):
     pg.wait_for_selector('#umConfirmBg.show',timeout=3000)

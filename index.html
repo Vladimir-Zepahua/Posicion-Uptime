@@ -1130,6 +1130,17 @@ td{padding:10px 16px}
   }
   .btn-maestro.danger:hover { background:rgba(192,40,60,.08); }
   .btn-maestro:disabled { opacity:.4;cursor:not-allowed; }
+  /* Catálogo IMEI central: aviso de migración y mensajes */
+  .imei-migrate { border:1px dashed rgba(0,91,187,.5);background:rgba(0,91,187,.08);border-radius:10px;padding:12px 14px;margin:0 0 12px;font-size:11px;line-height:1.55;color:var(--txt);display:flex;flex-direction:column;gap:8px;align-items:flex-start; }
+  .imei-migrate-title { font-weight:700;font-size:12px; }
+  .imei-migrate-text { color:var(--mut); }
+  .imei-migrate-text strong { color:var(--txt); }
+  .imei-migrate-warn { color:#e0a030;font-size:10.5px; }
+  .imei-admin-msg { display:none;font-size:11px;line-height:1.5;border-radius:8px;padding:8px 12px;margin:0 0 12px; }
+  .imei-admin-msg.show { display:block; }
+  .imei-admin-msg.ok   { background:rgba(22,160,100,.12);color:#2fbf80; }
+  .imei-admin-msg.err  { background:rgba(192,40,60,.14);color:#ff6b7a; }
+  .imei-admin-msg.info { background:rgba(0,91,187,.12);color:var(--txt); }
   /* Gestión de usuarios y roles (solo SuperAdministrador) */
   .um-section{display:none;margin-top:32px}
   .um-section.visible{display:block}
@@ -2238,9 +2249,11 @@ td{padding:10px 16px}
   <div class="maestro-grid">
     <div class="maestro-card" id="maestroCard-imei">
       <div class="maestro-card-hdr"><div class="maestro-card-ico" style="background:rgba(0,91,187,.1)">🔍</div>
-        <div><div class="maestro-card-title">IMEI de las Unidades</div><div class="maestro-card-sub">Columnas: ID · Modelo · IMEI</div></div></div>
+        <div><div class="maestro-card-title">IMEI de las Unidades</div><div class="maestro-card-sub">Columnas: ID · Modelo · IMEI · Catálogo central (Supabase)</div></div></div>
       <div class="maestro-status empty" id="maestroStatus-imei"><span class="maestro-status-dot"></span>Sin archivo cargado</div>
       <div class="maestro-meta" id="maestroMeta-imei"></div>
+      <div class="imei-migrate" id="imeiMigrateBox" style="display:none"></div>
+      <div class="imei-admin-msg" id="imeiAdminMsg" role="status" aria-live="polite"></div>
       <div class="maestro-actions">
         <button class="btn-maestro primary" onclick="maestroUpload('imei')">⬆ Cargar archivo</button>
         <button class="btn-maestro danger" id="maestroDelBtn-imei" onclick="maestroDelete('imei')" style="display:none">🗑 Eliminar</button>
@@ -5844,7 +5857,7 @@ function homeOpenModule(module) {
     var btn = document.querySelector('.tab-btn[data-tab="' + tabId + '"]');
     if (typeof switchTab === 'function') switchTab(tabId, btn);
     if (module === 'imei' && typeof imeiInit       === 'function') imeiInit();
-    if (module === 'imei' && typeof imeiLoadFromDB === 'function') imeiLoadFromDB();
+    if (module === 'imei' && typeof imeiLoadCatalog === 'function') imeiLoadCatalog();
 
     // Update module header titles
     document.querySelectorAll('.module-title').forEach(function(el) {
@@ -5922,10 +5935,13 @@ function imeiReset(){
 function imeiShowErr(msg){
   var box = document.getElementById('imeiErrBox');
   document.getElementById('imeiErrMsg').textContent = msg;
+  box.style.display = '';            // el estilo en línea display:none ocultaba el mensaje
   box.classList.add('show');
 }
 function imeiHideErr(){
-  document.getElementById('imeiErrBox').classList.remove('show');
+  var box = document.getElementById('imeiErrBox');
+  box.classList.remove('show');
+  box.style.display = 'none';
 }
 
 // ── Load file ────────────────────────────────────────────────────
@@ -6219,6 +6235,7 @@ async function adminLoadState() {
     var mods = await db.maestros.toArray();
     var totalRecs = 0, loadedCount = 0, lastDate = null;
     mods.forEach(function(m) {
+      if (m.modulo === 'imei') return;   // IMEI: metadatos centrales en Supabase (abajo)
       if (m.status === 'ok') {
         loadedCount++;
         totalRecs += (m.records || 0);
@@ -6227,6 +6244,13 @@ async function adminLoadState() {
       }
       adminUpdateCard(m.modulo, m);
     });
+    var imeiCentral = await imeiAdminRefresh();
+    if (imeiCentral.meta) {
+      loadedCount++;
+      totalRecs += imeiCentral.meta.records;
+      var di = new Date(imeiCentral.meta.updatedAt);
+      if (!lastDate || di > lastDate) lastDate = di;
+    }
     var s = document.getElementById('adminStatFiles');
     var r = document.getElementById('adminStatRecords');
     var l = document.getElementById('adminStatLast');
@@ -6271,7 +6295,7 @@ function adminUpdateCard(modulo, meta) {
       '<div class="maestro-meta-item"><strong>' + escHtml(meta.fileName) + '</strong>Archivo</div>' +
       '<div class="maestro-meta-item"><strong>' + (meta.records||0).toLocaleString('es-MX') + '</strong>Registros</div>' +
       '<div class="maestro-meta-item"><strong>' + dateStr + '</strong>Última actualización</div>' +
-      '<div class="maestro-meta-item"><strong>Administrador</strong>Usuario</div>';
+      '<div class="maestro-meta-item"><strong>' + escHtml(meta.uploadedBy || 'Administrador') + '</strong>Usuario</div>';
   }
   if (delBtn) delBtn.style.display = '';
 }
@@ -6297,6 +6321,9 @@ async function maestroFileSelected(event, modulo) {
     setTimeout(function(){ setToast(false); }, 4000);
     return;
   }
+
+  // IMEI: catálogo centralizado en Supabase (Renovaciones y Accesorios siguen en IndexedDB)
+  if (modulo === 'imei') { await imeiAdminUpload(file); return; }
 
   setToast(true, 'Procesando ' + file.name + '...');
 
@@ -6379,10 +6406,11 @@ async function saveMaestroData(modulo, rows, fileName) {
   await logAudit(modulo, fileName, rows.length, 'ok', null);
   await adminLoadState();
   // Notify active consumers
-  if (modulo === 'imei') imeiLoadFromDB();
+  if (modulo === 'imei') imeiLoadCatalog();
 }
 
 async function maestroDelete(modulo) {
+  if (modulo === 'imei') { await imeiAdminDelete(); return; }   // eliminación protegida en Supabase
   if (!confirm('¿Eliminar el archivo maestro de este módulo? Los usuarios no podrán consultar datos hasta que cargues uno nuevo.')) return;
   try {
     var db = await adminDbReady();
@@ -6453,57 +6481,388 @@ async function adminClearAudit() {
   } catch(e) { console.error(e); }
 }
 
-// ── 6. IMEI module reads from DB (replaces Excel upload) ───────────
-async function imeiLoadFromDB() {
-  try {
-    var db = await adminDbReady();
-    var meta = await db.maestros.get('imei');
-    var dash = document.getElementById('imeiDash');
-    var dz   = document.getElementById('imeiDz');
-    var fbar = document.getElementById('imeiFileBar');
+// ── 6. Catálogo IMEI centralizado en Supabase ──────────────────────
+// Lectura: tabla posicion_uptime_imei_records (RLS: usuarios activos superadmin/admin/user,
+// solo la versión publicada). Escritura: RPC SECURITY DEFINER (solo admin/superadmin) con
+// carga por etapas y publicación atómica (ver supabase/migrations/20261209_catalogo_imei.sql).
+var IMEI_CAT = {
+  table: 'posicion_uptime_imei_records',
+  rpc: {
+    info:    'posicion_uptime_imei_catalog_info',
+    begin:   'posicion_uptime_imei_begin_upload',
+    append:  'posicion_uptime_imei_append_rows',
+    publish: 'posicion_uptime_imei_publish',
+    discard: 'posicion_uptime_imei_discard_upload',
+    remove:  'posicion_uptime_imei_delete_catalog'
+  },
+  pageSize: 1000,    // tamaño de página de la API (límite habitual de PostgREST en Supabase)
+  chunkSize: 1000,   // registros por bloque al subir
+  maxRecords: 200000
+};
+var _imeiCatMeta = null;       // metadatos del catálogo publicado (o null si está vacío)
+var _imeiCatLoadSeq = 0;       // descarta respuestas de cargas anteriores
+var _imeiAdminBusy = false;
+var _imeiLocalCat = null;      // catálogo local (IndexedDB) pendiente de migrar
 
-    if (!meta || meta.status !== 'ok') {
-      // No data loaded by admin — show info banner only
-      if (dz)   dz.style.display   = 'none';  // always hidden (no user upload)
-      if (dash) dash.style.display  = 'none';
-      if (fbar) fbar.classList.remove('show');
-      var nb = document.getElementById('imeiNoDataBanner');
-      if (nb) nb.style.display = '';
+function imeiCatErrorText(err) {
+  var m = String((err && (err.message || err.details)) || err || '');
+  var c = String((err && err.code) || '');
+  if (/PU_NOT_AUTHORIZED/.test(m)) return 'Tu cuenta no tiene permisos para esta operación del catálogo IMEI.';
+  if (/PU_IMEI_INCOMPLETE/.test(m)) return 'La carga no se completó (faltan registros). El catálogo anterior se conservó sin cambios.';
+  if (/PU_IMEI_INVALID_ROWS/.test(m)) return 'Supabase rechazó registros del archivo (vacíos, demasiado largos o fuera de orden). El catálogo anterior se conservó sin cambios.';
+  if (/PU_IMEI_INVALID_UPLOAD/.test(m)) return 'Los datos de la carga no son válidos (nombre de archivo o cantidad de registros, máximo ' + IMEI_CAT.maxRecords.toLocaleString('es-MX') + ').';
+  if (/PU_IMEI_UPLOAD_NOT_FOUND/.test(m)) return 'La carga en curso ya no está disponible (pudo iniciarse otra carga). El catálogo anterior se conservó sin cambios.';
+  if (/IMEI_INCONSISTENT/.test(m)) return 'El catálogo cambió mientras se consultaba. Vuelve a abrir el módulo.';
+  if (c === 'PGRST202' || c === 'PGRST205' || c === '42P01' || c === '42883' || /Could not find the (function|table)/i.test(m))
+    return 'El catálogo IMEI centralizado no está instalado en Supabase. Ejecuta la migración 20261209_catalogo_imei.sql.';
+  if (c === '42501' || /permission denied/i.test(m)) return 'Sin permiso para consultar el catálogo IMEI. Inicia sesión con una cuenta autorizada.';
+  if (/fetch|network|Failed/i.test(m)) return 'No se pudo conectar con Supabase. Verifica tu conexión e inténtalo de nuevo.';
+  return 'Error del catálogo IMEI: ' + (m || 'desconocido') + '.';
+}
+
+function imeiCatMetaFrom(row) {
+  if (!row) return null;
+  return { versionId: row.version_id, fileName: row.file_name, records: Number(row.records) || 0,
+           updatedAt: row.updated_at, updatedBy: row.updated_by_email || '', source: row.source || 'excel' };
+}
+
+async function imeiCatInfo() {
+  var r = await authClient().rpc(IMEI_CAT.rpc.info);
+  if (r.error) throw r.error;
+  var row = Array.isArray(r.data) ? r.data[0] : r.data;
+  return imeiCatMetaFrom(row);
+}
+
+// Recupera TODOS los registros de una versión, página por página (no solo los primeros 1,000).
+async function imeiCatFetchAll(meta, onPage) {
+  // Avanza según las filas realmente recibidas: funciona aunque el servidor limite cada respuesta
+  // a menos filas que el tamaño de página solicitado (max-rows de PostgREST).
+  var rows = [], from = 0, size = IMEI_CAT.pageSize;
+  while (rows.length < meta.records) {
+    var r = await authClient().from(IMEI_CAT.table)
+      .select('row_num,unit_id,modelo,imei')
+      .eq('version_id', meta.versionId)
+      .order('row_num', { ascending: true })
+      .range(from, from + size - 1);
+    if (r.error) throw r.error;
+    var page = r.data || [];
+    for (var i = 0; i < page.length; i++)
+      rows.push({ id: String(page[i].unit_id == null ? '' : page[i].unit_id),
+                  modelo: String(page[i].modelo == null ? '' : page[i].modelo),
+                  imei: String(page[i].imei == null ? '' : page[i].imei) });
+    if (onPage) onPage(rows.length, meta.records);
+    if (!page.length) break;
+    from += page.length;
+  }
+  if (rows.length !== meta.records) throw new Error('IMEI_INCONSISTENT');
+  return rows;
+}
+
+// Lee la primera hoja conservando los valores como texto (sin notación científica en IMEI
+// numéricos ni pérdida de ceros a la izquierda con formato personalizado).
+function imeiCellText(cell) {
+  if (!cell || cell.t === 'z' || cell.t === 'e') return '';
+  if (cell.t === 'n') {
+    var general = !cell.z || cell.z === 'General';
+    if (general && Number.isInteger(cell.v) && Math.abs(cell.v) < 1e21) return String(cell.v);
+    if (cell.w != null) return String(cell.w);
+    return String(cell.v);
+  }
+  if (cell.t === 'd') return cell.w != null ? String(cell.w) : String(cell.v);
+  if (cell.v == null) return cell.w != null ? String(cell.w) : '';
+  return String(cell.v);
+}
+function imeiSheetRows(ws) {
+  if (!ws || !ws['!ref']) throw new Error('La hoja de cálculo está vacía.');
+  var rg = XLSX.utils.decode_range(ws['!ref']), hdr = [];
+  for (var c = rg.s.c; c <= rg.e.c; c++)
+    hdr.push(imeiCellText(ws[XLSX.utils.encode_cell({ r: rg.s.r, c: c })]).trim());
+  var norm = hdr.map(function(h){ return h.toLowerCase(); });
+  var find = function(exact, part){
+    var i = norm.indexOf(exact); if (i >= 0) return i;
+    if (part) for (var k = 0; k < norm.length; k++) if (norm[k].indexOf(part) >= 0) return k;
+    return -1;
+  };
+  var ci = find('id'), cm = find('modelo', 'modelo'), cx = find('imei', 'imei');
+  var missing = [];
+  if (ci < 0) missing.push('ID'); if (cm < 0) missing.push('Modelo'); if (cx < 0) missing.push('IMEI');
+  if (missing.length) throw new Error('Columnas faltantes: ' + missing.join(', ') + '. El archivo debe contener las columnas ID, Modelo e IMEI.');
+  var rows = [], skipped = 0;
+  for (var r = rg.s.r + 1; r <= rg.e.r; r++) {
+    var g = function(ix){ return imeiCellText(ws[XLSX.utils.encode_cell({ r: r, c: rg.s.c + ix })]).trim(); };
+    var o = { id: g(ci), modelo: g(cm), imei: g(cx) };
+    if (o.id || o.modelo || o.imei) rows.push(o); else skipped++;
+  }
+  return { rows: rows, skipped: skipped };
+}
+
+// Carga por etapas + publicación atómica. Si algo falla, se descarta la carga en curso
+// y el catálogo publicado anterior queda intacto en Supabase.
+async function imeiCatUpload(rows, fileName, source, onProgress) {
+  if (!rows.length) throw new Error('El archivo no contiene registros válidos.');
+  if (rows.length > IMEI_CAT.maxRecords) throw new Error('El archivo supera el máximo de ' + IMEI_CAT.maxRecords.toLocaleString('es-MX') + ' registros.');
+  var long = rows.findIndex(function(o){ return o.id.length > 255 || o.modelo.length > 255 || o.imei.length > 255; });
+  if (long >= 0) throw new Error('El registro ' + (long + 1) + ' tiene un valor de más de 255 caracteres.');
+  var sb = authClient(), versionId = null;
+  try {
+    var b = await sb.rpc(IMEI_CAT.rpc.begin, { p_file_name: fileName, p_expected_records: rows.length, p_source: source });
+    if (b.error) throw b.error;
+    versionId = Array.isArray(b.data) ? b.data[0] : b.data;
+    for (var i = 0; i < rows.length; i += IMEI_CAT.chunkSize) {
+      var chunk = rows.slice(i, i + IMEI_CAT.chunkSize).map(function(o, k){
+        return { n: i + k + 1, id: o.id, modelo: o.modelo, imei: o.imei };
+      });
+      var a = await sb.rpc(IMEI_CAT.rpc.append, { p_version_id: versionId, p_rows: chunk });
+      if (a.error) throw a.error;
+      if (onProgress) onProgress(Math.min(i + chunk.length, rows.length), rows.length);
+    }
+    var p = await sb.rpc(IMEI_CAT.rpc.publish, { p_version_id: versionId });
+    if (p.error) throw p.error;
+    var meta = imeiCatMetaFrom(Array.isArray(p.data) ? p.data[0] : p.data);
+    if (!meta || meta.records !== rows.length) throw new Error('IMEI_INCONSISTENT');
+    return meta;
+  } catch (e) {
+    if (versionId) { try { await sb.rpc(IMEI_CAT.rpc.discard, { p_version_id: versionId }); } catch (_) {} }
+    throw e;
+  }
+}
+
+function imeiFmtDate(iso) {
+  if (!iso) return '—';
+  var d = new Date(iso);
+  return d.toLocaleDateString('es-MX',{day:'2-digit',month:'2-digit',year:'numeric'}) + ' ' +
+         d.toLocaleTimeString('es-MX',{hour:'2-digit',minute:'2-digit'});
+}
+
+// ── 6a. Panel de Administrador: tarjeta IMEI (metadatos centrales) ──
+function imeiAdminMsg(text, kind) {
+  var el = document.getElementById('imeiAdminMsg'); if (!el) return;
+  el.textContent = text || '';
+  el.className = 'imei-admin-msg' + (text ? ' show ' + (kind || 'info') : '');
+}
+
+async function imeiAdminRefresh() {
+  var meta = null, failed = null;
+  try { meta = await imeiCatInfo(); } catch (e) { failed = e; }
+  _imeiCatMeta = meta;
+  var statusEl = document.getElementById('maestroStatus-imei');
+  if (failed) {
+    if (statusEl) {
+      statusEl.className = 'maestro-status err';
+      statusEl.innerHTML = '<span class="maestro-status-dot"></span>No se pudo consultar el catálogo central';
+    }
+    var metaEl = document.getElementById('maestroMeta-imei'); if (metaEl) metaEl.innerHTML = '';
+    var del = document.getElementById('maestroDelBtn-imei'); if (del) del.style.display = 'none';
+    imeiAdminMsg(imeiCatErrorText(failed), 'err');
+    imeiMigrateRender(null);
+    return { meta: null, error: failed };
+  }
+  adminUpdateCard('imei', meta ? { status:'ok', fileName: meta.fileName, records: meta.records,
+                                   uploadedAt: meta.updatedAt, uploadedBy: meta.updatedBy } : null);
+  if (!meta) await imeiMigrateCheck(); else imeiMigrateRender(null);
+  return { meta: meta, error: null };
+}
+
+// Limpia el catálogo IMEI heredado de IndexedDB (data_imei y metadatos «imei»), solo si Supabase
+// confirma que la versión vigente es exactamente la recién publicada. No toca data_reno ni data_acc.
+async function imeiLocalClearAfterPublish(meta) {
+  var check = await imeiCatInfo();
+  if (!check || check.versionId !== meta.versionId || check.records !== meta.records) throw new Error('IMEI_INCONSISTENT');
+  var db = await adminDbReady();
+  await db.data_imei.clear();
+  await db.maestros.delete('imei');
+}
+
+async function imeiAdminUpload(file) {
+  if (_imeiAdminBusy) return;
+  _imeiAdminBusy = true;
+  imeiAdminMsg('');
+  setToast(true, 'Procesando ' + file.name + '...');
+  var n = 0;
+  try {
+    if (typeof XLSX === 'undefined') throw new Error('Librería XLSX no disponible.');
+    var buf = await file.arrayBuffer();
+    var wb = XLSX.read(new Uint8Array(buf), { type:'array', cellDates:false, cellNF:true });   // cellNF: formato de cada celda
+    if (!wb.SheetNames || !wb.SheetNames.length) throw new Error('El archivo no contiene hojas de cálculo.');
+    var parsed = imeiSheetRows(wb.Sheets[wb.SheetNames[0]]);
+    n = parsed.rows.length;
+    if (!n) throw new Error('El archivo no contiene registros válidos.');
+    var meta = await imeiCatUpload(parsed.rows, file.name, 'excel', function(done, total){
+      setToast(true, 'Enviando catálogo IMEI a Supabase... ' + done.toLocaleString('es-MX') + ' / ' + total.toLocaleString('es-MX'));
+    });
+    // El catálogo central sustituye al local heredado: se limpia tras confirmar la publicación.
+    // Si la limpieza falla, la carga central sigue siendo válida (solo se avisa en consola).
+    try { await imeiLocalClearAfterPublish(meta); }
+    catch (ce) { console.warn('[IMEI] No se limpió el catálogo local heredado:', ce); }
+    await logAudit('imei', file.name, meta.records, 'ok', null);
+    await adminLoadState();
+    var extra = parsed.skipped ? ' Se omitieron ' + parsed.skipped.toLocaleString('es-MX') + ' filas vacías.' : '';
+    imeiAdminMsg('Catálogo IMEI actualizado en Supabase: ' + meta.records.toLocaleString('es-MX') + ' registros de ' + meta.fileName + '.' + extra, 'ok');
+    setToast(true, '✓ ' + file.name + ' cargado correctamente (' + meta.records.toLocaleString('es-MX') + ' registros).');
+    setTimeout(function(){ setToast(false); }, 4000);
+  } catch (err) {
+    console.error('[IMEI] Upload error:', err);
+    var msg = (err && /^(Columnas faltantes|El archivo|El registro|La hoja|Librería)/.test(err.message || '')) ? err.message : imeiCatErrorText(err);
+    await logAudit('imei', file.name, 0, 'error', msg);
+    await adminLoadState();
+    imeiAdminMsg(msg, 'err');
+    setToast(true, '✗ Error: ' + msg);
+    setTimeout(function(){ setToast(false); }, 6000);
+  } finally {
+    _imeiAdminBusy = false;
+  }
+}
+
+async function imeiAdminDelete() {
+  if (_imeiAdminBusy) return;
+  var meta = _imeiCatMeta;
+  var ok = await umConfirm('Eliminar catálogo IMEI',
+    '¿Eliminar el catálogo IMEI central' + (meta ? ' (' + meta.fileName + ', ' + meta.records.toLocaleString('es-MX') + ' registros)' : '') +
+    '? Ningún usuario podrá consultarlo hasta que se cargue uno nuevo.', 'Eliminar');
+  if (!ok) return;
+  _imeiAdminBusy = true;
+  try {
+    var r = await authClient().rpc(IMEI_CAT.rpc.remove);
+    if (r.error) throw r.error;
+    var n = Number(Array.isArray(r.data) ? r.data[0] : r.data) || 0;
+    await logAudit('imei', meta ? meta.fileName : '—', n, 'eliminado', null);
+    await adminLoadState();
+    imeiAdminMsg('Catálogo IMEI eliminado de Supabase (' + n.toLocaleString('es-MX') + ' registros).', 'ok');
+    setToast(true, 'Archivo eliminado correctamente.');
+    setTimeout(function(){ setToast(false); }, 3000);
+  } catch (e) {
+    console.error('[IMEI] Delete error:', e);
+    imeiAdminMsg(imeiCatErrorText(e), 'err');
+  } finally {
+    _imeiAdminBusy = false;
+  }
+}
+
+// ── 6b. Migración del catálogo guardado en IndexedDB (versión anterior) ──
+async function imeiLocalCatalog() {
+  var db = await adminDbReady();
+  var meta = await db.maestros.get('imei');
+  var raw = await db.data_imei.orderBy('id').toArray();
+  if (!raw.length) return null;
+  var rows = raw.map(function(r) {
+    var getCol = function(pat) {
+      var k = Object.keys(r).find(function(k){ return k !== 'id' && k !== 'mid' && pat.test(k.toLowerCase().trim()); });
+      return k ? String(r[k] == null ? '' : r[k]).trim() : '';
+    };
+    // Las filas guardadas conservan los encabezados originales del Excel. «id» es la clave de
+    // IndexedDB, salvo que el encabezado del Excel fuera exactamente «id» (entonces es el valor).
+    var idKey = Object.keys(r).find(function(k){ return k !== 'id' && k.toLowerCase().trim() === 'id'; }) || 'id';
+    return { id: String(r[idKey] == null ? '' : r[idKey]).trim(), modelo: getCol(/modelo/), imei: getCol(/imei/) };
+  }).filter(function(o){ return o.id || o.modelo || o.imei; });
+  if (!rows.length) return null;
+  return { fileName: (meta && meta.fileName) || 'catalogo_local.xlsx', rows: rows,
+           sci: rows.filter(function(o){ return /^\d(\.\d+)?E\+\d+$/i.test(o.imei); }).length };
+}
+
+async function imeiMigrateCheck() {
+  var local = null;
+  try { local = await imeiLocalCatalog(); } catch (e) { console.warn('[IMEI] IndexedDB no disponible:', e); }
+  imeiMigrateRender(local);
+}
+
+function imeiMigrateRender(local) {
+  _imeiLocalCat = local;
+  var box = document.getElementById('imeiMigrateBox'); if (!box) return;
+  if (!local) { box.style.display = 'none'; box.innerHTML = ''; return; }
+  box.style.display = '';
+  box.innerHTML =
+    '<div class="imei-migrate-title">Catálogo guardado solo en este navegador</div>' +
+    '<div class="imei-migrate-text">El catálogo central está vacío. Se encontró <strong>' + escHtml(local.fileName) + '</strong> con <strong>' +
+    local.rows.length.toLocaleString('es-MX') + '</strong> registros en este navegador.</div>' +
+    (local.sci ? '<div class="imei-migrate-warn">' + local.sci.toLocaleString('es-MX') + (local.sci === 1 ? ' IMEI está' : ' IMEI están') + ' en notación científica (p. ej. 3.52094E+14) por la versión anterior; se recomienda volver a cargar el Excel original en lugar de migrar.</div>' : '') +
+    '<button class="btn-maestro primary" id="imeiMigrateBtn" onclick="imeiMigrateRun()">⇪ Migrar a Supabase</button>';
+}
+
+async function imeiMigrateRun() {
+  var local = _imeiLocalCat;
+  if (!local || _imeiAdminBusy) return;
+  var ok = await umConfirm('Migrar catálogo IMEI a Supabase',
+    'Se migrará «' + local.fileName + '» con ' + local.rows.length.toLocaleString('es-MX') +
+    ' registros al catálogo central. Todos los usuarios autorizados lo consultarán desde Supabase. ' +
+    'Los datos locales se eliminarán de este navegador solo cuando la migración termine correctamente.', 'Migrar');
+  if (!ok) return;
+  _imeiAdminBusy = true;
+  imeiAdminMsg('');
+  var btn = document.getElementById('imeiMigrateBtn'); if (btn) btn.disabled = true;
+  try {
+    var meta = await imeiCatUpload(local.rows, local.fileName, 'migracion_local', function(done, total){
+      setToast(true, 'Migrando catálogo IMEI a Supabase... ' + done.toLocaleString('es-MX') + ' / ' + total.toLocaleString('es-MX'));
+    });
+    // Confirmación independiente en Supabase antes de borrar los datos locales.
+    if (meta.records !== local.rows.length) throw new Error('IMEI_INCONSISTENT');
+    await imeiLocalClearAfterPublish(meta);
+    await logAudit('imei', local.fileName + ' (migración local)', meta.records, 'ok', null);
+    await adminLoadState();
+    imeiAdminMsg('Migración completada: ' + meta.records.toLocaleString('es-MX') + ' registros de ' + local.fileName + ' ahora están en Supabase. Se eliminaron los datos locales de este navegador.', 'ok');
+    setToast(true, '✓ Catálogo IMEI migrado a Supabase (' + meta.records.toLocaleString('es-MX') + ' registros).');
+    setTimeout(function(){ setToast(false); }, 4000);
+  } catch (e) {
+    console.error('[IMEI] Migration error:', e);
+    var msg = imeiCatErrorText(e);
+    await logAudit('imei', local.fileName + ' (migración local)', 0, 'error', msg);
+    await adminLoadState();
+    imeiAdminMsg('La migración no se completó: ' + msg + ' Los datos locales se conservaron.', 'err');
+    setToast(false);
+  } finally {
+    _imeiAdminBusy = false;
+    var b2 = document.getElementById('imeiMigrateBtn'); if (b2) b2.disabled = false;
+  }
+}
+
+// ── 6c. Módulo «Identificar IMEI de las Unidades»: lectura central ──
+async function imeiLoadCatalog() {
+  var seq = ++_imeiCatLoadSeq;
+  var dash = document.getElementById('imeiDash');
+  var dz   = document.getElementById('imeiDz');
+  var fbar = document.getElementById('imeiFileBar');
+  var nb   = document.getElementById('imeiNoDataBanner');
+  var fnEl = document.getElementById('imeiFName');
+  var fiEl = document.getElementById('imeiFInfo');
+  if (dz) dz.style.display = 'none';   // sin carga de archivos en el módulo
+  imeiHideErr();
+  if (nb) nb.style.display = 'none';
+  if (fnEl) fnEl.textContent = 'Catálogo IMEI';
+  if (fiEl) fiEl.textContent = 'Cargando catálogo central...';
+  if (fbar) fbar.classList.add('show');
+  try {
+    var meta = await imeiCatInfo(), rows = null;
+    if (meta) {
+      try { rows = await imeiCatFetchAll(meta, function(done, total){
+        if (seq === _imeiCatLoadSeq && fiEl) fiEl.textContent = 'Cargando catálogo central... ' + done.toLocaleString('es-MX') + ' / ' + total.toLocaleString('es-MX');
+      }); }
+      catch (e) {                                   // el catálogo se reemplazó durante la lectura: un reintento
+        if (!/IMEI_INCONSISTENT/.test(e && e.message)) throw e;
+        meta = await imeiCatInfo();
+        rows = meta ? await imeiCatFetchAll(meta) : null;
+      }
+    }
+    if (seq !== _imeiCatLoadSeq) return;
+    _imeiCatMeta = meta;
+    if (!meta) {
+      imeiClearFromDB();
       return;
     }
-    // Hide no-data banner
-    var nb = document.getElementById('imeiNoDataBanner');
-    if (nb) nb.style.display = 'none';
-    // Load rows from DB
-    var rows = await db.data_imei.toArray();
-    _imeiData = rows.map(function(r) {
-      var keys = Object.keys(r).map(function(k){ return k.toLowerCase().trim(); });
-      var getCol = function(pat) {
-        var k = Object.keys(r).find(function(k){ return pat.test(k.toLowerCase().trim()); });
-        return k ? String(r[k]||'').trim() : '';
-      };
-      return {
-        id    : getCol(/^id$/),
-        modelo: getCol(/modelo/),
-        imei  : getCol(/imei/),
-      };
-    }).filter(function(r){ return r.id||r.modelo||r.imei; });
-
+    _imeiData = rows;
     _imeiFiltered = _imeiData.slice();
     _imeiPage = 1;
-    if (dz)   dz.style.display   = 'none';
-    if (fbar) fbar.classList.add('show');
-    var fnEl   = document.getElementById('imeiFName');
-    var fiEl   = document.getElementById('imeiFInfo');
+    var s = document.getElementById('imeiSearch');
+    if (s && s.value) { imeiFilter(); } else { imeiApplySort(); imeiRender(); }
     if (fnEl) fnEl.textContent = meta.fileName;
-    if (fiEl) fiEl.textContent = meta.records.toLocaleString('es-MX') +
-      ' registros · Cargado por Administrador';
+    if (fiEl) fiEl.textContent = meta.records.toLocaleString('es-MX') + ' registros · Actualizado ' +
+      imeiFmtDate(meta.updatedAt) + (meta.updatedBy ? ' por ' + meta.updatedBy : '');
     if (dash) dash.style.display = 'block';
-    imeiApplySort();
-    imeiRender();
-    imeiHideErr();
-  } catch(e) {
-    console.error('[IMEI from DB] error:', e);
+  } catch (e) {
+    if (seq !== _imeiCatLoadSeq) return;
+    console.error('[IMEI] Catálogo central:', e);
+    _imeiData = []; _imeiFiltered = [];
+    if (dash) dash.style.display = 'none';
+    if (fbar) fbar.classList.remove('show');
+    imeiShowErr(imeiCatErrorText(e));
   }
 }
 
