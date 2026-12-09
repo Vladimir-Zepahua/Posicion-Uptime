@@ -6663,6 +6663,16 @@ async function imeiAdminRefresh() {
   return { meta: meta, error: null };
 }
 
+// Limpia el catálogo IMEI heredado de IndexedDB (data_imei y metadatos «imei»), solo si Supabase
+// confirma que la versión vigente es exactamente la recién publicada. No toca data_reno ni data_acc.
+async function imeiLocalClearAfterPublish(meta) {
+  var check = await imeiCatInfo();
+  if (!check || check.versionId !== meta.versionId || check.records !== meta.records) throw new Error('IMEI_INCONSISTENT');
+  var db = await adminDbReady();
+  await db.data_imei.clear();
+  await db.maestros.delete('imei');
+}
+
 async function imeiAdminUpload(file) {
   if (_imeiAdminBusy) return;
   _imeiAdminBusy = true;
@@ -6680,6 +6690,10 @@ async function imeiAdminUpload(file) {
     var meta = await imeiCatUpload(parsed.rows, file.name, 'excel', function(done, total){
       setToast(true, 'Enviando catálogo IMEI a Supabase... ' + done.toLocaleString('es-MX') + ' / ' + total.toLocaleString('es-MX'));
     });
+    // El catálogo central sustituye al local heredado: se limpia tras confirmar la publicación.
+    // Si la limpieza falla, la carga central sigue siendo válida (solo se avisa en consola).
+    try { await imeiLocalClearAfterPublish(meta); }
+    catch (ce) { console.warn('[IMEI] No se limpió el catálogo local heredado:', ce); }
     await logAudit('imei', file.name, meta.records, 'ok', null);
     await adminLoadState();
     var extra = parsed.skipped ? ' Se omitieron ' + parsed.skipped.toLocaleString('es-MX') + ' filas vacías.' : '';
@@ -6779,12 +6793,9 @@ async function imeiMigrateRun() {
     var meta = await imeiCatUpload(local.rows, local.fileName, 'migracion_local', function(done, total){
       setToast(true, 'Migrando catálogo IMEI a Supabase... ' + done.toLocaleString('es-MX') + ' / ' + total.toLocaleString('es-MX'));
     });
-    // Confirmación independiente antes de borrar los datos locales.
-    var check = await imeiCatInfo();
-    if (!check || check.versionId !== meta.versionId || check.records !== local.rows.length) throw new Error('IMEI_INCONSISTENT');
-    var db = await adminDbReady();
-    await db.data_imei.clear();
-    await db.maestros.delete('imei');
+    // Confirmación independiente en Supabase antes de borrar los datos locales.
+    if (meta.records !== local.rows.length) throw new Error('IMEI_INCONSISTENT');
+    await imeiLocalClearAfterPublish(meta);
     await logAudit('imei', local.fileName + ' (migración local)', meta.records, 'ok', null);
     await adminLoadState();
     imeiAdminMsg('Migración completada: ' + meta.records.toLocaleString('es-MX') + ' registros de ' + local.fileName + ' ahora están en Supabase. Se eliminaron los datos locales de este navegador.', 'ok');

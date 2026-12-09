@@ -152,7 +152,7 @@ with sync_playwright() as p:
     upload(pg,XLSX_OK)
     st=store(pg); v,recs=pub(st)
     calls=rpcs(pg)
-    chk('carga: begin → 3 bloques → publish (carga por etapas) y relectura de metadatos',calls[-6:]==['begin_upload','append_rows','append_rows','append_rows','publish','catalog_info'],calls)
+    chk('carga: begin → 3 bloques → publish (carga por etapas), verificación y relectura de metadatos',calls[-7:]==['begin_upload','append_rows','append_rows','append_rows','publish','catalog_info','catalog_info'],calls)
     chk('carga: 2,345 registros publicados (filas vacías omitidas, duplicados conservados)',v and v['expected_records']==2345 and len(recs)==2345 and v['file_name']=='imei_carga_ok.xlsx' and v['uploaded_by_email']==ADM['email'] and v['source']=='excel',v)
     chk('texto: IMEI numérico de 15 dígitos sin notación científica',recs[0]['imei']=='352094081234567' and not any('E+' in r['imei'] for r in recs),recs[0])
     chk('texto: ceros a la izquierda (texto y número con formato 00000) e IMEI de 19 dígitos',[recs[0]['unit_id'],recs[1]['unit_id'],recs[2]['imei']]==['00077','00045','8612300000000001234'],recs[:3])
@@ -233,6 +233,39 @@ with sync_playwright() as p:
     pg.click('#imeiMigrateBtn'); confirm(pg); pg.wait_for_function("!_imeiAdminBusy",timeout=20000); pg.wait_for_timeout(600)
     m=amsg(pg)
     chk('migración fallida: datos locales conservados, catálogo central vacío y mensaje',m and m[0]=='err' and 'Los datos locales se conservaron' in m[1] and local_count(pg)==[1200,True] and store(pg)['versions']==[] and pg.evaluate("getComputedStyle(imeiMigrateBox).display")!='none',(m,local_count(pg)))
+    b.close()
+    # ── 9b. Carga de Excel con un catálogo local heredado en IndexedDB ──
+    def seed_reno(pg):
+        pg.evaluate("""async ()=>{const db=await adminDbReady();await db.data_reno.clear();await db.data_acc.clear();
+            await db.data_reno.bulkAdd([{mid:'reno',ID:'1',Unidad:'U1'},{mid:'reno',ID:'2',Unidad:'U2'}]);
+            await db.data_acc.bulkAdd([{mid:'acc',ID:'9',Unidad:'U9'}]);
+            await db.maestros.put({modulo:'reno',fileName:'reno_local.xlsx',records:2,uploadedAt:'2026-11-20T10:00:00Z',uploadedBy:'Administrador',status:'ok',error:null});
+            await db.maestros.put({modulo:'acc',fileName:'acc_local.xlsx',records:1,uploadedAt:'2026-11-20T10:00:00Z',uploadedBy:'Administrador',status:'ok',error:null});}""")
+    def others(pg): return pg.evaluate("""adminDbReady().then(db=>Promise.all([db.data_reno.count(),db.data_acc.count(),db.maestros.get('reno'),db.maestros.get('acc')]))
+        .then(([r,a,mr,ma])=>[r,a,mr&&mr.fileName,ma&&ma.fileName])""")
+    OTHERS=[2,1,'reno_local.xlsx','acc_local.xlsx']
+    b,pg,errs,cons=page(p,ADM,imeiCatalog=SEED); seed_local(pg); seed_reno(pg); open_admin(pg)
+    chk('carga con datos locales previos: estado inicial (IMEI local 1,200 y Renovaciones/Accesorios locales)',local_count(pg)==[1200,True] and others(pg)==OTHERS,(local_count(pg),others(pg)))
+    upload(pg,XLSX_SMALL)
+    cl=rpcs(pg); ip=len(cl)-1-cl[::-1].index('publish')
+    chk('carga exitosa: catálogo central publicado (3 registros)',len(pub(store(pg))[1])==3 and amsg(pg)[0]=='ok',amsg(pg))
+    chk('carga exitosa: se verifica la publicación en Supabase antes de limpiar',cl[ip+1:ip+2]==['catalog_info'],cl[ip-1:])
+    chk('carga exitosa: IMEI heredado eliminado de IndexedDB (data_imei y metadatos «imei»)',local_count(pg)==[0,False],local_count(pg))
+    chk('carga exitosa: data_reno, data_acc y sus metadatos intactos',others(pg)==OTHERS,others(pg))
+    pg.click('#maestroDelBtn-imei'); confirm(pg)
+    chk('tras eliminar el catálogo central ya no se ofrece migrar datos locales desactualizados',store(pg)['versions']==[] and pg.evaluate("getComputedStyle(imeiMigrateBox).display")=='none',pg.evaluate("imeiMigrateBox.textContent"))
+    chk('carga con datos locales: sin errores de JavaScript',not errs,errs)
+    b.close()
+    for fail,label in ((('append',2),'falla de red en el 2.º bloque'),(('publish',1),'falla al publicar'),(('begin',1),'falla al iniciar')):
+        b,pg,errs,cons=page(p,ADM,imeiCatalog=SEED,imeiFail={'rpc':fail[0],'call':fail[1]}); seed_local(pg); seed_reno(pg); open_admin(pg)
+        upload(pg,XLSX_OK)   # 2,345 registros: 3 bloques
+        chk(f'carga fallida ({label}): datos IMEI locales conservados íntegros',local_count(pg)==[1200,True] and pg.evaluate("adminDbReady().then(db=>db.data_imei.toArray()).then(a=>a[1].ID+'|'+a[1].IMEI)")=='L-0002|866000000000002' and amsg(pg)[0]=='err',(local_count(pg),amsg(pg)))
+        chk(f'carga fallida ({label}): catálogo central y Renovaciones/Accesorios sin cambios',len(pub(store(pg))[1])==2600 and others(pg)==OTHERS,(len(pub(store(pg))[1]),others(pg)))
+        b.close()
+    # Publicación correcta pero la comprobación posterior en Supabase falla → no se limpia el local
+    b,pg,errs,cons=page(p,ADM,imeiCatalog=SEED,imeiFail={'rpc':'info','call':2}); seed_local(pg); open_admin(pg)
+    upload(pg,XLSX_SMALL)
+    chk('publicación sin confirmación posterior: la carga central se informa correcta pero el IMEI local se conserva',len(pub(store(pg))[1])==3 and amsg(pg)[0]=='ok' and local_count(pg)==[1200,True],(amsg(pg),local_count(pg)))
     b.close()
     b,pg,errs,cons=page(p,ADM,imeiCatalog=SEED); seed_local(pg); open_admin(pg)
     chk('migración: no se ofrece si el catálogo central ya tiene datos (local intacto)',pg.evaluate("getComputedStyle(imeiMigrateBox).display")=='none' and local_count(pg)==[1200,True])
