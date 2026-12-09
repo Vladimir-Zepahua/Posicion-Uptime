@@ -8,6 +8,9 @@
    imeiFail:{rpc:'begin'|'append'|'publish'|'discard'|'remove'|'info', call:n, message?} (falla la n-ésima llamada),
    imeiReadError:bool, imeiMissing:bool (funciones/tabla IMEI no instaladas), imeiMaxRows (límite de filas por
    petición de PostgREST; por defecto 1000), imeiMutateDuringRead:bool (otro admin publica durante la lectura).
+   equipos:{techFile,unitsFile,publishedBy,publishedAt,tech:[{serie,imei,modelo,telefono,iccid}],units:[{economico,cliente,...}]}
+   (lote publicado inicial del catálogo de equipos), eqFail:{rpc:'iniciar'|'agregar'|'publicar'|'descartar'|'eliminar'|'info',
+   call:n}, eqMissing, eqReadError, eqMaxRows (por defecto 1000), eqMutateDuringRead.
    La sesión se guarda en localStorage para emular la persistencia de Supabase Auth entre recargas.
    La consulta a app_users emula RLS: solo devuelve la fila cuyo auth_user_id es el de la sesión. */
 (function(){
@@ -46,6 +49,7 @@
     };
     function from(table){
       if (table==='posicion_uptime_imei_records') return imeiFrom();
+      if (table==='posicion_uptime_equipos_tecnico' || table==='posicion_uptime_equipos_unidades') return eqFrom(table);
       var q={table:table,filters:[]};
       var b={ select:function(c){ q.select=c; return b; }, eq:function(c,v){ q.filters.push([c,v]); return b; },
         maybeSingle:function(){ calls.push({fn:'query',q:q});
@@ -140,6 +144,7 @@
     function rpc(name,params){
       calls.push({fn:'rpc',name:name,params:params});
       if (/^posicion_uptime_imei_/.test(name)) return imeiRpc(name,params||{});
+      if (/^posicion_uptime_equipos_/.test(name)) return eqRpc(name,params||{});
       var c=cfg();
       if (c.rpcError) return err('Failed to fetch','');
       if (c.rpcMissing) return err('Could not find the function public.'+name,'PGRST202');
@@ -209,6 +214,115 @@
         return Promise.resolve({data:out,error:null});
       }
       return b;
+    }
+    // ── Catálogo de equipos (emula la migración 20261210_catalogo_equipos.sql) ──
+    var EKEY='sb-mock-equipos';
+    var EQF={tecnico:['serie','imei','modelo','telefono','iccid'],
+             unidades:['economico','cliente','dispositivo_rastreo','producto','placas','vin','telefono','serie_satelital','imei_camara']};
+    function eqStore(){
+      try{ var v=localStorage.getItem(EKEY); if(v) return JSON.parse(v); }catch(e){}
+      var st={lotes:[],tecnico:{},unidades:{}}; eqSave(st);
+      if (cfg().equipos) { eqSeed(cfg().equipos); st=JSON.parse(localStorage.getItem(EKEY)); }
+      return st;
+    }
+    function eqSave(st){ try{ localStorage.setItem(EKEY,JSON.stringify(st)); }catch(e){} }
+    function eqRow(kind,o,i){ var r={fila:i+1}; EQF[kind].forEach(function(k){ r[k]=o[k]==null?'':String(o[k]); }); return r; }
+    function eqSeed(c){
+      var st; try{ st=JSON.parse(localStorage.getItem(EKEY))||{lotes:[],tecnico:{},unidades:{}}; }catch(e){ st={lotes:[],tecnico:{},unidades:{}}; }
+      st.lotes=st.lotes.filter(function(l){ if(l.estado==='publicado'){ delete st.tecnico[l.id]; delete st.unidades[l.id]; return false; } return true; });
+      var id='l-seed-'+Math.random().toString(36).slice(2,10), when=c.publishedAt||'2026-12-01T15:30:00Z';
+      st.lotes.push({id:id,estado:'publicado',archivo_tecnico:c.techFile||'tecnico.xlsx',registros_tecnico:c.tech.length,
+        archivo_unidades:c.unitsFile||'unidades.xlsx',registros_unidades:c.units.length,cargado_por:'seed',
+        cargado_por_email:c.publishedBy||'ana.admin@tecnomotum.com',creado_en:when,publicado_en:when});
+      st.tecnico[id]=c.tech.map(function(o,i){ return eqRow('tecnico',o,i); });
+      st.unidades[id]=c.units.map(function(o,i){ return eqRow('unidades',o,i); });
+      eqSave(st);
+    }
+    function eqFrom(table){
+      var kind=table==='posicion_uptime_equipos_tecnico'?'tecnico':'unidades';
+      var q={table:table,filters:[],order:null,range:null};
+      var b={ select:function(c){ q.select=c; return b; }, eq:function(c,v){ q.filters.push([c,v]); return b; },
+        order:function(c,o){ q.order=[c,!o||o.ascending!==false]; return b; }, range:function(a,z){ q.range=[a,z]; return b; },
+        then:function(res,rej){ return run().then(res,rej); } };
+      function run(){
+        calls.push({fn:'eqSelect',q:JSON.parse(JSON.stringify(q))});
+        var c=cfg();
+        if (c.eqMissing) return Promise.resolve({data:null,error:{message:'Could not find the table public.'+table+' in the schema cache',code:'PGRST205'}});
+        if (c.eqReadError) return Promise.resolve({data:null,error:{message:'Failed to fetch',code:''}});
+        if (!load()) return Promise.resolve({data:null,error:{message:'permission denied for table '+table,code:'42501'}});
+        if (c.eqMutateDuringRead && kind==='unidades' && !window.__eqMutated){   // otro administrador publica entre la lectura de ambos archivos
+          window.__eqMutated=true;
+          eqSeed({techFile:'tecnico_nuevo.xlsx',unitsFile:'unidades_nuevo.xlsx',publishedBy:'otro.admin@tecnomotum.com',
+                  tech:[{serie:'NV-1',imei:'1'}],units:[{cliente:'Cliente Nuevo',dispositivo_rastreo:'NV-1'}]});
+        }
+        var st=eqStore(), pub=st.lotes.find(function(l){ return l.estado==='publicado'; }), role=curRole();
+        var rows=(pub && ['superadmin','admin','user'].indexOf(role)>=0) ? (st[kind][pub.id]||[]) : [];
+        rows=rows.filter(function(){ return q.filters.every(function(f){ return f[0]!=='lote_id' || String(pub.id)===String(f[1]); }); });
+        if (q.order) rows=rows.slice().sort(function(a,z){ return (a[q.order[0]]-z[q.order[0]])*(q.order[1]?1:-1); });
+        var max=c.eqMaxRows||1000, a=q.range?q.range[0]:0, z=q.range?q.range[1]:rows.length-1;
+        var out=rows.slice(a,Math.min(z+1,a+max)).map(function(r){ return Object.assign({},r); });
+        return Promise.resolve({data:out,error:null});
+      }
+      return b;
+    }
+    var eqCalls={};
+    function eqInfoRow(l){ return {lote_id:l.id,archivo_tecnico:l.archivo_tecnico,registros_tecnico:l.registros_tecnico,
+      archivo_unidades:l.archivo_unidades,registros_unidades:l.registros_unidades,publicado_en:l.publicado_en,publicado_por:l.cargado_por_email}; }
+    function eqRpc(name,p){
+      var c=cfg(), short=name.replace('posicion_uptime_equipos_','');
+      eqCalls[short]=(eqCalls[short]||0)+1;
+      if (c.eqMissing) return err('Could not find the function public.'+name,'PGRST202');
+      if (c.eqFail && c.eqFail.rpc===short && eqCalls[short]===(c.eqFail.call||1)) return err(c.eqFail.message||'Failed to fetch','');
+      if (!load()) return err('permission denied for function '+name,'42501');
+      var role=curRole(), uid=load().user.id, st=eqStore(), admin=role==='admin'||role==='superadmin';
+      if (short==='info'){
+        if (['superadmin','admin','user'].indexOf(role)<0) return err('PU_NOT_AUTHORIZED','42501');
+        return Promise.resolve({data:st.lotes.filter(function(l){ return l.estado==='publicado'; }).map(eqInfoRow),error:null});
+      }
+      if (!admin) return err('PU_NOT_AUTHORIZED','42501');
+      var me=appTable().find(function(x){ return x.auth_user_id===uid; });
+      if (short==='iniciar'){
+        var f1=String(p.p_archivo_tecnico||'').trim(), f2=String(p.p_archivo_unidades||'').trim(), n1=p.p_registros_tecnico, n2=p.p_registros_unidades;
+        if (!f1||!f2||f1.length>255||f2.length>255||!Number.isInteger(n1)||!Number.isInteger(n2)||n1<1||n2<1||n1>200000||n2>200000) return err('PU_EQUIPOS_INVALID_UPLOAD','22023');
+        st.lotes=st.lotes.filter(function(l){ if(l.estado==='preparacion'&&l.cargado_por===uid){ delete st.tecnico[l.id]; delete st.unidades[l.id]; return false; } return true; });
+        var id='l-'+Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+        st.lotes.push({id:id,estado:'preparacion',archivo_tecnico:f1,registros_tecnico:n1,archivo_unidades:f2,registros_unidades:n2,
+          cargado_por:uid,cargado_por_email:me.email,creado_en:new Date().toISOString(),publicado_en:null});
+        st.tecnico[id]=[]; st.unidades[id]=[]; eqSave(st); return Promise.resolve({data:id,error:null});
+      }
+      var l=st.lotes.find(function(x){ return x.id===p.p_lote_id && x.estado==='preparacion' && x.cargado_por===uid; });
+      if (short==='agregar'){
+        if (!l) return err('PU_EQUIPOS_UPLOAD_NOT_FOUND','P0002');
+        var kind=p.p_tipo, rows=p.p_registros;
+        if (['tecnico','unidades'].indexOf(kind)<0 || !Array.isArray(rows) || rows.length<1 || rows.length>2000) return err('PU_EQUIPOS_INVALID_ROWS','22023');
+        var max=kind==='tecnico'?l.registros_tecnico:l.registros_unidades, cur=st[kind][l.id], seen={}, add=[];
+        cur.forEach(function(r){ seen[r.fila]=1; });
+        for (var i=0;i<rows.length;i++){
+          var e=rows[i], n=Number(e.n), r={fila:n}, any=false, long=false;
+          EQF[kind].forEach(function(k){ var v=e[k]==null?'':String(e[k]); r[k]=v; if(v.trim()) any=true; if(v.length>500) long=true; });
+          if (!Number.isInteger(n)||n<1||n>max||seen[n]||!any||long) return err('PU_EQUIPOS_INVALID_ROWS','22023');
+          seen[n]=1; add.push(r);
+        }
+        st[kind][l.id]=cur.concat(add); eqSave(st); return Promise.resolve({data:add.length,error:null});
+      }
+      if (short==='publicar'){
+        if (!l) return err('PU_EQUIPOS_UPLOAD_NOT_FOUND','P0002');
+        if (st.tecnico[l.id].length!==l.registros_tecnico || st.unidades[l.id].length!==l.registros_unidades) return err('PU_EQUIPOS_INCOMPLETE','22023');
+        st.lotes=st.lotes.filter(function(x){ if(x.estado==='publicado'){ delete st.tecnico[x.id]; delete st.unidades[x.id]; return false; } return true; });
+        l.estado='publicado'; l.publicado_en=new Date().toISOString(); eqSave(st);
+        return Promise.resolve({data:[eqInfoRow(l)],error:null});
+      }
+      if (short==='descartar'){
+        if (!l) return Promise.resolve({data:false,error:null});
+        st.lotes=st.lotes.filter(function(x){ return x!==l; }); delete st.tecnico[l.id]; delete st.unidades[l.id]; eqSave(st);
+        return Promise.resolve({data:true,error:null});
+      }
+      if (short==='eliminar'){
+        var pub=st.lotes.find(function(x){ return x.estado==='publicado'; }), n2=pub?pub.registros_tecnico+pub.registros_unidades:0;
+        if (pub){ st.lotes=st.lotes.filter(function(x){ return x!==pub; }); delete st.tecnico[pub.id]; delete st.unidades[pub.id]; eqSave(st); }
+        return Promise.resolve({data:n2,error:null});
+      }
+      return err('Could not find the function public.'+name,'PGRST202');
     }
     return {auth:auth, from:from, rpc:rpc};
   }

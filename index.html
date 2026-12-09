@@ -1130,12 +1130,53 @@ td{padding:10px 16px}
   }
   .btn-maestro.danger:hover { background:rgba(192,40,60,.08); }
   .btn-maestro:disabled { opacity:.4;cursor:not-allowed; }
-  /* Catálogo IMEI central: aviso de migración y mensajes */
-  .imei-migrate { border:1px dashed rgba(0,91,187,.5);background:rgba(0,91,187,.08);border-radius:10px;padding:12px 14px;margin:0 0 12px;font-size:11px;line-height:1.55;color:var(--txt);display:flex;flex-direction:column;gap:8px;align-items:flex-start; }
-  .imei-migrate-title { font-weight:700;font-size:12px; }
-  .imei-migrate-text { color:var(--mut); }
-  .imei-migrate-text strong { color:var(--txt); }
-  .imei-migrate-warn { color:#e0a030;font-size:10.5px; }
+  /* Identificación de Equipos e IMEI: panel (dos archivos) y tarjetas de resultados */
+  .eq-admin { grid-column: 1 / -1; }
+  .eq-slots { display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:0 0 12px; }
+  .eq-slot { border:1px solid var(--brd);border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;gap:6px;min-width:0;background:rgba(0,91,187,.04); }
+  .eq-slot-title { font-size:12px;font-weight:700; }
+  .eq-slot-cols { font-size:10px;color:var(--mut);line-height:1.5; }
+  .eq-slot-row { display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0; }
+  .eq-slot-name { font-size:11.5px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0; }
+  .eq-slot-recs { font-size:11px;color:var(--mut); }
+  .eq-slot .btn-maestro { align-self:flex-start; }
+  .eq-state { font-size:10px;font-weight:700;border-radius:20px;padding:2px 9px;white-space:nowrap;flex-shrink:0; }
+  .eq-state.pending { background:rgba(128,128,128,.15);color:var(--mut); }
+  .eq-state.ok  { background:rgba(22,160,100,.15);color:#2fbf80; }
+  .eq-state.err { background:rgba(192,40,60,.16);color:#ff6b7a; }
+  .eq-summary { border:1px solid var(--brd);border-radius:10px;padding:10px 14px;margin:0 0 12px;font-size:11px;line-height:1.6; }
+  .eq-sum-title { font-weight:700;font-size:12px;margin-bottom:4px; }
+  .eq-summary ul { margin:0;padding-left:18px; }
+  .eq-summary li.ok { color:#2fbf80; } .eq-summary li.err { color:#ff6b7a; }
+  .eq-summary li.warn { color:#e0a030; } .eq-summary li.pend { color:var(--mut); }
+  .eq-controls { flex-wrap:wrap;gap:10px; }
+  .eq-controls .imei-search-wrap { flex:1 1 320px;min-width:0; }
+  .eq-controls .imei-stats { margin-left:auto;white-space:nowrap;padding-right:6px; }
+  .eq-sort { display:flex;align-items:center;gap:6px;font-size:11px;color:var(--mut); }
+  .eq-sort select, .eq-sort-dir { background:var(--sur2);color:var(--txt);border:1px solid var(--brd);border-radius:8px;padding:7px 10px;font-size:11.5px;font-family:inherit;cursor:pointer; }
+  .eq-results { display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:14px;margin-bottom:14px; }
+  .eq-res { background:rgba(13,26,58,.78);border:1px solid rgba(0,120,255,.22);border-radius:14px;padding:16px 18px;min-width:0; }
+  .eq-res-n { font-size:10px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#7fb3ff;margin-bottom:8px; }
+  .eq-client { font-size:19px;font-weight:800;line-height:1.25;margin:2px 0 12px;color:#fff;overflow-wrap:anywhere; }
+  .eq-client.eq-none { color:var(--mut);font-weight:600; }
+  .eq-grid { display:grid;grid-template-columns:1fr 1fr;gap:8px 14px; }
+  .eq-f { min-width:0; }
+  .eq-f-h { font-size:9.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:rgba(255,255,255,.5); }
+  .eq-f-v { font-size:12.5px;font-weight:600;color:#fff;overflow-wrap:anywhere;font-variant-numeric:tabular-nums; }
+  .eq-f-v.eq-none { color:rgba(255,255,255,.35);font-weight:400; }
+  .eq-div { height:1px;background:rgba(255,255,255,.1);margin:12px 0; }
+  .eq-res mark.imei-hl { background:#ffd54a !important;color:#14181f !important;border-radius:3px;padding:0 2px; }
+  .eq-noresults { grid-column:1/-1;text-align:center;padding:40px 16px;color:var(--mut);font-size:12px; }
+  .eq-noresults svg { width:34px;height:34px;opacity:.5;margin-bottom:8px; }
+  .eq-pagination { border:1px solid var(--brd);border-radius:12px; }
+  .eq-pagination:empty { display:none; }
+  @media(max-width:700px){
+    .eq-slots { grid-template-columns:1fr; }
+    .eq-results { grid-template-columns:1fr; }
+    .eq-res { padding:14px; }
+    .eq-client { font-size:17px; }
+    .eq-sort { width:100%; } .eq-sort select { flex:1;min-width:0; }
+  }
   .imei-admin-msg { display:none;font-size:11px;line-height:1.5;border-radius:8px;padding:8px 12px;margin:0 0 12px; }
   .imei-admin-msg.show { display:block; }
   .imei-admin-msg.ok   { background:rgba(22,160,100,.12);color:#2fbf80; }
@@ -1744,7 +1785,7 @@ td{padding:10px 16px}
       </button>
       <button class="home-menu-btn active-option"
               onclick="homeOpenModule('imei')">
-        Identificar IMEI de las Unidades
+        Identificación de Equipos e IMEI
       </button>
       <button class="home-menu-btn disabled"
               title="Próximamente — el archivo maestro se configura desde Administrador">
@@ -2178,7 +2219,7 @@ td{padding:10px 16px}
   <div class="module-header">
     <div class="module-header-left">
       <span class="module-badge"><span class="module-badge-dot"></span>Módulo activo</span>
-      <span class="module-title">Identificar IMEI de las Unidades</span>
+      <span class="module-title">Identificación de Equipos e IMEI</span>
     </div>
     <button class="btn-back-home" onclick="homeReturn()">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M19 12H5M12 5l-7 7 7 7"/></svg>
@@ -2202,26 +2243,29 @@ td{padding:10px 16px}
   </div>
   <div class="imei-err-box" id="imeiErrBox" style="display:none"><span>⚠️</span><span id="imeiErrMsg"></span></div>
   <div id="imeiDash" style="display:none">
-    <div class="imei-controls">
+    <div class="imei-controls eq-controls">
       <div class="imei-search-wrap">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
-        <input class="imei-search" type="text" id="imeiSearch" placeholder="Buscar por ID, Modelo o IMEI..." oninput="imeiFilter()">
+        <input class="imei-search" type="text" id="imeiSearch" placeholder="Buscar por SERIE, IMEI, Cliente, # Económico, Placas, VIN..." oninput="imeiFilter()" autocomplete="off">
+      </div>
+      <div class="eq-sort">
+        <label for="eqSortSel">Ordenar por</label>
+        <select id="eqSortSel" onchange="eqSortChange()">
+          <option value="u.cliente">Cliente</option>
+          <option value="u.economico"># Económico</option>
+          <option value="t.serie">SERIE</option>
+          <option value="t.imei">IMEI</option>
+          <option value="t.modelo">MODELO</option>
+          <option value="u.placas">Placas</option>
+          <option value="u.vin">VIN</option>
+          <option value="u.producto">Producto</option>
+        </select>
+        <button type="button" class="eq-sort-dir" id="eqSortDirBtn" onclick="eqSortToggle()" data-dir="asc">↑ Ascendente</button>
       </div>
       <span class="imei-stats" id="imeiStats"></span>
     </div>
-    <div class="imei-table-wrap">
-      <div class="imei-table-scroll">
-        <table class="imei-table" id="imeiTable">
-          <thead><tr>
-            <th onclick="imeiSort('id')" data-col="id">ID <span class="sort-arrow"></span></th>
-            <th onclick="imeiSort('modelo')" data-col="modelo">Modelo <span class="sort-arrow"></span></th>
-            <th onclick="imeiSort('imei')" data-col="imei">IMEI <span class="sort-arrow"></span></th>
-          </tr></thead>
-          <tbody id="imeiTbody"></tbody>
-        </table>
-      </div>
-      <div class="imei-pagination" id="imeiPagination"></div>
-    </div>
+    <div class="eq-results" id="eqResults"></div>
+    <div class="imei-pagination eq-pagination" id="imeiPagination"></div>
   </div>
 </div><!-- /tab-imei -->
 
@@ -2247,18 +2291,36 @@ td{padding:10px 16px}
   </div>
   <div class="sec-lbl">Archivos Maestros</div>
   <div class="maestro-grid">
-    <div class="maestro-card" id="maestroCard-imei">
+    <div class="maestro-card eq-admin" id="maestroCard-imei">
       <div class="maestro-card-hdr"><div class="maestro-card-ico" style="background:rgba(0,91,187,.1)">🔍</div>
-        <div><div class="maestro-card-title">IMEI de las Unidades</div><div class="maestro-card-sub">Columnas: ID · Modelo · IMEI · Catálogo central (Supabase)</div></div></div>
-      <div class="maestro-status empty" id="maestroStatus-imei"><span class="maestro-status-dot"></span>Sin archivo cargado</div>
+        <div><div class="maestro-card-title">Identificación de Equipos e IMEI</div><div class="maestro-card-sub">Dos archivos publicados juntos · Catálogo central (Supabase)</div></div></div>
+      <div class="maestro-status empty" id="maestroStatus-imei"><span class="maestro-status-dot"></span>Sin versión publicada</div>
       <div class="maestro-meta" id="maestroMeta-imei"></div>
-      <div class="imei-migrate" id="imeiMigrateBox" style="display:none"></div>
+      <div class="eq-slots">
+        <div class="eq-slot" id="eqSlot-tecnico">
+          <div class="eq-slot-title">Archivo 1: Catálogo técnico de equipos</div>
+          <div class="eq-slot-cols">SERIE · IMEI · MODELO · TELEFONO · ICCID</div>
+          <div class="eq-slot-row"><span class="eq-slot-name" id="eqName-tecnico">Sin archivo seleccionado</span><span class="eq-state pending" id="eqState-tecnico">Pendiente</span></div>
+          <div class="eq-slot-recs" id="eqRecs-tecnico">—</div>
+          <button class="btn-maestro" onclick="eqPick('tecnico')">⬆ Seleccionar Excel</button>
+          <input type="file" accept=".xlsx,.xls" id="eqInput-tecnico" style="display:none" onchange="eqFileSelected(event,'tecnico')">
+        </div>
+        <div class="eq-slot" id="eqSlot-unidades">
+          <div class="eq-slot-title">Archivo 2: Relación de unidades y clientes</div>
+          <div class="eq-slot-cols"># Económico · Cliente · Dispositivo de rastreo principal · Producto · Placas · VIN · Teléfono · Número de serie satelital · IMEI Cámara</div>
+          <div class="eq-slot-row"><span class="eq-slot-name" id="eqName-unidades">Sin archivo seleccionado</span><span class="eq-state pending" id="eqState-unidades">Pendiente</span></div>
+          <div class="eq-slot-recs" id="eqRecs-unidades">—</div>
+          <button class="btn-maestro" onclick="eqPick('unidades')">⬆ Seleccionar Excel</button>
+          <input type="file" accept=".xlsx,.xls" id="eqInput-unidades" style="display:none" onchange="eqFileSelected(event,'unidades')">
+        </div>
+      </div>
+      <div class="eq-summary" id="eqSummary" style="display:none"></div>
       <div class="imei-admin-msg" id="imeiAdminMsg" role="status" aria-live="polite"></div>
       <div class="maestro-actions">
-        <button class="btn-maestro primary" onclick="maestroUpload('imei')">⬆ Cargar archivo</button>
+        <button class="btn-maestro primary" id="eqPublishBtn" onclick="eqPublish()" disabled>⇪ Publicar versión</button>
+        <button class="btn-maestro ghost" id="eqClearBtn" onclick="eqClearSelection()" style="display:none">Limpiar selección</button>
         <button class="btn-maestro danger" id="maestroDelBtn-imei" onclick="maestroDelete('imei')" style="display:none">🗑 Eliminar</button>
       </div>
-      <input type="file" accept=".xlsx,.xls" id="maestroInput-imei" style="display:none" onchange="maestroFileSelected(event,'imei')">
     </div>
     <div class="maestro-card" id="maestroCard-reno">
       <div class="maestro-card-hdr"><div class="maestro-card-ico" style="background:rgba(190,130,20,.1)">🔄</div>
@@ -5865,7 +5927,7 @@ function homeOpenModule(module) {
       if (!pane) return;
       if (pane.id === 'tab-pos')    el.textContent = 'Uptime del Dia';
       if (pane.id === 'tab-uptime') el.textContent = 'Uptime Mensual';
-      if (pane.id === 'tab-imei')   el.textContent = 'Identificar IMEI de las Unidades';
+      if (pane.id === 'tab-imei')   el.textContent = 'Identificación de Equipos e IMEI';
     });
   }, 280);
 }
@@ -6060,137 +6122,120 @@ function imeiProcess(raw, file){
   document.getElementById('imeiDash').style.display = 'block';
 }
 
-// ── Search / filter ──────────────────────────────────────────────
+// ── Search / filter (Identificación de Equipos e IMEI) ───────────
+// Búsqueda dinámica en todos los campos de ambos archivos; cada resultado conserva
+// los datos completos del equipo y de la unidad relacionada.
 function imeiFilter(){
   var q = (document.getElementById('imeiSearch').value || '').toLowerCase().trim();
-  if (!q){
-    _imeiFiltered = _imeiData.slice();
-  } else {
-    _imeiFiltered = _imeiData.filter(function(r){
-      return r.id.toLowerCase().includes(q)     ||
-             r.modelo.toLowerCase().includes(q) ||
-             r.imei.toLowerCase().includes(q);
-    });
-  }
-  _imeiPage = 1;
+  _eqFiltered = q ? _eqResults.filter(function(r){ return r.text.indexOf(q) >= 0; }) : _eqResults.slice();
+  _eqPage = 1;
   imeiApplySort();
   imeiRender();
 }
 
 // ── Sort ─────────────────────────────────────────────────────────
-function imeiSort(col){
-  if (_imeiSortCol === col) _imeiSortDir *= -1;
-  else { _imeiSortCol = col; _imeiSortDir = 1; }
-  // Update header classes
-  document.querySelectorAll('.imei-table thead th').forEach(function(th){
-    th.classList.remove('asc','desc');
-    if (th.dataset.col === col) th.classList.add(_imeiSortDir===1?'asc':'desc');
-  });
+function imeiSort(key){
+  if (key === _eqSortKey) _eqSortDir *= -1; else { _eqSortKey = key; _eqSortDir = 1; }
+  var sel = document.getElementById('eqSortSel'); if (sel) sel.value = _eqSortKey;
   imeiApplySort();
   imeiRender();
 }
+function eqSortChange(){
+  var sel = document.getElementById('eqSortSel'); _eqSortKey = sel.value; _eqSortDir = 1;
+  imeiApplySort(); imeiRender();
+}
+function eqSortToggle(){ _eqSortDir *= -1; imeiApplySort(); imeiRender(); }
 
 function imeiApplySort(){
-  var col = _imeiSortCol, dir = _imeiSortDir;
-  _imeiFiltered.sort(function(a,b){
-    var av = a[col]||'', bv = b[col]||'';
-    // Numeric sort for id and imei if both look numeric
-    var an = parseFloat(av), bn = parseFloat(bv);
-    if (!isNaN(an) && !isNaN(bn)) return dir*(an-bn);
-    return dir * av.localeCompare(bv, 'es', {sensitivity:'base'});
+  var p = _eqSortKey.split('.'), side = p[0], k = p[1], dir = _eqSortDir;
+  _eqFiltered.sort(function(a, b){
+    var ar = side === 't' ? a.t : a.u, br = side === 't' ? b.t : b.u;
+    var av = ar ? String(ar[k]).trim() : '', bv = br ? String(br[k]).trim() : '';
+    if (!av && !bv) return a.ord - b.ord;
+    if (!av) return 1;                     // vacíos al final
+    if (!bv) return -1;
+    var c = av.localeCompare(bv, 'es', { sensitivity:'base', numeric:true });
+    return c ? dir * c : a.ord - b.ord;
   });
+  var btn = document.getElementById('eqSortDirBtn');
+  if (btn) { btn.textContent = dir === 1 ? '↑ Ascendente' : '↓ Descendente'; btn.setAttribute('data-dir', dir === 1 ? 'asc' : 'desc'); }
 }
 
-// ── Render table + pagination ─────────────────────────────────────
+// ── Render: una tarjeta por resultado + paginación ─────────────────
 function imeiRender(){
-  var total   = _imeiFiltered.length;
-  var pages   = Math.max(1, Math.ceil(total / _imeiPageSize));
-  _imeiPage   = Math.min(_imeiPage, pages);
-  var start   = (_imeiPage-1) * _imeiPageSize;
-  var slice   = _imeiFiltered.slice(start, start + _imeiPageSize);
-  var q       = (document.getElementById('imeiSearch').value||'').toLowerCase().trim();
+  var total = _eqFiltered.length, size = EQ.cardsPerPage;
+  var pages = Math.max(1, Math.ceil(total / size));
+  _eqPage = Math.min(_eqPage, pages);
+  var start = (_eqPage - 1) * size, slice = _eqFiltered.slice(start, start + size);
+  var q = (document.getElementById('imeiSearch').value || '').toLowerCase().trim();
+  var one = function(n){ return n === 1 ? ' resultado' : ' resultados'; };
+  document.getElementById('imeiStats').innerHTML = q
+    ? '<strong>' + total.toLocaleString('es-MX') + '</strong>' + one(total) + ' de ' + _eqResults.length.toLocaleString('es-MX')
+    : '<strong>' + total.toLocaleString('es-MX') + '</strong>' + one(total);
 
-  // Stats
-  var statsEl = document.getElementById('imeiStats');
-  if (q){
-    statsEl.innerHTML = '<strong>' + total + '</strong> coincidencias de ' + _imeiData.length + ' registros';
-  } else {
-    statsEl.innerHTML = '<strong>' + total + '</strong> registros totales';
+  function escH(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+  function hl(text){
+    text = String(text == null ? '' : text);
+    if (!q) return escH(text);
+    var low = text.toLowerCase(), out = '', i = 0, j;
+    while ((j = low.indexOf(q, i)) >= 0) {
+      out += escH(text.slice(i, j)) + '<mark class="imei-hl">' + escH(text.slice(j, j + q.length)) + '</mark>';
+      i = j + q.length;
+    }
+    return out + escH(text.slice(i));
   }
-
-  // Highlight helper
-  function hl(text, query){
-    if (!query) return escH(text);
-    var idx = text.toLowerCase().indexOf(query);
-    if (idx < 0) return escH(text);
-    return escH(text.slice(0,idx)) +
-           '<mark class="imei-hl">' + escH(text.slice(idx,idx+query.length)) + '</mark>' +
-           escH(text.slice(idx+query.length));
+  function field(h, v){
+    var has = String(v == null ? '' : v).trim() !== '';
+    return '<div class="eq-f"><div class="eq-f-h">' + escH(h) + '</div><div class="eq-f-v' + (has ? '' : ' eq-none') + '">' +
+           (has ? hl(v) : '—') + '</div></div>';
   }
-  function escH(s){ return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
-
-  // Rows
-  var tbody = document.getElementById('imeiTbody');
-  if (!slice.length){
-    tbody.innerHTML =
-      '<tr><td colspan="3" class="imei-empty">' +
-      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">' +
-      '<circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>' +
-      '<br>Sin resultados para "<strong>' + escH(q) + '</strong>"</td></tr>';
+  var box = document.getElementById('eqResults');
+  if (!slice.length) {
+    box.innerHTML = '<div class="eq-noresults"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">' +
+      '<circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg><div>Sin resultados para «<strong>' + escH(q) + '</strong>»</div></div>';
   } else {
-    tbody.innerHTML = slice.map(function(r){
-      return '<tr>' +
-        '<td class="id-cell">'  + hl(r.id,     q) + '</td>' +
-        '<td>'                  + hl(r.modelo,  q) + '</td>' +
-        '<td class="imei-cell">'+ hl(r.imei,   q) + '</td>' +
-      '</tr>';
+    box.innerHTML = slice.map(function(r, i){
+      var u = r.u || {}, t = r.t || {};
+      var cli = String(u.cliente == null ? '' : u.cliente);
+      return '<article class="eq-res">' +
+        '<div class="eq-res-n">Resultado ' + (start + i + 1).toLocaleString('es-MX') + '</div>' +
+        '<div class="eq-f-h">Cliente</div>' +
+        '<h3 class="eq-client' + (cli.trim() ? '' : ' eq-none') + '">' + (cli.trim() ? hl(cli) : '—') + '</h3>' +
+        '<div class="eq-grid">' +
+          EQ.files.unidades.fields.filter(function(f){ return f.k !== 'cliente'; }).map(function(f){ return field(f.h, u[f.k]); }).join('') +
+        '</div><div class="eq-div"></div><div class="eq-grid">' +
+          EQ.files.tecnico.fields.map(function(f){ return field(f.h, t[f.k]); }).join('') +
+        '</div></article>';
     }).join('');
   }
 
-  // Pagination
   var pag = document.getElementById('imeiPagination');
-  if (pages <= 1){ pag.innerHTML=''; return; }
-
-  var pageInfo = 'Pág. ' + _imeiPage + ' / ' + pages +
-                 ' &nbsp;·&nbsp; Registros ' + (start+1) + '–' +
-                 Math.min(start+_imeiPageSize, total) + ' de ' + total;
-
-  // Page buttons (show max 7 around current)
-  var btns = '';
-  var showPages = [];
-  showPages.push(1);
-  for (var p = Math.max(2,_imeiPage-2); p <= Math.min(pages-1,_imeiPage+2); p++) showPages.push(p);
-  if (pages > 1) showPages.push(pages);
-
-  btns += '<button class="imei-page-btn" onclick="imeiChangePage(-1)" ' +
-          (_imeiPage===1?'disabled':'')+'>‹</button>';
+  if (pages <= 1) { pag.innerHTML = ''; return; }
+  var info = 'Pág. ' + _eqPage + ' / ' + pages + ' &nbsp;·&nbsp; Resultados ' + (start + 1).toLocaleString('es-MX') + '–' +
+             Math.min(start + size, total).toLocaleString('es-MX') + ' de ' + total.toLocaleString('es-MX');
+  var show = [1], btns = '';
+  for (var p = Math.max(2, _eqPage - 2); p <= Math.min(pages - 1, _eqPage + 2); p++) show.push(p);
+  show.push(pages);
+  btns += '<button class="imei-page-btn" onclick="imeiChangePage(-1)" ' + (_eqPage === 1 ? 'disabled' : '') + '>‹</button>';
   var prev = 0;
-  showPages.forEach(function(pg){
+  show.forEach(function(pg){
     if (pg - prev > 1) btns += '<span style="padding:0 4px;color:var(--mut)">…</span>';
-    btns += '<button class="imei-page-btn' + (pg===_imeiPage?' active':'') +
-            '" onclick="imeiGoPage(' + pg + ')">' + pg + '</button>';
+    btns += '<button class="imei-page-btn' + (pg === _eqPage ? ' active' : '') + '" onclick="imeiGoPage(' + pg + ')">' + pg + '</button>';
     prev = pg;
   });
-  btns += '<button class="imei-page-btn" onclick="imeiChangePage(1)" ' +
-          (_imeiPage===pages?'disabled':'')+'>›</button>';
-
-  pag.innerHTML =
-    '<span class="imei-page-info">' + pageInfo + '</span>' +
-    '<div class="imei-page-btns">' + btns + '</div>';
+  btns += '<button class="imei-page-btn" onclick="imeiChangePage(1)" ' + (_eqPage === pages ? 'disabled' : '') + '>›</button>';
+  pag.innerHTML = '<span class="imei-page-info">' + info + '</span><div class="imei-page-btns">' + btns + '</div>';
 }
 
 function imeiGoPage(p){
-  _imeiPage = p;
+  _eqPage = p;
   imeiRender();
-  // Scroll table to top
-  var scroll = document.querySelector('.imei-table-scroll');
-  if (scroll) scroll.scrollTop = 0;
+  var d = document.getElementById('imeiDash'); if (d && d.scrollIntoView) d.scrollIntoView({ block:'start' });
 }
 function imeiChangePage(delta){
-  var pages = Math.max(1, Math.ceil(_imeiFiltered.length / _imeiPageSize));
-  imeiGoPage(Math.min(pages, Math.max(1, _imeiPage + delta)));
+  var pages = Math.max(1, Math.ceil(_eqFiltered.length / EQ.cardsPerPage));
+  imeiGoPage(Math.min(pages, Math.max(1, _eqPage + delta)));
 }
-
 
 // ══════════════════════════════════════════════════════════════════
 // ADMINISTRACIÓN DE ARCHIVOS MAESTROS
@@ -6246,7 +6291,7 @@ async function adminLoadState() {
     });
     var imeiCentral = await imeiAdminRefresh();
     if (imeiCentral.meta) {
-      loadedCount++;
+      loadedCount += imeiCentral.meta.files;   // Archivo 1 y Archivo 2 del catálogo de equipos
       totalRecs += imeiCentral.meta.records;
       var di = new Date(imeiCentral.meta.updatedAt);
       if (!lastDate || di > lastDate) lastDate = di;
@@ -6321,9 +6366,6 @@ async function maestroFileSelected(event, modulo) {
     setTimeout(function(){ setToast(false); }, 4000);
     return;
   }
-
-  // IMEI: catálogo centralizado en Supabase (Renovaciones y Accesorios siguen en IndexedDB)
-  if (modulo === 'imei') { await imeiAdminUpload(file); return; }
 
   setToast(true, 'Procesando ' + file.name + '...');
 
@@ -6430,7 +6472,7 @@ async function maestroDelete(modulo) {
 async function logAudit(modulo, fileName, records, result, errorMsg) {
   try {
     var db = await adminDbReady();
-    var labels = {imei:'IMEI de Unidades', reno:'Renovaciones', acc:'Accesorios'};
+    var labels = {imei:'Equipos e IMEI', reno:'Renovaciones', acc:'Accesorios'};
     await db.auditoria.add({
       modulo  : labels[modulo] || modulo,
       fileName: fileName,
@@ -6481,86 +6523,123 @@ async function adminClearAudit() {
   } catch(e) { console.error(e); }
 }
 
-// ── 6. Catálogo IMEI centralizado en Supabase ──────────────────────
-// Lectura: tabla posicion_uptime_imei_records (RLS: usuarios activos superadmin/admin/user,
-// solo la versión publicada). Escritura: RPC SECURITY DEFINER (solo admin/superadmin) con
-// carga por etapas y publicación atómica (ver supabase/migrations/20261209_catalogo_imei.sql).
-var IMEI_CAT = {
-  table: 'posicion_uptime_imei_records',
-  rpc: {
-    info:    'posicion_uptime_imei_catalog_info',
-    begin:   'posicion_uptime_imei_begin_upload',
-    append:  'posicion_uptime_imei_append_rows',
-    publish: 'posicion_uptime_imei_publish',
-    discard: 'posicion_uptime_imei_discard_upload',
-    remove:  'posicion_uptime_imei_delete_catalog'
+// ── 6. Identificación de Equipos e IMEI: catálogo central de dos archivos ──
+// Archivo 1 (catálogo técnico) y Archivo 2 (relación de unidades y clientes) se publican
+// juntos como un lote en Supabase (ver supabase/migrations/20261210_catalogo_equipos.sql).
+// Lectura: tablas con RLS (solo el lote publicado, usuarios activos superadmin/admin/user).
+// Escritura: RPC SECURITY DEFINER solo para admin/superadmin, con publicación atómica.
+var EQ = {
+  rpc: { info:'posicion_uptime_equipos_info', begin:'posicion_uptime_equipos_iniciar',
+         append:'posicion_uptime_equipos_agregar', publish:'posicion_uptime_equipos_publicar',
+         discard:'posicion_uptime_equipos_descartar', remove:'posicion_uptime_equipos_eliminar' },
+  pageSize: 1000, chunkSize: 1000, maxRecords: 200000, maxLen: 500, cardsPerPage: 20,
+  files: {
+    tecnico: { table:'posicion_uptime_equipos_tecnico', title:'Archivo 1: Catálogo técnico de equipos',
+      fields:[{k:'serie',h:'SERIE'},{k:'imei',h:'IMEI'},{k:'modelo',h:'MODELO'},{k:'telefono',h:'TELEFONO'},{k:'iccid',h:'ICCID'}] },
+    unidades: { table:'posicion_uptime_equipos_unidades', title:'Archivo 2: Relación de unidades y clientes',
+      fields:[{k:'economico',h:'# Económico'},{k:'cliente',h:'Cliente'},{k:'dispositivo_rastreo',h:'Dispositivo de rastreo principal'},
+              {k:'producto',h:'Producto'},{k:'placas',h:'Placas'},{k:'vin',h:'VIN'},{k:'telefono',h:'Teléfono'},
+              {k:'serie_satelital',h:'Número de serie satelital'},{k:'imei_camara',h:'IMEI Cámara'}] }
   },
-  pageSize: 1000,    // tamaño de página de la API (límite habitual de PostgREST en Supabase)
-  chunkSize: 1000,   // registros por bloque al subir
-  maxRecords: 200000
+  // Relación entre archivos: [campo del Archivo 1, campo del Archivo 2]. MODELO e ICCID no relacionan.
+  links: [['serie','dispositivo_rastreo'],['serie','serie_satelital'],['imei','imei_camara'],['telefono','telefono']],
+  // Orden disponible en el buscador (encabezados originales)
+  sorts: [['u','cliente'],['u','economico'],['t','serie'],['t','imei'],['t','modelo'],['u','placas'],['u','vin'],['u','producto']]
 };
-var _imeiCatMeta = null;       // metadatos del catálogo publicado (o null si está vacío)
-var _imeiCatLoadSeq = 0;       // descarta respuestas de cargas anteriores
-var _imeiAdminBusy = false;
-var _imeiLocalCat = null;      // catálogo local (IndexedDB) pendiente de migrar
+var _eqMeta = null, _eqLoadSeq = 0, _eqBusy = false;
+var _eqSel = { tecnico:null, unidades:null };   // archivos seleccionados y validados en el panel
+var _eqResults = [], _eqFiltered = [], _eqPage = 1, _eqSortKey = 'u.cliente', _eqSortDir = 1;
 
-function imeiCatErrorText(err) {
+// Comparación exacta tras recortar espacios exteriores y sin distinguir mayúsculas.
+function eqNorm(v){ return String(v == null ? '' : v).trim().toLowerCase(); }
+function eqNormHeader(h){
+  return String(h == null ? '' : h).normalize('NFD').replace(/[̀-ͯ]/g, '')
+    .toLowerCase().replace(/\s+/g, ' ').replace(/#\s*/g, '#').trim();
+}
+function eqFieldHeader(kind, k){
+  var f = EQ.files[kind].fields.find(function(x){ return x.k === k; }); return f ? f.h : k;
+}
+
+function eqErrorText(err){
   var m = String((err && (err.message || err.details)) || err || '');
   var c = String((err && err.code) || '');
-  if (/PU_NOT_AUTHORIZED/.test(m)) return 'Tu cuenta no tiene permisos para esta operación del catálogo IMEI.';
-  if (/PU_IMEI_INCOMPLETE/.test(m)) return 'La carga no se completó (faltan registros). El catálogo anterior se conservó sin cambios.';
-  if (/PU_IMEI_INVALID_ROWS/.test(m)) return 'Supabase rechazó registros del archivo (vacíos, demasiado largos o fuera de orden). El catálogo anterior se conservó sin cambios.';
-  if (/PU_IMEI_INVALID_UPLOAD/.test(m)) return 'Los datos de la carga no son válidos (nombre de archivo o cantidad de registros, máximo ' + IMEI_CAT.maxRecords.toLocaleString('es-MX') + ').';
-  if (/PU_IMEI_UPLOAD_NOT_FOUND/.test(m)) return 'La carga en curso ya no está disponible (pudo iniciarse otra carga). El catálogo anterior se conservó sin cambios.';
-  if (/IMEI_INCONSISTENT/.test(m)) return 'El catálogo cambió mientras se consultaba. Vuelve a abrir el módulo.';
+  if (/PU_NOT_AUTHORIZED/.test(m)) return 'Tu cuenta no tiene permisos para esta operación.';
+  if (/PU_EQUIPOS_INCOMPLETE/.test(m)) return 'La publicación no se completó (faltan registros de alguno de los archivos). Se conservó la versión anterior.';
+  if (/PU_EQUIPOS_INVALID_ROWS/.test(m)) return 'Supabase rechazó registros de los archivos. Se conservó la versión anterior.';
+  if (/PU_EQUIPOS_INVALID_UPLOAD/.test(m)) return 'Los datos de la carga no son válidos (nombres de archivo o cantidad de registros).';
+  if (/PU_EQUIPOS_UPLOAD_NOT_FOUND/.test(m)) return 'La carga en curso ya no está disponible. Se conservó la versión anterior.';
+  if (/EQ_INCONSISTENT/.test(m)) return 'La información cambió mientras se consultaba. Vuelve a intentarlo.';
   if (c === 'PGRST202' || c === 'PGRST205' || c === '42P01' || c === '42883' || /Could not find the (function|table)/i.test(m))
-    return 'El catálogo IMEI centralizado no está instalado en Supabase. Ejecuta la migración 20261209_catalogo_imei.sql.';
-  if (c === '42501' || /permission denied/i.test(m)) return 'Sin permiso para consultar el catálogo IMEI. Inicia sesión con una cuenta autorizada.';
+    return 'El catálogo de equipos no está instalado en Supabase. Ejecuta la migración 20261210_catalogo_equipos.sql.';
+  if (c === '42501' || /permission denied/i.test(m)) return 'Sin permiso para consultar la información. Inicia sesión con una cuenta autorizada.';
   if (/fetch|network|Failed/i.test(m)) return 'No se pudo conectar con Supabase. Verifica tu conexión e inténtalo de nuevo.';
-  return 'Error del catálogo IMEI: ' + (m || 'desconocido') + '.';
+  return 'Error: ' + (m || 'desconocido') + '.';
 }
 
-function imeiCatMetaFrom(row) {
-  if (!row) return null;
-  return { versionId: row.version_id, fileName: row.file_name, records: Number(row.records) || 0,
-           updatedAt: row.updated_at, updatedBy: row.updated_by_email || '', source: row.source || 'excel' };
+function eqMetaFrom(r){
+  if (!r) return null;
+  return { loteId:r.lote_id, techFile:r.archivo_tecnico, techRecords:Number(r.registros_tecnico)||0,
+           unitsFile:r.archivo_unidades, unitsRecords:Number(r.registros_unidades)||0,
+           publishedAt:r.publicado_en, publishedBy:r.publicado_por || '' };
 }
-
-async function imeiCatInfo() {
-  var r = await authClient().rpc(IMEI_CAT.rpc.info);
+async function eqInfo(){
+  var r = await authClient().rpc(EQ.rpc.info);
   if (r.error) throw r.error;
-  var row = Array.isArray(r.data) ? r.data[0] : r.data;
-  return imeiCatMetaFrom(row);
+  return eqMetaFrom(Array.isArray(r.data) ? r.data[0] : r.data);
 }
 
-// Recupera TODOS los registros de una versión, página por página (no solo los primeros 1,000).
-async function imeiCatFetchAll(meta, onPage) {
-  // Avanza según las filas realmente recibidas: funciona aunque el servidor limite cada respuesta
-  // a menos filas que el tamaño de página solicitado (max-rows de PostgREST).
-  var rows = [], from = 0, size = IMEI_CAT.pageSize;
-  while (rows.length < meta.records) {
-    var r = await authClient().from(IMEI_CAT.table)
-      .select('row_num,unit_id,modelo,imei')
-      .eq('version_id', meta.versionId)
-      .order('row_num', { ascending: true })
-      .range(from, from + size - 1);
+// Recupera TODOS los registros de un archivo del lote, por páginas de la API.
+async function eqFetchAll(kind, loteId, expected){
+  var spec = EQ.files[kind], cols = ['fila'].concat(spec.fields.map(function(f){ return f.k; })).join(',');
+  var rows = [], from = 0;
+  while (rows.length < expected) {
+    var r = await authClient().from(spec.table).select(cols).eq('lote_id', loteId)
+      .order('fila', { ascending:true }).range(from, from + EQ.pageSize - 1);
     if (r.error) throw r.error;
     var page = r.data || [];
-    for (var i = 0; i < page.length; i++)
-      rows.push({ id: String(page[i].unit_id == null ? '' : page[i].unit_id),
-                  modelo: String(page[i].modelo == null ? '' : page[i].modelo),
-                  imei: String(page[i].imei == null ? '' : page[i].imei) });
-    if (onPage) onPage(rows.length, meta.records);
     if (!page.length) break;
+    page.forEach(function(p){
+      var o = { fila:p.fila };
+      spec.fields.forEach(function(f){ o[f.k] = p[f.k] == null ? '' : String(p[f.k]); });
+      rows.push(o);
+    });
     from += page.length;
   }
-  if (rows.length !== meta.records) throw new Error('IMEI_INCONSISTENT');
+  if (rows.length !== expected) throw new Error('EQ_INCONSISTENT');
   return rows;
 }
 
-// Lee la primera hoja conservando los valores como texto (sin notación científica en IMEI
-// numéricos ni pérdida de ceros a la izquierda con formato personalizado).
-function imeiCellText(cell) {
+// Relaciona los archivos y genera un resultado por cada par (equipo, unidad) distinto.
+// Un mismo registro de unidad relacionado por varios identificadores aparece una sola vez.
+function eqBuildResults(tech, units){
+  var idx = {};
+  EQ.links.forEach(function(l){
+    var m = {}; idx[l[1]] = m;
+    units.forEach(function(u, i){ var k = eqNorm(u[l[1]]); if (k) (m[k] = m[k] || []).push(i); });
+  });
+  var used = new Array(units.length), out = [];
+  tech.forEach(function(t){
+    var set = {};
+    EQ.links.forEach(function(l){
+      var k = eqNorm(t[l[0]]); if (!k) return;
+      (idx[l[1]][k] || []).forEach(function(i){ set[i] = true; });
+    });
+    var list = Object.keys(set).map(Number).sort(function(a,b){ return a - b; });
+    if (!list.length) out.push({ t:t, u:null });
+    list.forEach(function(i){ used[i] = true; out.push({ t:t, u:units[i] }); });
+  });
+  units.forEach(function(u, i){ if (!used[i]) out.push({ t:null, u:u }); });
+  out.forEach(function(r, i){
+    r.ord = i;
+    r.text = EQ.files.tecnico.fields.map(function(f){ return r.t ? r.t[f.k] : ''; })
+      .concat(EQ.files.unidades.fields.map(function(f){ return r.u ? r.u[f.k] : ''; }))
+      .join('\u0001').toLowerCase();
+  });
+  return out;
+}
+
+// ── 6a. Lectura de Excel (valores como texto, sin notación científica) ──
+function eqCellText(cell){
   if (!cell || cell.t === 'z' || cell.t === 'e') return '';
   if (cell.t === 'n') {
     var general = !cell.z || cell.z === 'General';
@@ -6572,302 +6651,313 @@ function imeiCellText(cell) {
   if (cell.v == null) return cell.w != null ? String(cell.w) : '';
   return String(cell.v);
 }
-function imeiSheetRows(ws) {
-  if (!ws || !ws['!ref']) throw new Error('La hoja de cálculo está vacía.');
+function eqParseSheet(ws, kind){
+  var spec = EQ.files[kind], res = { rows:[], skipped:0, errors:[] };
+  if (!ws || !ws['!ref']) { res.errors.push('La hoja de cálculo está vacía.'); return res; }
   var rg = XLSX.utils.decode_range(ws['!ref']), hdr = [];
-  for (var c = rg.s.c; c <= rg.e.c; c++)
-    hdr.push(imeiCellText(ws[XLSX.utils.encode_cell({ r: rg.s.r, c: c })]).trim());
-  var norm = hdr.map(function(h){ return h.toLowerCase(); });
-  var find = function(exact, part){
-    var i = norm.indexOf(exact); if (i >= 0) return i;
-    if (part) for (var k = 0; k < norm.length; k++) if (norm[k].indexOf(part) >= 0) return k;
-    return -1;
-  };
-  var ci = find('id'), cm = find('modelo', 'modelo'), cx = find('imei', 'imei');
-  var missing = [];
-  if (ci < 0) missing.push('ID'); if (cm < 0) missing.push('Modelo'); if (cx < 0) missing.push('IMEI');
-  if (missing.length) throw new Error('Columnas faltantes: ' + missing.join(', ') + '. El archivo debe contener las columnas ID, Modelo e IMEI.');
-  var rows = [], skipped = 0;
+  for (var c = rg.s.c; c <= rg.e.c; c++) hdr.push(eqNormHeader(eqCellText(ws[XLSX.utils.encode_cell({ r:rg.s.r, c:c })])));
+  var col = {}, missing = [], dup = [];
+  spec.fields.forEach(function(f){
+    var want = eqNormHeader(f.h), hits = [];
+    hdr.forEach(function(h, i){ if (h === want) hits.push(i); });
+    if (!hits.length) missing.push(f.h); else if (hits.length > 1) dup.push(f.h); else col[f.k] = hits[0];
+  });
+  if (missing.length) res.errors.push('Encabezados faltantes: ' + missing.join(', ') + '.');
+  if (dup.length) res.errors.push('Encabezados repetidos: ' + dup.join(', ') + '.');
+  if (res.errors.length) return res;
+  var long = 0;
   for (var r = rg.s.r + 1; r <= rg.e.r; r++) {
-    var g = function(ix){ return imeiCellText(ws[XLSX.utils.encode_cell({ r: r, c: rg.s.c + ix })]).trim(); };
-    var o = { id: g(ci), modelo: g(cm), imei: g(cx) };
-    if (o.id || o.modelo || o.imei) rows.push(o); else skipped++;
+    var o = {}, any = false;
+    spec.fields.forEach(function(f){
+      var v = eqCellText(ws[XLSX.utils.encode_cell({ r:r, c:rg.s.c + col[f.k] })]);
+      o[f.k] = v; if (v.trim()) any = true; if (v.length > EQ.maxLen) long++;
+    });
+    if (any) res.rows.push(o); else res.skipped++;
   }
-  return { rows: rows, skipped: skipped };
+  if (!res.rows.length) res.errors.push('El archivo no contiene registros.');
+  if (res.rows.length > EQ.maxRecords) res.errors.push('El archivo supera el máximo de ' + EQ.maxRecords.toLocaleString('es-MX') + ' registros.');
+  if (long) res.errors.push(long.toLocaleString('es-MX') + ' valores superan ' + EQ.maxLen + ' caracteres.');
+  return res;
 }
 
-// Carga por etapas + publicación atómica. Si algo falla, se descarta la carga en curso
-// y el catálogo publicado anterior queda intacto en Supabase.
-async function imeiCatUpload(rows, fileName, source, onProgress) {
-  if (!rows.length) throw new Error('El archivo no contiene registros válidos.');
-  if (rows.length > IMEI_CAT.maxRecords) throw new Error('El archivo supera el máximo de ' + IMEI_CAT.maxRecords.toLocaleString('es-MX') + ' registros.');
-  var long = rows.findIndex(function(o){ return o.id.length > 255 || o.modelo.length > 255 || o.imei.length > 255; });
-  if (long >= 0) throw new Error('El registro ' + (long + 1) + ' tiene un valor de más de 255 caracteres.');
-  var sb = authClient(), versionId = null;
-  try {
-    var b = await sb.rpc(IMEI_CAT.rpc.begin, { p_file_name: fileName, p_expected_records: rows.length, p_source: source });
-    if (b.error) throw b.error;
-    versionId = Array.isArray(b.data) ? b.data[0] : b.data;
-    for (var i = 0; i < rows.length; i += IMEI_CAT.chunkSize) {
-      var chunk = rows.slice(i, i + IMEI_CAT.chunkSize).map(function(o, k){
-        return { n: i + k + 1, id: o.id, modelo: o.modelo, imei: o.imei };
-      });
-      var a = await sb.rpc(IMEI_CAT.rpc.append, { p_version_id: versionId, p_rows: chunk });
-      if (a.error) throw a.error;
-      if (onProgress) onProgress(Math.min(i + chunk.length, rows.length), rows.length);
+// Duplicados dentro de un archivo: registros idénticos y valores repetidos por columna.
+function eqDuplicates(kind, rows){
+  var spec = EQ.files[kind], seen = {}, full = 0, cols = [];
+  rows.forEach(function(o){
+    var k = spec.fields.map(function(f){ return eqNorm(o[f.k]); }).join('\u0001');
+    if (seen[k]) full++; else seen[k] = 1;
+  });
+  spec.fields.forEach(function(f){
+    if (f.k === 'modelo' || f.k === 'producto' || f.k === 'cliente') return;   // repetirse es normal
+    var cnt = {}, rep = 0;
+    rows.forEach(function(o){ var v = eqNorm(o[f.k]); if (v) cnt[v] = (cnt[v] || 0) + 1; });
+    Object.keys(cnt).forEach(function(v){ if (cnt[v] > 1) rep++; });
+    if (rep) cols.push({ h:f.h, values:rep });
+  });
+  return { full:full, cols:cols };
+}
+
+// ── 6b. Panel de Administrador ──
+function imeiAdminMsg(text, kind){
+  var el = document.getElementById('imeiAdminMsg'); if (!el) return;
+  el.textContent = text || '';
+  el.className = 'imei-admin-msg' + (text ? ' show ' + (kind || 'info') : '');
+}
+
+function eqRenderPublished(meta, failed){
+  var st = document.getElementById('maestroStatus-imei'), mt = document.getElementById('maestroMeta-imei');
+  var del = document.getElementById('maestroDelBtn-imei');
+  if (failed) {
+    st.className = 'maestro-status err';
+    st.innerHTML = '<span class="maestro-status-dot"></span>No se pudo consultar el catálogo central';
+    mt.innerHTML = ''; if (del) del.style.display = 'none'; return;
+  }
+  if (!meta) {
+    st.className = 'maestro-status empty';
+    st.innerHTML = '<span class="maestro-status-dot"></span>Sin versión publicada';
+    mt.innerHTML = ''; if (del) del.style.display = 'none'; return;
+  }
+  st.className = 'maestro-status ok';
+  st.innerHTML = '<span class="maestro-status-dot"></span>Versión publicada';
+  mt.innerHTML =
+    '<div class="maestro-meta-item"><strong>' + escHtml(meta.techFile) + '</strong>Archivo 1 · ' + meta.techRecords.toLocaleString('es-MX') + ' registros</div>' +
+    '<div class="maestro-meta-item"><strong>' + escHtml(meta.unitsFile) + '</strong>Archivo 2 · ' + meta.unitsRecords.toLocaleString('es-MX') + ' registros</div>' +
+    '<div class="maestro-meta-item"><strong>' + imeiFmtDate(meta.publishedAt) + '</strong>Publicación</div>' +
+    '<div class="maestro-meta-item"><strong>' + escHtml(meta.publishedBy || '—') + '</strong>Usuario</div>';
+  if (del) del.style.display = '';
+}
+
+async function imeiAdminRefresh(){
+  var meta = null, failed = null;
+  try { meta = await eqInfo(); } catch (e) { failed = e; }
+  _eqMeta = meta;
+  eqRenderPublished(meta, failed);
+  if (failed) imeiAdminMsg(eqErrorText(failed), 'err');
+  eqRenderSlots();
+  return { meta: meta ? { records: meta.techRecords + meta.unitsRecords, files: 2, updatedAt: meta.publishedAt } : null, error: failed };
+}
+
+function eqPick(kind){ var i = document.getElementById('eqInput-' + kind); if (i && !_eqBusy) i.click(); }
+
+async function eqFileSelected(event, kind){
+  var file = event.target.files[0]; event.target.value = '';
+  if (!file || _eqBusy) return;
+  imeiAdminMsg('');
+  var ext = file.name.split('.').pop().toLowerCase();
+  var sel = { name:file.name, rows:[], skipped:0, errors:[] };
+  if (ext !== 'xlsx' && ext !== 'xls') sel.errors.push('Formato no compatible. Usa .xlsx o .xls.');
+  else {
+    try {
+      if (typeof XLSX === 'undefined') throw new Error('Librería XLSX no disponible.');
+      var wb = XLSX.read(new Uint8Array(await file.arrayBuffer()), { type:'array', cellDates:false, cellNF:true });
+      if (!wb.SheetNames || !wb.SheetNames.length) sel.errors.push('El archivo no contiene hojas de cálculo.');
+      else { var p = eqParseSheet(wb.Sheets[wb.SheetNames[0]], kind); sel.rows = p.rows; sel.skipped = p.skipped; sel.errors = p.errors; }
+    } catch (e) { sel.errors.push('No se pudo leer el archivo: ' + (e.message || e)); }
+  }
+  if (!sel.errors.length) sel.dups = eqDuplicates(kind, sel.rows);
+  _eqSel[kind] = sel;
+  eqRenderSlots();
+}
+
+function eqClearSelection(){
+  if (_eqBusy) return;
+  _eqSel = { tecnico:null, unidades:null }; imeiAdminMsg(''); eqRenderSlots();
+}
+
+function eqRenderSlots(){
+  ['tecnico','unidades'].forEach(function(kind){
+    var s = _eqSel[kind], name = document.getElementById('eqName-' + kind),
+        recs = document.getElementById('eqRecs-' + kind), state = document.getElementById('eqState-' + kind);
+    if (!name) return;
+    if (!s) {
+      name.textContent = 'Sin archivo seleccionado'; recs.textContent = '—';
+      state.className = 'eq-state pending'; state.textContent = 'Pendiente'; return;
     }
-    var p = await sb.rpc(IMEI_CAT.rpc.publish, { p_version_id: versionId });
-    if (p.error) throw p.error;
-    var meta = imeiCatMetaFrom(Array.isArray(p.data) ? p.data[0] : p.data);
-    if (!meta || meta.records !== rows.length) throw new Error('IMEI_INCONSISTENT');
-    return meta;
-  } catch (e) {
-    if (versionId) { try { await sb.rpc(IMEI_CAT.rpc.discard, { p_version_id: versionId }); } catch (_) {} }
-    throw e;
+    name.textContent = s.name;
+    recs.textContent = s.rows.length.toLocaleString('es-MX') + ' registros';
+    if (s.errors.length) { state.className = 'eq-state err'; state.textContent = 'No válido'; }
+    else { state.className = 'eq-state ok'; state.textContent = 'Válido'; }
+  });
+  eqRenderSummary();
+}
+
+// Resumen de validación: errores, filas vacías, duplicados y posibles inconsistencias.
+function eqRenderSummary(){
+  var box = document.getElementById('eqSummary'), btn = document.getElementById('eqPublishBtn');
+  var a = _eqSel.tecnico, b = _eqSel.unidades;
+  var ready = !!(a && b && !a.errors.length && !b.errors.length);
+  if (btn) btn.disabled = !ready || _eqBusy;
+  var clr = document.getElementById('eqClearBtn'); if (clr) clr.style.display = (a || b) ? '' : 'none';
+  if (!box) return;
+  if (!a && !b) { box.innerHTML = ''; box.style.display = 'none'; return; }
+  var html = '<div class="eq-sum-title">Resumen de validación</div><ul>';
+  [['tecnico', a], ['unidades', b]].forEach(function(p){
+    var kind = p[0], s = p[1], label = kind === 'tecnico' ? 'Archivo 1' : 'Archivo 2';
+    if (!s) { html += '<li class="pend">' + label + ': pendiente de seleccionar.</li>'; return; }
+    s.errors.forEach(function(e){ html += '<li class="err">' + label + ' (' + escHtml(s.name) + '): ' + escHtml(e) + '</li>'; });
+    if (s.errors.length) return;
+    html += '<li class="ok">' + label + ' (' + escHtml(s.name) + '): encabezados correctos · ' + s.rows.length.toLocaleString('es-MX') + ' registros' +
+      (s.skipped ? ' · ' + s.skipped.toLocaleString('es-MX') + ' filas vacías omitidas' : '') + '.</li>';
+    if (s.dups.full) html += '<li class="warn">' + label + ': ' + s.dups.full.toLocaleString('es-MX') + ' registros idénticos a otro registro del mismo archivo (se conservarán).</li>';
+    s.dups.cols.forEach(function(c){
+      html += '<li class="warn">' + label + ': ' + c.values.toLocaleString('es-MX') + ' valores de «' + escHtml(c.h) + '» aparecen en más de un registro.</li>';
+    });
+  });
+  if (ready) {
+    var res = eqBuildResults(a.rows, b.rows);
+    var techAlone = res.filter(function(r){ return r.t && !r.u; }).length;
+    var unitAlone = res.filter(function(r){ return !r.t && r.u; }).length;
+    var perTech = new Map(), perUnit = new Map();
+    res.forEach(function(r){ if (r.t && r.u) { perTech.set(r.t, (perTech.get(r.t) || 0) + 1); perUnit.set(r.u, (perUnit.get(r.u) || 0) + 1); } });
+    var multiTech = 0, multiUnit = 0;
+    perTech.forEach(function(n){ if (n > 1) multiTech++; }); perUnit.forEach(function(n){ if (n > 1) multiUnit++; });
+    html += '<li class="ok">Resultados del buscador: ' + res.length.toLocaleString('es-MX') + ' (' + (res.length - techAlone - unitAlone).toLocaleString('es-MX') + ' equipos relacionados con una unidad).</li>';
+    if (techAlone) html += '<li class="warn">' + techAlone.toLocaleString('es-MX') + ' registros del Archivo 1 sin unidad relacionada.</li>';
+    if (unitAlone) html += '<li class="warn">' + unitAlone.toLocaleString('es-MX') + ' registros del Archivo 2 sin equipo relacionado.</li>';
+    if (multiTech) html += '<li class="warn">' + multiTech.toLocaleString('es-MX') + ' registros del Archivo 1 se relacionan con más de una unidad o cliente.</li>';
+    if (multiUnit) html += '<li class="warn">' + multiUnit.toLocaleString('es-MX') + ' registros del Archivo 2 se relacionan con más de un equipo.</li>';
+  } else if (a && b) {
+    html += '<li class="err">Corrige los archivos marcados como no válidos para poder publicar.</li>';
+  } else {
+    html += '<li class="pend">Se requieren ambos archivos para publicar una nueva versión.</li>';
+  }
+  box.innerHTML = html + '</ul>';
+  box.style.display = '';
+}
+
+async function eqUploadRows(loteId, kind, rows, base, total){
+  var sb = authClient();
+  for (var i = 0; i < rows.length; i += EQ.chunkSize) {
+    var chunk = rows.slice(i, i + EQ.chunkSize).map(function(o, k){
+      var r = { n: i + k + 1 }; EQ.files[kind].fields.forEach(function(f){ r[f.k] = o[f.k]; }); return r;
+    });
+    var a = await sb.rpc(EQ.rpc.append, { p_lote_id: loteId, p_tipo: kind, p_registros: chunk });
+    if (a.error) throw a.error;
+    setToast(true, 'Publicando en Supabase... ' + (base + i + chunk.length).toLocaleString('es-MX') + ' / ' + total.toLocaleString('es-MX'));
   }
 }
 
-function imeiFmtDate(iso) {
+async function eqPublish(){
+  var a = _eqSel.tecnico, b = _eqSel.unidades;
+  if (_eqBusy || !a || !b || a.errors.length || b.errors.length) return;
+  var ok = await umConfirm('Publicar nueva versión',
+    'Se publicarán juntos «' + a.name + '» (' + a.rows.length.toLocaleString('es-MX') + ' registros) y «' + b.name + '» (' +
+    b.rows.length.toLocaleString('es-MX') + ' registros). Sustituirán la versión vigente para todos los usuarios.', 'Publicar');
+  if (!ok) return;
+  _eqBusy = true; eqRenderSummary(); imeiAdminMsg('');
+  var sb = authClient(), loteId = null, total = a.rows.length + b.rows.length;
+  var label = a.name + ' + ' + b.name;
+  try {
+    var r0 = await sb.rpc(EQ.rpc.begin, { p_archivo_tecnico: a.name, p_registros_tecnico: a.rows.length,
+                                          p_archivo_unidades: b.name, p_registros_unidades: b.rows.length });
+    if (r0.error) throw r0.error;
+    loteId = Array.isArray(r0.data) ? r0.data[0] : r0.data;
+    await eqUploadRows(loteId, 'tecnico', a.rows, 0, total);
+    await eqUploadRows(loteId, 'unidades', b.rows, a.rows.length, total);
+    var r1 = await sb.rpc(EQ.rpc.publish, { p_lote_id: loteId });
+    if (r1.error) throw r1.error;
+    loteId = null;   // publicado: ya no se descarta
+    var meta = eqMetaFrom(Array.isArray(r1.data) ? r1.data[0] : r1.data);
+    // Catálogo IMEI heredado en este navegador: se limpia solo si Supabase confirma la versión publicada.
+    try {
+      var chk = await eqInfo();
+      if (chk && meta && chk.loteId === meta.loteId) {
+        var db = await adminDbReady(); await db.data_imei.clear(); await db.maestros.delete('imei');
+      }
+    } catch (ce) { console.warn('[Equipos] Sin limpieza local:', ce); }
+    _eqSel = { tecnico:null, unidades:null };
+    await logAudit('imei', label, total, 'ok', null);
+    await adminLoadState();
+    imeiAdminMsg('Versión publicada: ' + a.name + ' (' + a.rows.length.toLocaleString('es-MX') + ' registros) y ' + b.name + ' (' +
+      b.rows.length.toLocaleString('es-MX') + ' registros).', 'ok');
+    setToast(true, '✓ Versión publicada correctamente.');
+    setTimeout(function(){ setToast(false); }, 4000);
+  } catch (e) {
+    console.error('[Equipos] Publicación:', e);
+    if (loteId) { try { await sb.rpc(EQ.rpc.discard, { p_lote_id: loteId }); } catch (_) {} }
+    var msg = eqErrorText(e);
+    await logAudit('imei', label, 0, 'error', msg);
+    await adminLoadState();
+    imeiAdminMsg('No se publicó la nueva versión: ' + msg, 'err');
+    setToast(false);
+  } finally {
+    _eqBusy = false; eqRenderSlots();
+  }
+}
+
+async function imeiAdminDelete(){
+  if (_eqBusy) return;
+  var m = _eqMeta;
+  var ok = await umConfirm('Eliminar catálogo de equipos',
+    '¿Eliminar la versión publicada' + (m ? ' (' + m.techFile + ' y ' + m.unitsFile + ')' : '') +
+    '? Ningún usuario podrá consultarla hasta que se publique una nueva.', 'Eliminar');
+  if (!ok) return;
+  _eqBusy = true;
+  try {
+    var r = await authClient().rpc(EQ.rpc.remove);
+    if (r.error) throw r.error;
+    var n = Number(Array.isArray(r.data) ? r.data[0] : r.data) || 0;
+    await logAudit('imei', m ? m.techFile + ' + ' + m.unitsFile : '—', n, 'eliminado', null);
+    await adminLoadState();
+    imeiAdminMsg('Versión eliminada de Supabase (' + n.toLocaleString('es-MX') + ' registros).', 'ok');
+  } catch (e) {
+    console.error('[Equipos] Eliminación:', e);
+    imeiAdminMsg(eqErrorText(e), 'err');
+  } finally { _eqBusy = false; eqRenderSlots(); }
+}
+
+function imeiFmtDate(iso){
   if (!iso) return '—';
   var d = new Date(iso);
   return d.toLocaleDateString('es-MX',{day:'2-digit',month:'2-digit',year:'numeric'}) + ' ' +
          d.toLocaleTimeString('es-MX',{hour:'2-digit',minute:'2-digit'});
 }
 
-// ── 6a. Panel de Administrador: tarjeta IMEI (metadatos centrales) ──
-function imeiAdminMsg(text, kind) {
-  var el = document.getElementById('imeiAdminMsg'); if (!el) return;
-  el.textContent = text || '';
-  el.className = 'imei-admin-msg' + (text ? ' show ' + (kind || 'info') : '');
-}
-
-async function imeiAdminRefresh() {
-  var meta = null, failed = null;
-  try { meta = await imeiCatInfo(); } catch (e) { failed = e; }
-  _imeiCatMeta = meta;
-  var statusEl = document.getElementById('maestroStatus-imei');
-  if (failed) {
-    if (statusEl) {
-      statusEl.className = 'maestro-status err';
-      statusEl.innerHTML = '<span class="maestro-status-dot"></span>No se pudo consultar el catálogo central';
-    }
-    var metaEl = document.getElementById('maestroMeta-imei'); if (metaEl) metaEl.innerHTML = '';
-    var del = document.getElementById('maestroDelBtn-imei'); if (del) del.style.display = 'none';
-    imeiAdminMsg(imeiCatErrorText(failed), 'err');
-    imeiMigrateRender(null);
-    return { meta: null, error: failed };
-  }
-  adminUpdateCard('imei', meta ? { status:'ok', fileName: meta.fileName, records: meta.records,
-                                   uploadedAt: meta.updatedAt, uploadedBy: meta.updatedBy } : null);
-  if (!meta) await imeiMigrateCheck(); else imeiMigrateRender(null);
-  return { meta: meta, error: null };
-}
-
-// Limpia el catálogo IMEI heredado de IndexedDB (data_imei y metadatos «imei»), solo si Supabase
-// confirma que la versión vigente es exactamente la recién publicada. No toca data_reno ni data_acc.
-async function imeiLocalClearAfterPublish(meta) {
-  var check = await imeiCatInfo();
-  if (!check || check.versionId !== meta.versionId || check.records !== meta.records) throw new Error('IMEI_INCONSISTENT');
-  var db = await adminDbReady();
-  await db.data_imei.clear();
-  await db.maestros.delete('imei');
-}
-
-async function imeiAdminUpload(file) {
-  if (_imeiAdminBusy) return;
-  _imeiAdminBusy = true;
-  imeiAdminMsg('');
-  setToast(true, 'Procesando ' + file.name + '...');
-  var n = 0;
-  try {
-    if (typeof XLSX === 'undefined') throw new Error('Librería XLSX no disponible.');
-    var buf = await file.arrayBuffer();
-    var wb = XLSX.read(new Uint8Array(buf), { type:'array', cellDates:false, cellNF:true });   // cellNF: formato de cada celda
-    if (!wb.SheetNames || !wb.SheetNames.length) throw new Error('El archivo no contiene hojas de cálculo.');
-    var parsed = imeiSheetRows(wb.Sheets[wb.SheetNames[0]]);
-    n = parsed.rows.length;
-    if (!n) throw new Error('El archivo no contiene registros válidos.');
-    var meta = await imeiCatUpload(parsed.rows, file.name, 'excel', function(done, total){
-      setToast(true, 'Enviando catálogo IMEI a Supabase... ' + done.toLocaleString('es-MX') + ' / ' + total.toLocaleString('es-MX'));
-    });
-    // El catálogo central sustituye al local heredado: se limpia tras confirmar la publicación.
-    // Si la limpieza falla, la carga central sigue siendo válida (solo se avisa en consola).
-    try { await imeiLocalClearAfterPublish(meta); }
-    catch (ce) { console.warn('[IMEI] No se limpió el catálogo local heredado:', ce); }
-    await logAudit('imei', file.name, meta.records, 'ok', null);
-    await adminLoadState();
-    var extra = parsed.skipped ? ' Se omitieron ' + parsed.skipped.toLocaleString('es-MX') + ' filas vacías.' : '';
-    imeiAdminMsg('Catálogo IMEI actualizado en Supabase: ' + meta.records.toLocaleString('es-MX') + ' registros de ' + meta.fileName + '.' + extra, 'ok');
-    setToast(true, '✓ ' + file.name + ' cargado correctamente (' + meta.records.toLocaleString('es-MX') + ' registros).');
-    setTimeout(function(){ setToast(false); }, 4000);
-  } catch (err) {
-    console.error('[IMEI] Upload error:', err);
-    var msg = (err && /^(Columnas faltantes|El archivo|El registro|La hoja|Librería)/.test(err.message || '')) ? err.message : imeiCatErrorText(err);
-    await logAudit('imei', file.name, 0, 'error', msg);
-    await adminLoadState();
-    imeiAdminMsg(msg, 'err');
-    setToast(true, '✗ Error: ' + msg);
-    setTimeout(function(){ setToast(false); }, 6000);
-  } finally {
-    _imeiAdminBusy = false;
-  }
-}
-
-async function imeiAdminDelete() {
-  if (_imeiAdminBusy) return;
-  var meta = _imeiCatMeta;
-  var ok = await umConfirm('Eliminar catálogo IMEI',
-    '¿Eliminar el catálogo IMEI central' + (meta ? ' (' + meta.fileName + ', ' + meta.records.toLocaleString('es-MX') + ' registros)' : '') +
-    '? Ningún usuario podrá consultarlo hasta que se cargue uno nuevo.', 'Eliminar');
-  if (!ok) return;
-  _imeiAdminBusy = true;
-  try {
-    var r = await authClient().rpc(IMEI_CAT.rpc.remove);
-    if (r.error) throw r.error;
-    var n = Number(Array.isArray(r.data) ? r.data[0] : r.data) || 0;
-    await logAudit('imei', meta ? meta.fileName : '—', n, 'eliminado', null);
-    await adminLoadState();
-    imeiAdminMsg('Catálogo IMEI eliminado de Supabase (' + n.toLocaleString('es-MX') + ' registros).', 'ok');
-    setToast(true, 'Archivo eliminado correctamente.');
-    setTimeout(function(){ setToast(false); }, 3000);
-  } catch (e) {
-    console.error('[IMEI] Delete error:', e);
-    imeiAdminMsg(imeiCatErrorText(e), 'err');
-  } finally {
-    _imeiAdminBusy = false;
-  }
-}
-
-// ── 6b. Migración del catálogo guardado en IndexedDB (versión anterior) ──
-async function imeiLocalCatalog() {
-  var db = await adminDbReady();
-  var meta = await db.maestros.get('imei');
-  var raw = await db.data_imei.orderBy('id').toArray();
-  if (!raw.length) return null;
-  var rows = raw.map(function(r) {
-    var getCol = function(pat) {
-      var k = Object.keys(r).find(function(k){ return k !== 'id' && k !== 'mid' && pat.test(k.toLowerCase().trim()); });
-      return k ? String(r[k] == null ? '' : r[k]).trim() : '';
-    };
-    // Las filas guardadas conservan los encabezados originales del Excel. «id» es la clave de
-    // IndexedDB, salvo que el encabezado del Excel fuera exactamente «id» (entonces es el valor).
-    var idKey = Object.keys(r).find(function(k){ return k !== 'id' && k.toLowerCase().trim() === 'id'; }) || 'id';
-    return { id: String(r[idKey] == null ? '' : r[idKey]).trim(), modelo: getCol(/modelo/), imei: getCol(/imei/) };
-  }).filter(function(o){ return o.id || o.modelo || o.imei; });
-  if (!rows.length) return null;
-  return { fileName: (meta && meta.fileName) || 'catalogo_local.xlsx', rows: rows,
-           sci: rows.filter(function(o){ return /^\d(\.\d+)?E\+\d+$/i.test(o.imei); }).length };
-}
-
-async function imeiMigrateCheck() {
-  var local = null;
-  try { local = await imeiLocalCatalog(); } catch (e) { console.warn('[IMEI] IndexedDB no disponible:', e); }
-  imeiMigrateRender(local);
-}
-
-function imeiMigrateRender(local) {
-  _imeiLocalCat = local;
-  var box = document.getElementById('imeiMigrateBox'); if (!box) return;
-  if (!local) { box.style.display = 'none'; box.innerHTML = ''; return; }
-  box.style.display = '';
-  box.innerHTML =
-    '<div class="imei-migrate-title">Catálogo guardado solo en este navegador</div>' +
-    '<div class="imei-migrate-text">El catálogo central está vacío. Se encontró <strong>' + escHtml(local.fileName) + '</strong> con <strong>' +
-    local.rows.length.toLocaleString('es-MX') + '</strong> registros en este navegador.</div>' +
-    (local.sci ? '<div class="imei-migrate-warn">' + local.sci.toLocaleString('es-MX') + (local.sci === 1 ? ' IMEI está' : ' IMEI están') + ' en notación científica (p. ej. 3.52094E+14) por la versión anterior; se recomienda volver a cargar el Excel original en lugar de migrar.</div>' : '') +
-    '<button class="btn-maestro primary" id="imeiMigrateBtn" onclick="imeiMigrateRun()">⇪ Migrar a Supabase</button>';
-}
-
-async function imeiMigrateRun() {
-  var local = _imeiLocalCat;
-  if (!local || _imeiAdminBusy) return;
-  var ok = await umConfirm('Migrar catálogo IMEI a Supabase',
-    'Se migrará «' + local.fileName + '» con ' + local.rows.length.toLocaleString('es-MX') +
-    ' registros al catálogo central. Todos los usuarios autorizados lo consultarán desde Supabase. ' +
-    'Los datos locales se eliminarán de este navegador solo cuando la migración termine correctamente.', 'Migrar');
-  if (!ok) return;
-  _imeiAdminBusy = true;
-  imeiAdminMsg('');
-  var btn = document.getElementById('imeiMigrateBtn'); if (btn) btn.disabled = true;
-  try {
-    var meta = await imeiCatUpload(local.rows, local.fileName, 'migracion_local', function(done, total){
-      setToast(true, 'Migrando catálogo IMEI a Supabase... ' + done.toLocaleString('es-MX') + ' / ' + total.toLocaleString('es-MX'));
-    });
-    // Confirmación independiente en Supabase antes de borrar los datos locales.
-    if (meta.records !== local.rows.length) throw new Error('IMEI_INCONSISTENT');
-    await imeiLocalClearAfterPublish(meta);
-    await logAudit('imei', local.fileName + ' (migración local)', meta.records, 'ok', null);
-    await adminLoadState();
-    imeiAdminMsg('Migración completada: ' + meta.records.toLocaleString('es-MX') + ' registros de ' + local.fileName + ' ahora están en Supabase. Se eliminaron los datos locales de este navegador.', 'ok');
-    setToast(true, '✓ Catálogo IMEI migrado a Supabase (' + meta.records.toLocaleString('es-MX') + ' registros).');
-    setTimeout(function(){ setToast(false); }, 4000);
-  } catch (e) {
-    console.error('[IMEI] Migration error:', e);
-    var msg = imeiCatErrorText(e);
-    await logAudit('imei', local.fileName + ' (migración local)', 0, 'error', msg);
-    await adminLoadState();
-    imeiAdminMsg('La migración no se completó: ' + msg + ' Los datos locales se conservaron.', 'err');
-    setToast(false);
-  } finally {
-    _imeiAdminBusy = false;
-    var b2 = document.getElementById('imeiMigrateBtn'); if (b2) b2.disabled = false;
-  }
-}
-
-// ── 6c. Módulo «Identificar IMEI de las Unidades»: lectura central ──
-async function imeiLoadCatalog() {
-  var seq = ++_imeiCatLoadSeq;
-  var dash = document.getElementById('imeiDash');
-  var dz   = document.getElementById('imeiDz');
-  var fbar = document.getElementById('imeiFileBar');
-  var nb   = document.getElementById('imeiNoDataBanner');
-  var fnEl = document.getElementById('imeiFName');
-  var fiEl = document.getElementById('imeiFInfo');
-  if (dz) dz.style.display = 'none';   // sin carga de archivos en el módulo
+// ── 6c. Módulo: lectura del lote publicado ──
+async function imeiLoadCatalog(){
+  var seq = ++_eqLoadSeq;
+  var dash = document.getElementById('imeiDash'), fbar = document.getElementById('imeiFileBar');
+  var nb = document.getElementById('imeiNoDataBanner'), fnEl = document.getElementById('imeiFName'), fiEl = document.getElementById('imeiFInfo');
   imeiHideErr();
   if (nb) nb.style.display = 'none';
-  if (fnEl) fnEl.textContent = 'Catálogo IMEI';
-  if (fiEl) fiEl.textContent = 'Cargando catálogo central...';
+  if (fnEl) fnEl.textContent = 'Identificación de Equipos e IMEI';
+  if (fiEl) fiEl.textContent = 'Cargando información...';
   if (fbar) fbar.classList.add('show');
   try {
-    var meta = await imeiCatInfo(), rows = null;
+    var meta = await eqInfo(), tech = null, units = null;
+    var load = async function(m){
+      tech = await eqFetchAll('tecnico', m.loteId, m.techRecords);
+      units = await eqFetchAll('unidades', m.loteId, m.unitsRecords);
+    };
     if (meta) {
-      try { rows = await imeiCatFetchAll(meta, function(done, total){
-        if (seq === _imeiCatLoadSeq && fiEl) fiEl.textContent = 'Cargando catálogo central... ' + done.toLocaleString('es-MX') + ' / ' + total.toLocaleString('es-MX');
-      }); }
-      catch (e) {                                   // el catálogo se reemplazó durante la lectura: un reintento
-        if (!/IMEI_INCONSISTENT/.test(e && e.message)) throw e;
-        meta = await imeiCatInfo();
-        rows = meta ? await imeiCatFetchAll(meta) : null;
+      try { await load(meta); }
+      catch (e) {                                   // se publicó otra versión durante la lectura: un reintento
+        if (!/EQ_INCONSISTENT/.test(e && e.message)) throw e;
+        meta = await eqInfo(); if (meta) await load(meta);
       }
     }
-    if (seq !== _imeiCatLoadSeq) return;
-    _imeiCatMeta = meta;
-    if (!meta) {
-      imeiClearFromDB();
-      return;
-    }
-    _imeiData = rows;
-    _imeiFiltered = _imeiData.slice();
-    _imeiPage = 1;
-    var s = document.getElementById('imeiSearch');
-    if (s && s.value) { imeiFilter(); } else { imeiApplySort(); imeiRender(); }
-    if (fnEl) fnEl.textContent = meta.fileName;
-    if (fiEl) fiEl.textContent = meta.records.toLocaleString('es-MX') + ' registros · Actualizado ' +
-      imeiFmtDate(meta.updatedAt) + (meta.updatedBy ? ' por ' + meta.updatedBy : '');
+    if (seq !== _eqLoadSeq) return;
+    _eqMeta = meta;
+    if (!meta) { imeiClearFromDB(); return; }
+    _eqResults = eqBuildResults(tech, units);
+    _imeiData = _eqResults;
+    _eqPage = 1;
+    imeiFilter();
+    if (fnEl) fnEl.textContent = meta.techFile + ' · ' + meta.unitsFile;
+    if (fiEl) fiEl.textContent = 'Actualizado ' + imeiFmtDate(meta.publishedAt) + (meta.publishedBy ? ' por ' + meta.publishedBy : '');
     if (dash) dash.style.display = 'block';
   } catch (e) {
-    if (seq !== _imeiCatLoadSeq) return;
-    console.error('[IMEI] Catálogo central:', e);
-    _imeiData = []; _imeiFiltered = [];
+    if (seq !== _eqLoadSeq) return;
+    console.error('[Equipos] Consulta:', e);
+    _eqResults = []; _eqFiltered = []; _imeiData = [];
     if (dash) dash.style.display = 'none';
     if (fbar) fbar.classList.remove('show');
-    imeiShowErr(imeiCatErrorText(e));
+    imeiShowErr(eqErrorText(e));
   }
 }
 
 function imeiClearFromDB() {
-  _imeiData = []; _imeiFiltered = [];
+  _imeiData = []; _imeiFiltered = []; _eqResults = []; _eqFiltered = [];
   var dash = document.getElementById('imeiDash');
   var fbar = document.getElementById('imeiFileBar');
   var nb   = document.getElementById('imeiNoDataBanner');
