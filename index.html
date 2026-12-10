@@ -1149,6 +1149,7 @@ td{padding:10px 16px}
   .eq-summary ul { margin:0;padding-left:18px; }
   .eq-summary li.ok { color:#2fbf80; } .eq-summary li.err { color:#ff6b7a; }
   .eq-summary li.warn { color:#e0a030; } .eq-summary li.pend { color:var(--mut); }
+  .eq-summary li.info { color:#8fb8ff; }
   .eq-controls { flex-wrap:wrap;gap:10px; }
   .eq-controls .imei-search-wrap { flex:1 1 320px;min-width:0; }
   .eq-controls .imei-stats { margin-left:auto;white-space:nowrap;padding-right:6px; }
@@ -1545,6 +1546,18 @@ td{padding:10px 16px}
 
   /* Errors */
   .err span { color: #ff8a96 !important; }
+
+  /* Identificación de Equipos e IMEI: la regla global .err (caja de error oculta hasta .show)
+     no debe ocultar el estado «No válido» ni los errores del resumen de validación. */
+  .eq-state.err {
+    display: inline-flex !important;
+    margin: 0; border: 0 !important; align-items: center;
+  }
+  .eq-summary li.err {
+    display: list-item !important;
+    background: none !important; border: 0 !important; border-radius: 0;
+    padding: 0; margin: 0; font-size: inherit;
+  }
 
 
   /* ══ COMPACT DASHBOARD LAYOUT ══════════════════════════════════ */
@@ -6123,54 +6136,110 @@ function imeiProcess(raw, file){
 }
 
 // ── Search / filter (Identificación de Equipos e IMEI) ───────────
-// Búsqueda dinámica en todos los campos de ambos archivos; cada resultado conserva
-// los datos completos del equipo y de la unidad relacionada.
+// Las relaciones viven como pares de enteros (_eqData.pairT/pairU: fila del Archivo 1 y del
+// Archivo 2, -1 = sin relación) y la vista actual como un Int32Array de índices de pares. Solo se
+// crean objetos y HTML para las 20 tarjetas de la página visible, así que el número de relaciones
+// no está limitado por la memoria de objetos ni por el renderizado.
+// Búsqueda: cada registro de cada archivo tiene su texto en minúsculas; un par coincide si su equipo
+// o su unidad contienen el texto. Orden: rango por valor de cada registro + ordenamiento por conteo
+// (estable) de los pares, en caché por campo y dirección.
+var _eqData = null, _eqView = new Int32Array(0), _eqViewLen = 0, _eqOrderCache = {}, _eqFilterTimer = null;
+function eqTotalResults(){ return _eqData ? _eqData.pairT.length : 0; }
+function eqPair(k){
+  var d = _eqData;
+  return { t: d.pairT[k] >= 0 ? d.tech[d.pairT[k]] : null, u: d.pairU[k] >= 0 ? d.units[d.pairU[k]] : null };
+}
+function eqViewItems(from, to){
+  var out = [], end = Math.min(to == null ? _eqViewLen : to, _eqViewLen);
+  for (var i = Math.max(0, from || 0); i < end; i++) out.push(eqPair(_eqView[i]));
+  return out;
+}
+// Clave de orden: sin acentos ni mayúsculas; cada número (sin ceros a la izquierda) se codifica como
+// su cantidad de dígitos en 4 cifras seguida de los dígitos. Así un número con más dígitos siempre es
+// mayor y, a igual longitud, la comparación de texto equivale a la numérica, para cualquier longitud
+// (los valores tienen como máximo 500 caracteres). Se sigue comparando con < y > (rápido en volumen).
+function eqSortKeyOf(v){
+  return v.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
+    .replace(/\d+/g, function(d){ d = d.replace(/^0+(?=\d)/, ''); return ('0000' + d.length).slice(-4) + d; });
+}
 function imeiFilter(){
+  if (_eqFilterTimer) { clearTimeout(_eqFilterTimer); _eqFilterTimer = null; }
+  if (eqTotalResults() > 5000) _eqFilterTimer = setTimeout(function(){ _eqFilterTimer = null; eqApplyFilter(); }, 150);
+  else eqApplyFilter();
+}
+function eqApplyFilter(){
   var q = (document.getElementById('imeiSearch').value || '').toLowerCase().trim();
-  _eqFiltered = q ? _eqResults.filter(function(r){ return r.text.indexOf(q) >= 0; }) : _eqResults.slice();
+  var order = eqSortedOrder(), d = _eqData;
+  if (!q || !d) { _eqView = order; _eqViewLen = order.length; }
+  else {
+    var tm = new Uint8Array(d.tech.length), um = new Uint8Array(d.units.length), i, n = 0;
+    for (i = 0; i < d.tText.length; i++) if (d.tText[i].indexOf(q) >= 0) tm[i] = 1;
+    for (i = 0; i < d.uText.length; i++) if (d.uText[i].indexOf(q) >= 0) um[i] = 1;
+    var out = new Int32Array(order.length), pT = d.pairT, pU = d.pairU;
+    for (i = 0; i < order.length; i++) {
+      var k = order[i], t = pT[k], u = pU[k];
+      if ((t >= 0 && tm[t]) || (u >= 0 && um[u])) out[n++] = k;
+    }
+    _eqView = out; _eqViewLen = n;
+  }
   _eqPage = 1;
-  imeiApplySort();
+  eqSortButton();
   imeiRender();
+}
+// Índices de todos los pares ordenados por el campo y la dirección actuales (vacíos al final;
+// empates en el orden original de los resultados).
+function eqSortedOrder(){
+  var d = _eqData; if (!d) return new Int32Array(0);
+  var key = _eqSortKey + '|' + _eqSortDir;
+  if (_eqOrderCache[key]) return _eqOrderCache[key];
+  var p = _eqSortKey.split('.'), side = p[0], k = p[1], dir = _eqSortDir;
+  var recs = side === 't' ? d.tech : d.units, pairs = side === 't' ? d.pairT : d.pairU, nR = recs.length;
+  // Rango denso de cada registro según su valor (claves sin acentos/mayúsculas, números por valor).
+  var keys = new Array(nR), idx = [], i;
+  for (i = 0; i < nR; i++) { var v = String(recs[i][k] == null ? '' : recs[i][k]).trim(); keys[i] = v ? eqSortKeyOf(v) : ''; if (v) idx.push(i); }
+  idx.sort(function(a, b){ var av = keys[a], bv = keys[b]; return av < bv ? -1 : av > bv ? 1 : a - b; });
+  var rank = new Int32Array(nR).fill(-1), r = -1, prev = null;
+  for (i = 0; i < idx.length; i++) { if (keys[idx[i]] !== prev) { r++; prev = keys[idx[i]]; } rank[idx[i]] = r; }
+  var maxR = r, empty = maxR + 1, N = pairs.length, counts = new Int32Array(maxR + 3), bucket = new Int32Array(N);
+  for (i = 0; i < N; i++) {
+    var rec = pairs[i], b = rec >= 0 ? rank[rec] : -1;
+    b = b < 0 ? empty : (dir === 1 ? b : maxR - b);
+    bucket[i] = b; counts[b + 1]++;
+  }
+  for (i = 1; i < counts.length; i++) counts[i] += counts[i - 1];
+  var order = new Int32Array(N);
+  for (i = 0; i < N; i++) order[counts[bucket[i]]++] = i;   // estable: respeta el orden original
+  _eqOrderCache[key] = order;
+  return order;
+}
+function eqSortButton(){
+  var btn = document.getElementById('eqSortDirBtn');
+  if (btn) { btn.textContent = _eqSortDir === 1 ? '↑ Ascendente' : '↓ Descendente'; btn.setAttribute('data-dir', _eqSortDir === 1 ? 'asc' : 'desc'); }
 }
 
 // ── Sort ─────────────────────────────────────────────────────────
 function imeiSort(key){
   if (key === _eqSortKey) _eqSortDir *= -1; else { _eqSortKey = key; _eqSortDir = 1; }
   var sel = document.getElementById('eqSortSel'); if (sel) sel.value = _eqSortKey;
-  imeiApplySort();
-  imeiRender();
+  eqApplyFilter();
 }
 function eqSortChange(){
   var sel = document.getElementById('eqSortSel'); _eqSortKey = sel.value; _eqSortDir = 1;
-  imeiApplySort(); imeiRender();
+  eqApplyFilter();
 }
-function eqSortToggle(){ _eqSortDir *= -1; imeiApplySort(); imeiRender(); }
-
-function imeiApplySort(){
-  var p = _eqSortKey.split('.'), side = p[0], k = p[1], dir = _eqSortDir;
-  _eqFiltered.sort(function(a, b){
-    var ar = side === 't' ? a.t : a.u, br = side === 't' ? b.t : b.u;
-    var av = ar ? String(ar[k]).trim() : '', bv = br ? String(br[k]).trim() : '';
-    if (!av && !bv) return a.ord - b.ord;
-    if (!av) return 1;                     // vacíos al final
-    if (!bv) return -1;
-    var c = av.localeCompare(bv, 'es', { sensitivity:'base', numeric:true });
-    return c ? dir * c : a.ord - b.ord;
-  });
-  var btn = document.getElementById('eqSortDirBtn');
-  if (btn) { btn.textContent = dir === 1 ? '↑ Ascendente' : '↓ Descendente'; btn.setAttribute('data-dir', dir === 1 ? 'asc' : 'desc'); }
-}
+function eqSortToggle(){ _eqSortDir *= -1; eqApplyFilter(); }
+function imeiApplySort(){ eqApplyFilter(); }
 
 // ── Render: una tarjeta por resultado + paginación ─────────────────
 function imeiRender(){
-  var total = _eqFiltered.length, size = EQ.cardsPerPage;
+  var total = _eqViewLen, size = EQ.cardsPerPage;
   var pages = Math.max(1, Math.ceil(total / size));
   _eqPage = Math.min(_eqPage, pages);
-  var start = (_eqPage - 1) * size, slice = _eqFiltered.slice(start, start + size);
+  var start = (_eqPage - 1) * size, slice = eqViewItems(start, start + size);
   var q = (document.getElementById('imeiSearch').value || '').toLowerCase().trim();
   var one = function(n){ return n === 1 ? ' resultado' : ' resultados'; };
   document.getElementById('imeiStats').innerHTML = q
-    ? '<strong>' + total.toLocaleString('es-MX') + '</strong>' + one(total) + ' de ' + _eqResults.length.toLocaleString('es-MX')
+    ? '<strong>' + total.toLocaleString('es-MX') + '</strong>' + one(total) + ' de ' + eqTotalResults().toLocaleString('es-MX')
     : '<strong>' + total.toLocaleString('es-MX') + '</strong>' + one(total);
 
   function escH(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
@@ -6233,7 +6302,7 @@ function imeiGoPage(p){
   var d = document.getElementById('imeiDash'); if (d && d.scrollIntoView) d.scrollIntoView({ block:'start' });
 }
 function imeiChangePage(delta){
-  var pages = Math.max(1, Math.ceil(_eqFiltered.length / EQ.cardsPerPage));
+  var pages = Math.max(1, Math.ceil(_eqViewLen / EQ.cardsPerPage));
   imeiGoPage(Math.min(pages, Math.max(1, _eqPage + delta)));
 }
 
@@ -6532,7 +6601,7 @@ var EQ = {
   rpc: { info:'posicion_uptime_equipos_info', begin:'posicion_uptime_equipos_iniciar',
          append:'posicion_uptime_equipos_agregar', publish:'posicion_uptime_equipos_publicar',
          discard:'posicion_uptime_equipos_descartar', remove:'posicion_uptime_equipos_eliminar' },
-  pageSize: 1000, chunkSize: 1000, maxRecords: 200000, maxLen: 500, cardsPerPage: 20,
+  pageSize: 1000, chunkSize: 1000, maxRecords: 200000, maxLen: 500, cardsPerPage: 20, fetchConcurrency: 6,
   files: {
     tecnico: { table:'posicion_uptime_equipos_tecnico', title:'Archivo 1: Catálogo técnico de equipos',
       fields:[{k:'serie',h:'SERIE'},{k:'imei',h:'IMEI'},{k:'modelo',h:'MODELO'},{k:'telefono',h:'TELEFONO'},{k:'iccid',h:'ICCID'}] },
@@ -6543,6 +6612,13 @@ var EQ = {
   },
   // Relación entre archivos: [campo del Archivo 1, campo del Archivo 2]. MODELO e ICCID no relacionan.
   links: [['serie','dispositivo_rastreo'],['serie','serie_satelital'],['imei','imei_camara'],['telefono','telefono','phone']],
+  // Valores de relleno: no identifican un equipo ni una unidad, así que no se usan para relacionar
+  // (como los vacíos). Se definen por archivo y campo; se comparan tras la normalización de ese campo.
+  // Los registros y sus valores originales se conservan y se muestran tal cual.
+  fillers: {
+    tecnico:  { imei:['0'], telefono:['N/A'] },
+    unidades: { imei_camara:['0'], telefono:['N/A'] }
+  },
   phoneFields: { telefono:true },   // TELEFONO (Archivo 1) y Teléfono (Archivo 2)
   // Campos de identificación: un número de Excel con más de 15 dígitos puede haber perdido precisión.
   idFields: { serie:1, imei:1, telefono:1, iccid:1, economico:1, dispositivo_rastreo:1, placas:1, vin:1, serie_satelital:1, imei_camara:1 },
@@ -6551,17 +6627,250 @@ var EQ = {
 };
 var _eqMeta = null, _eqLoadSeq = 0, _eqBusy = false;
 var _eqSel = { tecnico:null, unidades:null };   // archivos seleccionados y validados en el panel
-var _eqResults = [], _eqFiltered = [], _eqPage = 1, _eqSortKey = 'u.cliente', _eqSortDir = 1;
+var _eqPage = 1, _eqSortKey = 'u.cliente', _eqSortDir = 1;
 
-// Comparación exacta tras recortar espacios exteriores y sin distinguir mayúsculas.
-function eqNorm(v){ return String(v == null ? '' : v).trim().toLowerCase(); }
-// Teléfonos: solo para comparar, se quitan espacios, guiones, paréntesis y el signo +.
-// Se conservan todos los dígitos (código de país y ceros iniciales); no se agregan ni quitan prefijos.
-function eqNormPhone(v){ return eqNorm(v).replace(/[\s\-()+]/g, ''); }
-function eqNormBy(kind, v){ return kind === 'phone' ? eqNormPhone(v) : eqNorm(v); }
-function eqNormHeader(h){
-  return String(h == null ? '' : h).normalize('NFD').replace(/[̀-ͯ]/g, '')
-    .toLowerCase().replace(/\s+/g, ' ').replace(/#\s*/g, '#').trim();
+// ── Núcleo de procesamiento (funciones puras). Se ejecuta en un Web Worker para no bloquear
+// la interfaz y, si el navegador no permite workers, en el hilo principal.
+var EQ_CORE_CFG = {
+  files: EQ.files, links: EQ.links, idFields: EQ.idFields, phoneFields: EQ.phoneFields,
+  maxLen: EQ.maxLen, maxRecords: EQ.maxRecords, fillers: EQ.fillers
+};
+function eqCoreFactory(CFG){
+  // Comparación exacta tras recortar espacios exteriores y sin distinguir mayúsculas.
+  function norm(v){ return String(v == null ? '' : v).trim().toLowerCase(); }
+  // Teléfonos: solo para comparar, se quitan espacios, guiones, paréntesis y el signo +.
+  // Se conservan todos los dígitos (código de país y ceros iniciales); no se agregan ni quitan prefijos.
+  function normPhone(v){ return norm(v).replace(/[\s\-()+]/g, ''); }
+  function normBy(kind, v){ return kind === 'phone' ? normPhone(v) : norm(v); }
+  function normHeader(h){
+    return String(h == null ? '' : h).normalize('NFD').replace(/[̀-ͯ]/g, '')
+      .toLowerCase().replace(/\s+/g, ' ').replace(/#\s*/g, '#').trim();
+  }
+  // Valores como texto, sin notación científica ni pérdida de ceros con formato personalizado.
+  function cellText(cell){
+    if (!cell || cell.t === 'z' || cell.t === 'e') return '';
+    if (cell.t === 'n') {
+      var general = !cell.z || cell.z === 'General';
+      if (general && Number.isInteger(cell.v) && Math.abs(cell.v) < 1e21) return String(cell.v);
+      if (cell.w != null) return String(cell.w);
+      return String(cell.v);
+    }
+    if (cell.t === 'd') return cell.w != null ? String(cell.w) : String(cell.v);
+    if (cell.v == null) return cell.w != null ? String(cell.w) : '';
+    return String(cell.v);
+  }
+  function parseSheet(ws, kind){
+    var spec = CFG.files[kind], res = { rows:[], skipped:0, errors:[], warnings:[] };
+    if (!ws || !ws['!ref']) { res.errors.push('La hoja de cálculo está vacía.'); return res; }
+    var rg = XLSX.utils.decode_range(ws['!ref']), hdr = [];
+    for (var c = rg.s.c; c <= rg.e.c; c++) hdr.push(normHeader(cellText(ws[XLSX.utils.encode_cell({ r:rg.s.r, c:c })])));
+    var col = {}, missing = [], dup = [];
+    spec.fields.forEach(function(f){
+      var want = normHeader(f.h), hits = [];
+      hdr.forEach(function(h, i){ if (h === want) hits.push(i); });
+      if (!hits.length) missing.push(f.h); else if (hits.length > 1) dup.push(f.h); else col[f.k] = hits[0];
+    });
+    if (missing.length) res.errors.push('Encabezados faltantes: ' + missing.join(', ') + '.');
+    if (dup.length) res.errors.push('Encabezados repetidos: ' + dup.join(', ') + '.');
+    if (res.errors.length) return res;
+    var long = 0, lossy = {}, nf = spec.fields.length, lossyIccidHeader = null;
+    spec.fields.forEach(function(f){ if (f.k === 'iccid') lossyIccidHeader = f.h; });
+    for (var r = rg.s.r + 1; r <= rg.e.r; r++) {
+      var o = {}, any = false;
+      for (var q = 0; q < nf; q++) {
+        var f = spec.fields[q], cell = ws[XLSX.utils.encode_cell({ r:r, c:rg.s.c + col[f.k] })], v = cellText(cell);
+        o[f.k] = v; if (v.trim()) any = true; if (v.length > CFG.maxLen) long++;
+        // Excel solo conserva 15 dígitos significativos en celdas numéricas.
+        if (CFG.idFields[f.k] && cell && cell.t === 'n' && isFinite(cell.v) && Math.abs(cell.v) >= 1e15)
+          (lossy[f.h] = lossy[f.h] || []).push(r + 1);
+      }
+      if (any) res.rows.push(o); else res.skipped++;
+    }
+    if (!res.rows.length) res.errors.push('El archivo no contiene registros.');
+    if (res.rows.length > CFG.maxRecords) res.errors.push('El archivo supera el máximo de ' + CFG.maxRecords.toLocaleString('es-MX') + ' registros.');
+    if (long) res.errors.push(long.toLocaleString('es-MX') + ' valores superan ' + CFG.maxLen + ' caracteres.');
+    Object.keys(lossy).forEach(function(h){
+      var rowsL = lossy[h], ej = rowsL.slice(0, 5).join(', ') + (rowsL.length > 5 ? '…' : '');
+      // ICCID es informativo (no participa en las relaciones): solo advertencia, no bloquea.
+      if (h === lossyIccidHeader) {
+        res.warnings.push('«' + h + '»: ' + rowsL.length.toLocaleString('es-MX') + (rowsL.length === 1 ? ' valor numérico' : ' valores numéricos') +
+          ' de más de 15 dígitos (fila' + (rowsL.length === 1 ? ' ' : 's ') + ej + '). Excel conserva solo 15 dígitos significativos en los números, ' +
+          'así que el valor pudo alterarse. ICCID es informativo y no participa en las relaciones entre archivos; esta advertencia no impide publicar. ' +
+          'Para conservar el identificador completo, expórtalo como texto desde el origen.');
+        return;
+      }
+      res.errors.push('«' + h + '»: ' + rowsL.length.toLocaleString('es-MX') + (rowsL.length === 1 ? ' valor numérico' : ' valores numéricos') +
+        ' de más de 15 dígitos (fila' + (rowsL.length === 1 ? ' ' : 's ') + ej + '). Excel conserva solo 15 dígitos en los números, ' +
+        'así que el valor pudo alterarse. Captura esa columna como texto en el archivo original y vuelve a seleccionarlo.');
+    });
+    return res;
+  }
+  // Duplicados dentro de un archivo: registros idénticos y valores repetidos por columna.
+  function duplicates(kind, rows){
+    var spec = CFG.files[kind], seen = new Set(), full = 0, cols = [];
+    rows.forEach(function(o){
+      var k = spec.fields.map(function(f){ return norm(o[f.k]); }).join('\u0001');
+      if (seen.has(k)) full++; else seen.add(k);
+    });
+    spec.fields.forEach(function(f){
+      if (f.k === 'modelo' || f.k === 'producto' || f.k === 'cliente') return;   // repetirse es normal
+      var cnt = new Map(), rep = 0, isPhone = !!CFG.phoneFields[f.k];
+      rows.forEach(function(o){ var v = isPhone ? normPhone(o[f.k]) : norm(o[f.k]); if (v) cnt.set(v, (cnt.get(v) || 0) + 1); });
+      cnt.forEach(function(n){ if (n > 1) rep++; });
+      if (rep) cols.push({ h:f.h, values:rep });
+    });
+    return { full:full, cols:cols };
+  }
+  // Lectura y validación completa de un archivo (independiente del otro archivo).
+  function validate(buf, kind){
+    var wb = XLSX.read(new Uint8Array(buf), { type:'array', cellDates:false, cellNF:true });
+    if (!wb.SheetNames || !wb.SheetNames.length) return { rows:[], skipped:0, errors:['El archivo no contiene hojas de cálculo.'], warnings:[] };
+    var p = parseSheet(wb.Sheets[wb.SheetNames[0]], kind);
+    if (!p.errors.length) p.dups = duplicates(kind, p.rows);
+    return p;
+  }
+  // Valores de los campos de relación de cada archivo (lo único que necesita relate()).
+  function keysOf(kind, rows){
+    var out = {}, side = kind === 'tecnico' ? 0 : 1;
+    CFG.links.forEach(function(l){
+      var k = l[side]; if (out[k]) return;
+      var a = new Array(rows.length);
+      for (var i = 0; i < rows.length; i++) a[i] = rows[i][k];
+      out[k] = a;
+    });
+    return out;
+  }
+  // Valores de relleno normalizados por archivo y campo (según la normalización de cada relación).
+  var fillerSets = { tecnico:{}, unidades:{} };
+  CFG.links.forEach(function(L){
+    [['tecnico', L[0]], ['unidades', L[1]]].forEach(function(p){
+      var list = (CFG.fillers[p[0]] || {})[p[1]] || [];
+      var set = fillerSets[p[0]][p[1]] = fillerSets[p[0]][p[1]] || new Set();
+      list.forEach(function(v){ var k = normBy(L[2], v); if (k) set.add(k); });
+    });
+  });
+  // Clave de relación: vacía si el valor está vacío o es un valor de relleno de ese campo.
+  function linkKey(side, field, kind, raw){
+    var k = normBy(kind, raw); if (!k) return '';
+    var f = fillerSets[side][field]; return (f && f.has(k)) ? '' : k;
+  }
+  // Relaciones entre archivos, sin límites de cantidad: índices por valor normalizado, una marca por
+  // equipo para no repetir una unidad relacionada por varios identificadores, y el resultado como dos
+  // arreglos de enteros (fila del Archivo 1, fila del Archivo 2; -1 = sin relación), 8 bytes por par.
+  // Orden: cada equipo con sus unidades (en orden del archivo) o solo; después, unidades sin equipo.
+  // countOnly: solo cuenta (resumen del panel), sin reservar los pares.
+  function relate(tk, uk, nT, nU, countOnly){
+    var maps = [], tKeys = [], fillerCount = [], seenF = {}, i, j, li, a, k2;
+    CFG.links.forEach(function(L){
+      var m = new Map(), uv = uk[L[1]], tv = tk[L[0]], ks = new Array(nT), k, arr;
+      for (j = 0; j < nU; j++) {
+        k = linkKey('unidades', L[1], L[2], uv[j]); if (!k) continue;
+        arr = m.get(k); if (!arr) { arr = []; m.set(k, arr); } arr.push(j);
+      }
+      for (i = 0; i < nT; i++) ks[i] = linkKey('tecnico', L[0], L[2], tv[i]);
+      maps.push(m); tKeys.push(ks);
+      // Registros con valores de relleno (por archivo y campo, una vez por campo).
+      [['tecnico', L[0], tv, nT], ['unidades', L[1], uv, nU]].forEach(function(p){
+        var id = p[0] + '.' + p[1], set = fillerSets[p[0]][p[1]];
+        if (seenF[id] || !set || !set.size) return; seenF[id] = true;
+        var byVal = new Map();
+        for (var r = 0; r < p[3]; r++) { var v = normBy(L[2], p[2][r]); if (v && set.has(v)) byVal.set(v, (byVal.get(v) || 0) + 1); }
+        var orig = (CFG.fillers[p[0]] || {})[p[1]] || [];
+        orig.forEach(function(o){ var n = byVal.get(normBy(L[2], o)); if (n) fillerCount.push({ file:p[0], field:p[1], value:o, count:n }); });
+      });
+    });
+    var nl = maps.length, stamp = new Int32Array(nU), perUnit = new Int32Array(nU), total = 0, techAlone = 0, multiTech = 0;
+    // 1.ª pasada: contar.
+    for (i = 0; i < nT; i++) {
+      var c = 0;
+      for (li = 0; li < nl; li++) {
+        k2 = tKeys[li][i]; if (!k2) continue; a = maps[li].get(k2); if (!a) continue;
+        for (var x = 0; x < a.length; x++) { j = a[x]; if (stamp[j] !== i + 1) { stamp[j] = i + 1; c++; perUnit[j]++; } }
+      }
+      if (!c) techAlone++; else if (c > 1) multiTech++;
+      total += c || 1;
+    }
+    var unitAlone = 0, multiUnit = 0;
+    for (j = 0; j < nU; j++) { if (!perUnit[j]) unitAlone++; else if (perUnit[j] > 1) multiUnit++; }
+    total += unitAlone;
+    var stats = { results:total, linked:total - techAlone - unitAlone, techAlone:techAlone, unitAlone:unitAlone,
+                  multiTech:multiTech, multiUnit:multiUnit };
+    if (countOnly) return { stats:stats, fillers:fillerCount };
+    // 2.ª pasada: llenar los pares.
+    var pairT = new Int32Array(total), pairU = new Int32Array(total), idx = 0, tmp = [];
+    stamp.fill(0);
+    for (i = 0; i < nT; i++) {
+      tmp.length = 0;
+      for (li = 0; li < nl; li++) {
+        k2 = tKeys[li][i]; if (!k2) continue; a = maps[li].get(k2); if (!a) continue;
+        for (var y = 0; y < a.length; y++) { j = a[y]; if (stamp[j] !== i + 1) { stamp[j] = i + 1; tmp.push(j); } }
+      }
+      if (!tmp.length) { pairT[idx] = i; pairU[idx] = -1; idx++; continue; }
+      if (tmp.length > 1) tmp.sort(function(p, q){ return p - q; });
+      for (var z = 0; z < tmp.length; z++) { pairT[idx] = i; pairU[idx] = tmp[z]; idx++; }
+    }
+    for (j = 0; j < nU; j++) if (!perUnit[j]) { pairT[idx] = -1; pairU[idx] = j; idx++; }
+    return { pairT:pairT, pairU:pairU, stats:stats, fillers:fillerCount };
+  }
+  return { norm:norm, normPhone:normPhone, normBy:normBy, normHeader:normHeader, cellText:cellText,
+           parseSheet:parseSheet, duplicates:duplicates, validate:validate, keysOf:keysOf, relate:relate };
+}
+var EQC = eqCoreFactory(EQ_CORE_CFG);
+
+// ── Web Worker del catálogo de equipos (con alternativa en el hilo principal) ──
+var _eqWorker = null, _eqWorkerOff = false, _eqWorkerSeq = 0, _eqWorkerCbs = {};
+function eqYield(){ return new Promise(function(r){ setTimeout(r, 0); }); }
+function eqWorkerGet(){
+  if (_eqWorkerOff || window.__EQ_NO_WORKER || typeof Worker === 'undefined' || typeof Blob === 'undefined') return null;
+  if (_eqWorker) return _eqWorker;
+  try {
+    var src = 'var XLSX_OK=false;var C=(' + eqCoreFactory.toString() + ')(' + JSON.stringify(EQ_CORE_CFG) + ');' +
+      'self.onmessage=function(e){var d=e.data;try{' +
+      'if(d.op==="validate"){if(!XLSX_OK){try{importScripts(d.xlsxUrl);XLSX_OK=true;}catch(ie){postMessage({id:d.id,ok:false,fallback:true,error:String(ie&&ie.message||ie)});return;}}' +
+      'postMessage({id:d.id,ok:true,res:C.validate(d.buf,d.kind)});}' +
+      'else if(d.op==="relate"){var r=C.relate(d.tk,d.uk,d.nT,d.nU,d.countOnly);postMessage({id:d.id,ok:true,res:r},r.pairT?[r.pairT.buffer,r.pairU.buffer]:[]);}' +
+      '}catch(err){postMessage({id:d.id,ok:false,error:String(err&&err.message||err)});}};';
+    var w = new Worker(URL.createObjectURL(new Blob([src], { type:'text/javascript' })));
+    w.onmessage = function(e){
+      var d = e.data, cb = _eqWorkerCbs[d.id]; if (!cb) return; delete _eqWorkerCbs[d.id];
+      if (d.ok) cb.resolve(d.res); else cb.reject({ fallback: !!d.fallback, message: d.error });
+    };
+    w.onerror = function(ev){   // fallo del propio worker: las tareas pendientes pasan al hilo principal
+      if (ev && ev.preventDefault) ev.preventDefault();
+      _eqWorkerOff = true; try { w.terminate(); } catch (_) {}
+      _eqWorker = null;
+      Object.keys(_eqWorkerCbs).forEach(function(id){ var cb = _eqWorkerCbs[id]; delete _eqWorkerCbs[id]; cb.reject({ fallback:true, message:'worker' }); });
+    };
+    _eqWorker = w;
+    return w;
+  } catch (e) { _eqWorkerOff = true; return null; }
+}
+function eqXlsxUrl(){
+  var s = Array.prototype.slice.call(document.scripts).map(function(x){ return x.src; }).filter(function(u){ return /xlsx/i.test(u); })[0];
+  return s || '';
+}
+async function eqRunMain(op, p){
+  await eqYield();                      // deja pintar el estado «Validando…» antes del trabajo
+  if (op === 'validate') return EQC.validate(p.buf, p.kind);
+  return EQC.relate(p.tk, p.uk, p.nT, p.nU, p.countOnly);
+}
+async function eqRun(op, p, transfer){
+  var w = eqWorkerGet();
+  if (!w) return eqRunMain(op, p);
+  var copy = op === 'validate' ? p.buf.slice(0) : null;   // por si hay que repetir en el hilo principal
+  try {
+    return await new Promise(function(resolve, reject){
+      var id = ++_eqWorkerSeq; _eqWorkerCbs[id] = { resolve:resolve, reject:reject };
+      var msg = Object.assign({ id:id, op:op, xlsxUrl:eqXlsxUrl() }, p);
+      w.postMessage(msg, transfer || []);
+    });
+  } catch (e) {
+    if (e && e.fallback) {
+      if (op === 'validate') p = Object.assign({}, p, { buf: copy });
+      return eqRunMain(op, p);
+    }
+    throw new Error(e && e.message || String(e));
+  }
 }
 function eqFieldHeader(kind, k){
   var f = EQ.files[kind].fields.find(function(x){ return x.k === k; }); return f ? f.h : k;
@@ -6576,6 +6885,8 @@ function eqErrorText(err){
   if (/PU_EQUIPOS_INVALID_UPLOAD/.test(m)) return 'Los datos de la carga no son válidos (nombres de archivo o cantidad de registros).';
   if (/PU_EQUIPOS_UPLOAD_NOT_FOUND/.test(m)) return 'La carga en curso ya no está disponible. Se conservó la versión anterior.';
   if (/EQ_INCONSISTENT/.test(m)) return 'La información cambió mientras se consultaba. Vuelve a intentarlo.';
+  if (/Array buffer allocation|Invalid typed array length|out of memory|RangeError/i.test(m))
+    return 'Este navegador no tiene memoria suficiente para preparar todas las relaciones del catálogo. Cierra otras pestañas o usa un equipo con más memoria.';
   if (c === 'PGRST202' || c === 'PGRST205' || c === '42P01' || c === '42883' || /Could not find the (function|table)/i.test(m))
     return 'El catálogo de equipos no está instalado en Supabase. Ejecuta la migración 20261210_catalogo_equipos.sql.';
   if (c === '42501' || /permission denied/i.test(m)) return 'Sin permiso para consultar la información. Inicia sesión con una cuenta autorizada.';
@@ -6595,122 +6906,24 @@ async function eqInfo(){
   return eqMetaFrom(Array.isArray(r.data) ? r.data[0] : r.data);
 }
 
-// Recupera TODOS los registros de un archivo del lote, por páginas de la API.
-async function eqFetchAll(kind, loteId, expected){
-  var spec = EQ.files[kind], cols = ['fila'].concat(spec.fields.map(function(f){ return f.k; })).join(',');
-  var rows = [], from = 0;
-  while (rows.length < expected) {
-    var r = await authClient().from(spec.table).select(cols).eq('lote_id', loteId)
-      .order('fila', { ascending:true }).range(from, from + EQ.pageSize - 1);
-    if (r.error) throw r.error;
-    var page = r.data || [];
-    if (!page.length) break;
-    page.forEach(function(p){
-      var o = { fila:p.fila };
-      spec.fields.forEach(function(f){ o[f.k] = p[f.k] == null ? '' : String(p[f.k]); });
-      rows.push(o);
-    });
-    from += page.length;
-  }
-  if (rows.length !== expected) throw new Error('EQ_INCONSISTENT');
-  return rows;
-}
-
-// Relaciona los archivos y genera un resultado por cada par (equipo, unidad) distinto.
-// Un mismo registro de unidad relacionado por varios identificadores aparece una sola vez.
-function eqBuildResults(tech, units){
-  var idx = {};
-  EQ.links.forEach(function(l){
-    var m = {}; idx[l[1]] = m;
-    units.forEach(function(u, i){ var k = eqNormBy(l[2], u[l[1]]); if (k) (m[k] = m[k] || []).push(i); });
-  });
-  var used = new Array(units.length), out = [];
-  tech.forEach(function(t){
-    var set = {};
-    EQ.links.forEach(function(l){
-      var k = eqNormBy(l[2], t[l[0]]); if (!k) return;
-      (idx[l[1]][k] || []).forEach(function(i){ set[i] = true; });
-    });
-    var list = Object.keys(set).map(Number).sort(function(a,b){ return a - b; });
-    if (!list.length) out.push({ t:t, u:null });
-    list.forEach(function(i){ used[i] = true; out.push({ t:t, u:units[i] }); });
-  });
-  units.forEach(function(u, i){ if (!used[i]) out.push({ t:null, u:u }); });
-  out.forEach(function(r, i){
-    r.ord = i;
-    r.text = EQ.files.tecnico.fields.map(function(f){ return r.t ? r.t[f.k] : ''; })
-      .concat(EQ.files.unidades.fields.map(function(f){ return r.u ? r.u[f.k] : ''; }))
-      .join('\u0001').toLowerCase();
-  });
-  return out;
-}
-
-// ── 6a. Lectura de Excel (valores como texto, sin notación científica) ──
-function eqCellText(cell){
-  if (!cell || cell.t === 'z' || cell.t === 'e') return '';
-  if (cell.t === 'n') {
-    var general = !cell.z || cell.z === 'General';
-    if (general && Number.isInteger(cell.v) && Math.abs(cell.v) < 1e21) return String(cell.v);
-    if (cell.w != null) return String(cell.w);
-    return String(cell.v);
-  }
-  if (cell.t === 'd') return cell.w != null ? String(cell.w) : String(cell.v);
-  if (cell.v == null) return cell.w != null ? String(cell.w) : '';
-  return String(cell.v);
-}
-function eqParseSheet(ws, kind){
-  var spec = EQ.files[kind], res = { rows:[], skipped:0, errors:[] };
-  if (!ws || !ws['!ref']) { res.errors.push('La hoja de cálculo está vacía.'); return res; }
-  var rg = XLSX.utils.decode_range(ws['!ref']), hdr = [];
-  for (var c = rg.s.c; c <= rg.e.c; c++) hdr.push(eqNormHeader(eqCellText(ws[XLSX.utils.encode_cell({ r:rg.s.r, c:c })])));
-  var col = {}, missing = [], dup = [];
-  spec.fields.forEach(function(f){
-    var want = eqNormHeader(f.h), hits = [];
-    hdr.forEach(function(h, i){ if (h === want) hits.push(i); });
-    if (!hits.length) missing.push(f.h); else if (hits.length > 1) dup.push(f.h); else col[f.k] = hits[0];
-  });
-  if (missing.length) res.errors.push('Encabezados faltantes: ' + missing.join(', ') + '.');
-  if (dup.length) res.errors.push('Encabezados repetidos: ' + dup.join(', ') + '.');
-  if (res.errors.length) return res;
-  var long = 0, lossy = {};   // lossy: identificadores guardados como número con más de 15 dígitos
-  for (var r = rg.s.r + 1; r <= rg.e.r; r++) {
-    var o = {}, any = false;
-    spec.fields.forEach(function(f){
-      var cell = ws[XLSX.utils.encode_cell({ r:r, c:rg.s.c + col[f.k] })], v = eqCellText(cell);
-      o[f.k] = v; if (v.trim()) any = true; if (v.length > EQ.maxLen) long++;
-      if (EQ.idFields[f.k] && cell && cell.t === 'n' && isFinite(cell.v) && Math.abs(cell.v) >= 1e15)
-        (lossy[f.h] = lossy[f.h] || []).push(r + 1);
-    });
-    if (any) res.rows.push(o); else res.skipped++;
-  }
-  if (!res.rows.length) res.errors.push('El archivo no contiene registros.');
-  if (res.rows.length > EQ.maxRecords) res.errors.push('El archivo supera el máximo de ' + EQ.maxRecords.toLocaleString('es-MX') + ' registros.');
-  if (long) res.errors.push(long.toLocaleString('es-MX') + ' valores superan ' + EQ.maxLen + ' caracteres.');
-  // Excel solo conserva 15 dígitos significativos en celdas numéricas: el valor pudo alterarse.
-  Object.keys(lossy).forEach(function(h){
-    var rowsL = lossy[h], ej = rowsL.slice(0, 5).join(', ') + (rowsL.length > 5 ? '…' : '');
-    res.errors.push('«' + h + '»: ' + rowsL.length.toLocaleString('es-MX') + (rowsL.length === 1 ? ' valor numérico' : ' valores numéricos') +
-      ' de más de 15 dígitos (fila' + (rowsL.length === 1 ? ' ' : 's ') + ej + '). Excel conserva solo 15 dígitos en los números, ' +
-      'así que el valor pudo alterarse. Captura esa columna como texto en el archivo original y vuelve a seleccionarlo.');
-  });
-  return res;
-}
-
-// Duplicados dentro de un archivo: registros idénticos y valores repetidos por columna.
-function eqDuplicates(kind, rows){
-  var spec = EQ.files[kind], seen = {}, full = 0, cols = [];
-  rows.forEach(function(o){
-    var k = spec.fields.map(function(f){ return eqNorm(o[f.k]); }).join('\u0001');
-    if (seen[k]) full++; else seen[k] = 1;
-  });
-  spec.fields.forEach(function(f){
-    if (f.k === 'modelo' || f.k === 'producto' || f.k === 'cliente') return;   // repetirse es normal
-    var cnt = {}, rep = 0;
-    rows.forEach(function(o){ var v = EQ.phoneFields[f.k] ? eqNormPhone(o[f.k]) : eqNorm(o[f.k]); if (v) cnt[v] = (cnt[v] || 0) + 1; });
-    Object.keys(cnt).forEach(function(v){ if (cnt[v] > 1) rep++; });
-    if (rep) cols.push({ h:f.h, values:rep });
-  });
-  return { full:full, cols:cols };
+// Datos del buscador: registros de ambos archivos, pares de relate() y el texto de búsqueda de cada
+// REGISTRO (no de cada par), preparado por bloques para no bloquear la interfaz.
+async function eqBuildData(tech, units, rel, onProgress){
+  var tf = EQ.files.tecnico.fields, uf = EQ.files.unidades.fields, n = tech.length + units.length, done = 0;
+  var text = function(rows, fields){
+    var out = new Array(rows.length);
+    return (async function(){
+      for (var i = 0; i < rows.length; i++) {
+        var r = rows[i], parts = new Array(fields.length);
+        for (var f = 0; f < fields.length; f++) parts[f] = r[fields[f].k];
+        out[i] = parts.join('\u0001').toLowerCase();
+        if (++done % 20000 === 0) { if (onProgress) onProgress(done, n); await eqYield(); }
+      }
+      return out;
+    })();
+  };
+  var tText = await text(tech, tf), uText = await text(units, uf);
+  return { tech:tech, units:units, pairT:rel.pairT, pairU:rel.pairU, tText:tText, uText:uText, stats:rel.stats };
 }
 
 // ── 6b. Panel de Administrador ──
@@ -6755,29 +6968,65 @@ async function imeiAdminRefresh(){
 
 function eqPick(kind){ var i = document.getElementById('eqInput-' + kind); if (i && !_eqBusy) i.click(); }
 
+var _eqSelSeq = { tecnico:0, unidades:0 }, _eqRel = null, _eqRelSeq = 0;
+function eqSelValid(s){ return !!(s && s.status === 'done' && !s.errors.length); }
+// Publicar solo depende de los dos archivos: seleccionados, validados, válidos y con registros.
+// El análisis de coincidencias es informativo y no condiciona la publicación.
+function eqReadyToPublish(){
+  var a = _eqSel.tecnico, b = _eqSel.unidades;
+  return eqSelValid(a) && eqSelValid(b) && a.rows.length > 0 && b.rows.length > 0;
+}
+
 async function eqFileSelected(event, kind){
   var file = event.target.files[0]; event.target.value = '';
   if (!file || _eqBusy) return;
   imeiAdminMsg('');
+  var seq = ++_eqSelSeq[kind];
+  _eqSel[kind] = { name:file.name, rows:[], skipped:0, errors:[], warnings:[], status:'validating' };
+  ++_eqRelSeq; _eqRel = null;
+  eqRenderSlots();                                     // estado «Validando…» inmediato
+  var sel = { name:file.name, rows:[], skipped:0, errors:[], warnings:[], status:'done' };
   var ext = file.name.split('.').pop().toLowerCase();
-  var sel = { name:file.name, rows:[], skipped:0, errors:[] };
   if (ext !== 'xlsx' && ext !== 'xls') sel.errors.push('Formato no compatible. Usa .xlsx o .xls.');
   else {
     try {
       if (typeof XLSX === 'undefined') throw new Error('Librería XLSX no disponible.');
-      var wb = XLSX.read(new Uint8Array(await file.arrayBuffer()), { type:'array', cellDates:false, cellNF:true });
-      if (!wb.SheetNames || !wb.SheetNames.length) sel.errors.push('El archivo no contiene hojas de cálculo.');
-      else { var p = eqParseSheet(wb.Sheets[wb.SheetNames[0]], kind); sel.rows = p.rows; sel.skipped = p.skipped; sel.errors = p.errors; }
-    } catch (e) { sel.errors.push('No se pudo leer el archivo: ' + (e.message || e)); }
+      var buf = await file.arrayBuffer();
+      var r = await eqRun('validate', { buf:buf, kind:kind }, [buf]);
+      sel.rows = r.rows || []; sel.skipped = r.skipped || 0; sel.errors = r.errors || []; sel.warnings = r.warnings || []; sel.dups = r.dups;
+    } catch (e) {
+      console.error('[Equipos] Validación:', e);
+      sel.errors = ['No se pudo leer o validar el archivo: ' + (e && e.message || e) + '.'];
+    }
   }
-  if (!sel.errors.length) sel.dups = eqDuplicates(kind, sel.rows);
+  if (seq !== _eqSelSeq[kind]) return;                // se seleccionó otro archivo mientras tanto
   _eqSel[kind] = sel;
   eqRenderSlots();
+  eqAnalyzeRelations();
+}
+
+// Análisis de relaciones (informativo) en segundo plano, después de validar ambos archivos.
+async function eqAnalyzeRelations(){
+  var a = _eqSel.tecnico, b = _eqSel.unidades, seq = ++_eqRelSeq;
+  if (!eqSelValid(a) || !eqSelValid(b)) { _eqRel = null; eqRenderSummary(); return; }
+  _eqRel = { pending:true }; eqRenderSummary();
+  try {
+    // Solo conteos (sin reservar los pares): el resumen no necesita los resultados.
+    var r = await eqRun('relate', { tk:EQC.keysOf('tecnico', a.rows), uk:EQC.keysOf('unidades', b.rows), nT:a.rows.length, nU:b.rows.length, countOnly:true });
+    if (seq !== _eqRelSeq) return;
+    _eqRel = { done:true, stats:r.stats, fillers:r.fillers || [] };
+  } catch (e) {
+    if (seq !== _eqRelSeq) return;
+    console.error('[Equipos] Relaciones:', e);
+    _eqRel = { done:true, error:'No se pudieron analizar las coincidencias entre los archivos: ' + (e && e.message || e) + '.' };
+  }
+  eqRenderSummary();
 }
 
 function eqClearSelection(){
   if (_eqBusy) return;
-  _eqSel = { tecnico:null, unidades:null }; imeiAdminMsg(''); eqRenderSlots();
+  _eqSelSeq.tecnico++; _eqSelSeq.unidades++; _eqRelSeq++;
+  _eqSel = { tecnico:null, unidades:null }; _eqRel = null; imeiAdminMsg(''); eqRenderSlots();
 }
 
 function eqRenderSlots(){
@@ -6790,6 +7039,10 @@ function eqRenderSlots(){
       state.className = 'eq-state pending'; state.textContent = 'Pendiente'; return;
     }
     name.textContent = s.name;
+    if (s.status === 'validating') {
+      recs.textContent = 'Leyendo y validando...';
+      state.className = 'eq-state pending'; state.textContent = 'Validando...'; return;
+    }
     recs.textContent = s.rows.length.toLocaleString('es-MX') + ' registros';
     if (s.errors.length) { state.className = 'eq-state err'; state.textContent = 'No válido'; }
     else { state.className = 'eq-state ok'; state.textContent = 'Válido'; }
@@ -6797,47 +7050,74 @@ function eqRenderSlots(){
   eqRenderSummary();
 }
 
-// Resumen de validación: errores, filas vacías, duplicados y posibles inconsistencias.
+// Resumen de validación: cada archivo se valida de forma independiente (sus cantidades no tienen
+// que coincidir). Las relaciones solo generan avisos informativos.
 function eqRenderSummary(){
   var box = document.getElementById('eqSummary'), btn = document.getElementById('eqPublishBtn');
   var a = _eqSel.tecnico, b = _eqSel.unidades;
-  var ready = !!(a && b && !a.errors.length && !b.errors.length);
+  var ready = false;
+  try { ready = eqReadyToPublish(); } catch (e) { console.error('[Equipos] Estado de publicación:', e); }
   if (btn) btn.disabled = !ready || _eqBusy;
   var clr = document.getElementById('eqClearBtn'); if (clr) clr.style.display = (a || b) ? '' : 'none';
   if (!box) return;
   if (!a && !b) { box.innerHTML = ''; box.style.display = 'none'; return; }
-  var html = '<div class="eq-sum-title">Resumen de validación</div><ul>';
-  [['tecnico', a], ['unidades', b]].forEach(function(p){
-    var kind = p[0], s = p[1], label = kind === 'tecnico' ? 'Archivo 1' : 'Archivo 2';
-    if (!s) { html += '<li class="pend">' + label + ': pendiente de seleccionar.</li>'; return; }
-    s.errors.forEach(function(e){ html += '<li class="err">' + label + ' (' + escHtml(s.name) + '): ' + escHtml(e) + '</li>'; });
-    if (s.errors.length) return;
-    html += '<li class="ok">' + label + ' (' + escHtml(s.name) + '): encabezados correctos · ' + s.rows.length.toLocaleString('es-MX') + ' registros' +
-      (s.skipped ? ' · ' + s.skipped.toLocaleString('es-MX') + ' filas vacías omitidas' : '') + '.</li>';
-    if (s.dups.full) html += '<li class="warn">' + label + ': ' + s.dups.full.toLocaleString('es-MX') + ' registros idénticos a otro registro del mismo archivo (se conservarán).</li>';
-    s.dups.cols.forEach(function(c){
-      html += '<li class="warn">' + label + ': ' + c.values.toLocaleString('es-MX') + ' valores de «' + escHtml(c.h) + '» aparecen en más de un registro.</li>';
-    });
+  var fmt = function(n){ n = Number(n) || 0; try { return n.toLocaleString('es-MX'); } catch (e) { return String(n); } };
+  var esc = function(t){ return String(t == null ? '' : t).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); };
+  var html = '';
+  // 1) Estado de cada archivo: siempre visible, aunque falle otra parte del resumen.
+  [['tecnico', a, 'Archivo 1'], ['unidades', b, 'Archivo 2']].forEach(function(p){
+    var s = p[1], label = p[2];
+    try {
+      if (!s) { html += '<li class="pend">' + label + ': pendiente de seleccionar.</li>'; return; }
+      var head = label + ' (' + esc(s.name) + '): ';
+      if (s.status === 'validating') { html += '<li class="pend">' + head + 'Validando...</li>'; return; }
+      var n = (s.rows || []).length, errs = s.errors || [];
+      var warnHtml = (s.warnings || []).map(function(w){ return '<li class="warn">' + label + ' · Advertencia: ' + esc(w) + '</li>'; }).join('');
+      if (errs.length) {
+        html += '<li class="err">' + head + 'No válido · ' + fmt(n) + ' registros.</li>';
+        errs.forEach(function(e){ html += '<li class="err">' + label + ': ' + esc(e) + '</li>'; });
+        html += warnHtml;
+        return;
+      }
+      if (!n) { html += '<li class="err">' + head + 'No válido · 0 registros.</li><li class="err">' + label + ': el archivo no contiene registros.</li>'; return; }
+      html += '<li class="ok">' + head + 'Válido · ' + fmt(n) + ' registros' + (s.skipped ? ' · ' + fmt(s.skipped) + ' filas vacías omitidas' : '') + '.</li>';
+      html += warnHtml;
+      if (s.dups && s.dups.full) html += '<li class="warn">' + label + ': ' + fmt(s.dups.full) + ' registros idénticos a otro registro del mismo archivo (se conservarán).</li>';
+      ((s.dups && s.dups.cols) || []).forEach(function(c){
+        html += '<li class="warn">' + label + ': ' + fmt(c.values) + ' valores de «' + esc(c.h) + '» aparecen en más de un registro.</li>';
+      });
+    } catch (e) {
+      console.error('[Equipos] Resumen ' + label + ':', e);
+      html += '<li class="err">' + label + ': no se pudo mostrar su estado (' + esc(e && e.message || e) + ').</li>';
+    }
   });
-  if (ready) {
-    var res = eqBuildResults(a.rows, b.rows);
-    var techAlone = res.filter(function(r){ return r.t && !r.u; }).length;
-    var unitAlone = res.filter(function(r){ return !r.t && r.u; }).length;
-    var perTech = new Map(), perUnit = new Map();
-    res.forEach(function(r){ if (r.t && r.u) { perTech.set(r.t, (perTech.get(r.t) || 0) + 1); perUnit.set(r.u, (perUnit.get(r.u) || 0) + 1); } });
-    var multiTech = 0, multiUnit = 0;
-    perTech.forEach(function(n){ if (n > 1) multiTech++; }); perUnit.forEach(function(n){ if (n > 1) multiUnit++; });
-    html += '<li class="ok">Resultados del buscador: ' + res.length.toLocaleString('es-MX') + ' (' + (res.length - techAlone - unitAlone).toLocaleString('es-MX') + ' equipos relacionados con una unidad).</li>';
-    if (techAlone) html += '<li class="warn">' + techAlone.toLocaleString('es-MX') + ' registros del Archivo 1 sin unidad relacionada.</li>';
-    if (unitAlone) html += '<li class="warn">' + unitAlone.toLocaleString('es-MX') + ' registros del Archivo 2 sin equipo relacionado.</li>';
-    if (multiTech) html += '<li class="warn">' + multiTech.toLocaleString('es-MX') + ' registros del Archivo 1 se relacionan con más de una unidad o cliente.</li>';
-    if (multiUnit) html += '<li class="warn">' + multiUnit.toLocaleString('es-MX') + ' registros del Archivo 2 se relacionan con más de un equipo.</li>';
-  } else if (a && b) {
-    html += '<li class="err">Corrige los archivos marcados como no válidos para poder publicar.</li>';
-  } else {
-    html += '<li class="pend">Se requieren ambos archivos para publicar una nueva versión.</li>';
+  // 2) Coincidencias (informativo; no condiciona la publicación).
+  try {
+    if (ready) {
+      var r = _eqRel;
+      if (!r || r.pending) html += '<li class="pend">Analizando coincidencias (informativo; no impide publicar)...</li>';
+      else if (r.error) html += '<li class="err">' + esc(r.error) + ' Esto no impide publicar.</li>';
+      else {
+        var st = r.stats || {};
+        html += '<li class="ok">Coincidencias encontradas: ' + fmt(st.linked) + '.</li>';
+        html += '<li class="info">Equipos sin coincidencia: ' + fmt(st.techAlone) + ' (se conservan y podrán consultarse).</li>';
+        html += '<li class="info">Unidades sin coincidencia: ' + fmt(st.unitAlone) + ' (se conservan y podrán consultarse).</li>';
+        (r.fillers || []).forEach(function(x){
+          html += '<li class="info">' + (x.file === 'tecnico' ? 'Archivo 1' : 'Archivo 2') + ': ' + fmt(x.count) +
+            (x.count === 1 ? ' registro tiene' : ' registros tienen') + ' «' + esc(x.value) + '» en «' + esc(eqFieldHeader(x.file, x.field)) +
+            '» (valor de relleno: no se usa para relacionar).</li>';
+        });
+      }
+    } else if (a && b && a.status !== 'validating' && b.status !== 'validating') {
+      html += '<li class="err">Corrige los archivos marcados como no válidos para poder publicar.</li>';
+    } else if (!a || !b) {
+      html += '<li class="pend">Se requieren ambos archivos para publicar una nueva versión.</li>';
+    }
+  } catch (e) {
+    console.error('[Equipos] Resumen de coincidencias:', e);
+    html += '<li class="err">No se pudo mostrar el análisis de coincidencias: ' + esc(e && e.message || e) + '. Esto no impide publicar.</li>';
   }
-  box.innerHTML = html + '</ul>';
+  box.innerHTML = '<div class="eq-sum-title">Resumen de validación</div><ul>' + html + '</ul>';
   box.style.display = '';
 }
 
@@ -6855,7 +7135,7 @@ async function eqUploadRows(loteId, kind, rows, base, total){
 
 async function eqPublish(){
   var a = _eqSel.tecnico, b = _eqSel.unidades;
-  if (_eqBusy || !a || !b || a.errors.length || b.errors.length) return;
+  if (_eqBusy || !eqReadyToPublish()) return;
   var ok = await umConfirm('Publicar nueva versión',
     'Se publicarán juntos «' + a.name + '» (' + a.rows.length.toLocaleString('es-MX') + ' registros) y «' + b.name + '» (' +
     b.rows.length.toLocaleString('es-MX') + ' registros). Sustituirán la versión vigente para todos los usuarios.', 'Publicar');
@@ -6881,7 +7161,7 @@ async function eqPublish(){
         var db = await adminDbReady(); await db.data_imei.clear(); await db.maestros.delete('imei');
       }
     } catch (ce) { console.warn('[Equipos] Sin limpieza local:', ce); }
-    _eqSel = { tecnico:null, unidades:null };
+    _eqSel = { tecnico:null, unidades:null }; _eqRel = null; _eqRelSeq++;
     await logAudit('imei', label, total, 'ok', null);
     await adminLoadState();
     imeiAdminMsg('Versión publicada: ' + a.name + ' (' + a.rows.length.toLocaleString('es-MX') + ' registros) y ' + b.name + ' (' +
@@ -6929,21 +7209,65 @@ function imeiFmtDate(iso){
          d.toLocaleTimeString('es-MX',{hour:'2-digit',minute:'2-digit'});
 }
 
-// ── 6c. Módulo: lectura del lote publicado ──
+// Recupera TODOS los registros de un archivo del lote por páginas de la API, con varias
+// peticiones en paralelo. La primera página indica cuántas filas entrega el servidor por petición.
+async function eqFetchAll(kind, loteId, expected, onRows){
+  var spec = EQ.files[kind], cols = ['fila'].concat(spec.fields.map(function(f){ return f.k; })).join(',');
+  var fetchPage = async function(from, size){
+    var r = await authClient().from(spec.table).select(cols).eq('lote_id', loteId)
+      .order('fila', { ascending:true }).range(from, from + size - 1);
+    if (r.error) throw r.error;
+    return r.data || [];
+  };
+  var conv = function(page){
+    return page.map(function(p){
+      var o = { fila:p.fila };
+      spec.fields.forEach(function(f){ o[f.k] = p[f.k] == null ? '' : String(p[f.k]); });
+      return o;
+    });
+  };
+  var first = await fetchPage(0, EQ.pageSize), step = first.length;
+  var pages = [conv(first)], got = first.length;
+  if (onRows) onRows(got);
+  if (step > 0 && got < expected) {
+    var offsets = [];
+    for (var off = step; off < expected; off += step) offsets.push(off);
+    var next = 0, results = new Array(offsets.length);
+    var workerFn = async function(){
+      while (next < offsets.length) {
+        var my = next++, pg = await fetchPage(offsets[my], step);
+        results[my] = conv(pg); got += pg.length; if (onRows) onRows(got);
+      }
+    };
+    var pool = [];
+    for (var w = 0; w < Math.min(EQ.fetchConcurrency, offsets.length); w++) pool.push(workerFn());
+    await Promise.all(pool);
+    pages = pages.concat(results);
+  }
+  var rows = [].concat.apply([], pages);
+  if (rows.length !== expected) throw new Error('EQ_INCONSISTENT');
+  for (var i = 0; i < rows.length; i++) if (rows[i].fila !== i + 1) throw new Error('EQ_INCONSISTENT');
+  return rows;
+}
+
+// ── 6c. Módulo: lectura del lote publicado (sin bloquear la interfaz) ──
 async function imeiLoadCatalog(){
   var seq = ++_eqLoadSeq;
   var dash = document.getElementById('imeiDash'), fbar = document.getElementById('imeiFileBar');
   var nb = document.getElementById('imeiNoDataBanner'), fnEl = document.getElementById('imeiFName'), fiEl = document.getElementById('imeiFInfo');
+  var info = function(t){ if (seq === _eqLoadSeq && fiEl) fiEl.textContent = t; };
   imeiHideErr();
   if (nb) nb.style.display = 'none';
   if (fnEl) fnEl.textContent = 'Identificación de Equipos e IMEI';
-  if (fiEl) fiEl.textContent = 'Cargando información...';
+  info('Cargando información...');
   if (fbar) fbar.classList.add('show');
   try {
     var meta = await eqInfo(), tech = null, units = null;
     var load = async function(m){
-      tech = await eqFetchAll('tecnico', m.loteId, m.techRecords);
-      units = await eqFetchAll('unidades', m.loteId, m.unitsRecords);
+      var total = m.techRecords + m.unitsRecords, t0 = 0;
+      var prog = function(base){ return function(n){ info('Cargando información... ' + (base + n).toLocaleString('es-MX') + ' / ' + total.toLocaleString('es-MX')); }; };
+      tech = await eqFetchAll('tecnico', m.loteId, m.techRecords, prog(0));
+      units = await eqFetchAll('unidades', m.loteId, m.unitsRecords, prog(m.techRecords));
     };
     if (meta) {
       try { await load(meta); }
@@ -6953,19 +7277,24 @@ async function imeiLoadCatalog(){
       }
     }
     if (seq !== _eqLoadSeq) return;
+    if (!meta) { _eqMeta = null; info('—'); imeiClearFromDB(); return; }
+    info('Preparando resultados...');
+    var rel = await eqRun('relate', { tk:EQC.keysOf('tecnico', tech), uk:EQC.keysOf('unidades', units), nT:tech.length, nU:units.length });
+    if (seq !== _eqLoadSeq) return;
+    var data = await eqBuildData(tech, units, rel, function(n, t){ info('Preparando resultados... ' + n.toLocaleString('es-MX') + ' / ' + t.toLocaleString('es-MX')); });
+    if (seq !== _eqLoadSeq) return;
     _eqMeta = meta;
-    if (!meta) { imeiClearFromDB(); return; }
-    _eqResults = eqBuildResults(tech, units);
-    _imeiData = _eqResults;
+    _eqData = data; _imeiData = []; _eqOrderCache = {};
     _eqPage = 1;
-    imeiFilter();
+    eqApplyFilter();
     if (fnEl) fnEl.textContent = meta.techFile + ' · ' + meta.unitsFile;
-    if (fiEl) fiEl.textContent = 'Actualizado ' + imeiFmtDate(meta.publishedAt) + (meta.publishedBy ? ' por ' + meta.publishedBy : '');
+    info('Actualizado ' + imeiFmtDate(meta.publishedAt) + (meta.publishedBy ? ' por ' + meta.publishedBy : ''));
     if (dash) dash.style.display = 'block';
   } catch (e) {
     if (seq !== _eqLoadSeq) return;
     console.error('[Equipos] Consulta:', e);
-    _eqResults = []; _eqFiltered = []; _imeiData = [];
+    _eqData = null; _eqView = new Int32Array(0); _eqViewLen = 0; _imeiData = []; _eqOrderCache = {};
+    info('—');
     if (dash) dash.style.display = 'none';
     if (fbar) fbar.classList.remove('show');
     imeiShowErr(eqErrorText(e));
@@ -6973,7 +7302,7 @@ async function imeiLoadCatalog(){
 }
 
 function imeiClearFromDB() {
-  _imeiData = []; _imeiFiltered = []; _eqResults = []; _eqFiltered = [];
+  _imeiData = []; _imeiFiltered = []; _eqData = null; _eqView = new Int32Array(0); _eqViewLen = 0; _eqOrderCache = {};
   var dash = document.getElementById('imeiDash');
   var fbar = document.getElementById('imeiFileBar');
   var nb   = document.getElementById('imeiNoDataBanner');

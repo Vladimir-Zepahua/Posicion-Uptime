@@ -66,8 +66,11 @@ def to_menu(pg):
     else: pg.evaluate("homeGoToMenu()")
     pg.wait_for_timeout(500)
 def open_mod(pg):
-    to_menu(pg); pg.evaluate("homeOpenModule('imei')")
-    pg.wait_for_function("(()=>!/Cargando/.test(document.getElementById('imeiFInfo').textContent))()",timeout=15000); pg.wait_for_timeout(300)
+    to_menu(pg); pg.evaluate("window.__eqSeq0=_eqLoadSeq"); pg.evaluate("homeOpenModule('imei')")
+    # espera a que termine ESTA carga (consulta, relaciones y resultados se preparan de forma asíncrona)
+    pg.wait_for_function("""(()=>_eqLoadSeq>window.__eqSeq0 && !/Cargando|Preparando/.test(imeiFInfo.textContent) &&
+        (imeiDash.style.display==='block' || getComputedStyle(imeiNoDataBanner).display!=='none' || getComputedStyle(imeiErrBox).display!=='none'))()""",timeout=120000)
+    pg.wait_for_timeout(300)
 def open_admin(pg): to_menu(pg); pg.evaluate("openAdminPanel()"); pg.wait_for_timeout(1500)
 def search(pg,q): pg.fill('#imeiSearch',q); pg.wait_for_timeout(250)
 def cards(pg):
@@ -78,20 +81,28 @@ def f(c,h): return dict(c['f']).get(h)
 def stats(pg): return pg.evaluate("imeiStats.textContent.trim()")
 def selects(pg): return pg.evaluate("__sbCalls.filter(c=>c.fn==='eqSelect').map(c=>c.q)")
 def rpcs(pg): return pg.evaluate("__sbCalls.filter(c=>c.fn==='rpc' && /equipos/.test(c.name)).map(c=>c.name.replace('posicion_uptime_equipos_',''))")
-def store(pg): return pg.evaluate("JSON.parse(localStorage.getItem('sb-mock-equipos')||'null')")
+def store(pg): return pg.evaluate("window.__eqMem ? JSON.parse(JSON.stringify(window.__eqMem)) : JSON.parse(localStorage.getItem('sb-mock-equipos')||'null')")
 def pub(st):
     l=[x for x in st['lotes'] if x['estado']=='publicado']
     return (l[0],st['tecnico'][l[0]['id']],st['unidades'][l[0]['id']]) if l else (None,[],[])
 def amsg(pg): return pg.evaluate("(()=>{const m=document.getElementById('imeiAdminMsg');return m.classList.contains('show')?[m.classList.contains('ok')?'ok':'err',m.textContent]:null})()")
 def slot(pg,k): return pg.evaluate(f"['eqName','eqRecs','eqState'].map(x=>document.getElementById(x+'-{k}').textContent)")
 def summary(pg): return pg.evaluate("[...document.querySelectorAll('#eqSummary li')].map(l=>[l.className,l.textContent])")
+def visible_lines(pg):
+    # [clase, texto, visible] de cada línea del resumen: visible = ocupa espacio en pantalla.
+    return pg.evaluate("[...document.querySelectorAll('#eqSummary li')].map(l=>[l.className,l.textContent,l.getClientRects().length>0 && l.offsetHeight>0])")
+def state_visible(pg,k): return pg.evaluate(f"(()=>{{const e=document.getElementById('eqState-{k}');return [e.textContent,e.getClientRects().length>0 && e.offsetWidth>0]}})()")
 def pub_enabled(pg): return pg.evaluate("!document.getElementById('eqPublishBtn').disabled")
 def confirm(pg,yes=True):
     pg.wait_for_selector('#umConfirmBg.show',timeout=3000)
     t=pg.evaluate("[umConfirmTitle.textContent,umConfirmText.textContent]")
     pg.click('#umConfirmYes' if yes else '#umConfirmNo'); pg.wait_for_timeout(900); return t
 def audit(pg): return pg.evaluate("[...document.querySelectorAll('#auditTbody tr')].map(tr=>[...tr.cells].slice(1).map(td=>td.textContent.trim()))")
-def select_file(pg,kind,path): pg.set_input_files(f'#eqInput-{kind}',path); pg.wait_for_timeout(700)
+def select_file(pg,kind,path):
+    # La validación y el análisis de relaciones son asíncronos (Web Worker): esperar a que terminen.
+    pg.set_input_files(f'#eqInput-{kind}',path)
+    pg.wait_for_function(f"document.getElementById('eqState-{kind}').textContent!=='Validando...' && !/Analizando|Validando\.\.\./.test(document.getElementById('eqSummary').textContent)",timeout=120000)
+    pg.wait_for_timeout(150)
 def publish(pg,yes=True):
     pg.click('#eqPublishBtn'); t=confirm(pg,yes)
     if yes: pg.wait_for_function("!_eqBusy",timeout=30000); pg.wait_for_timeout(700)
@@ -124,6 +135,7 @@ F1_ICCID_NUM=xlsx('eq_tecnico_iccid_numero.xlsx',TECH_H,[['S-1',352094081234567,
                                                        ['S-2','352094081234568','VT-1','','8952140061234567890'],
                                                        ['S-3',352094081234569,'VT-1',5512345678,8952140061234567890]])
 F1_IMEI16=xlsx('eq_tecnico_imei16.xlsx',TECH_H,[['S-1',3520940812345670,'VT-1','','89521400612345678901']])
+F1_ICCID_IMEI=xlsx('eq_tecnico_iccid_e_imei.xlsx',TECH_H,[['S-1',3520940812345670,'VT-1','',89521400612345678901],['S-2','352094081234568','VT-1','','8952140061234567890']])
 F2_LONGNUM=xlsx('eq_unidades_numeros.xlsx',UNIT_H,[['E-1','Cliente A',1234567890123456789,'GPS','AA-1','1HGCM82633A004352',525512345678,'','']])
 BIG_T=[T(f'S{i:05d}',str(350000000000000+i),f'M-{i%4}','','') for i in range(1,2601)]
 BIG_U=[UN(economico=f'E-{i:05d}',cliente=f'Cliente {i%60:02d}',dispositivo_rastreo=f'S{i:05d}') for i in range(1,1501)]
@@ -192,12 +204,34 @@ with sync_playwright() as p:
     chk('valores almacenados sin modificar',[r['telefono'] for r in st['tecnico'][l['id']]]==[x['telefono'] for x in PHONE_TECH] and [r['telefono'] for r in st['unidades'][l['id']]]==[x['telefono'] for x in PHONE_UNITS])
     b.close()
 
+    # ── 1c. Orden numérico de identificadores largos (15, 20, 21, 25 y 30 dígitos) ──
+    NUMS=['100000000000000000000','352094081234567','1000000000000000000000000','99999999999999999999',
+          '123456789012345678901234567890','000000000000000000099','5','99999999999999999999999999999']
+    NUM_ASC=['5','000000000000000000099','352094081234567','99999999999999999999','100000000000000000000',
+             '1000000000000000000000000','99999999999999999999999999999','123456789012345678901234567890']
+    ECO=['EC-100000000000000000000','EC-352094081234567','EC-99999999999999999999','EC-1000000000000000000000000']
+    ECO_ASC=['EC-352094081234567','EC-99999999999999999999','EC-100000000000000000000','EC-1000000000000000000000000']
+    b,pg,errs,cons=page(p,USR,equipos={'tech':[T(n,'','M','','') for n in NUMS]+[T('','IM-SOLO','M','','')],
+        'units':[UN(economico=e,cliente='Cliente '+str(i)) for i,e in enumerate(ECO)],'techFile':'t.xlsx','unitsFile':'u.xlsx'}); open_mod(pg)
+    def col(h): return [f(x,h) for x in cards(pg)]
+    pg.select_option('#eqSortSel','t.serie'); pg.wait_for_timeout(200)
+    chk('SERIE ascendente: 15 < 20 < 21 < 25 < 29 < 30 dígitos (ceros a la izquierda por valor); vacíos al final',[v for v in col('SERIE') if v!='—']==NUM_ASC and col('SERIE')[-5:]==['—']*5,col('SERIE'))
+    pg.click('#eqSortDirBtn'); pg.wait_for_timeout(200)
+    chk('SERIE descendente: 30 > 29 > 25 > 21 > 20 > 15 dígitos; vacíos al final',[v for v in col('SERIE') if v!='—']==NUM_ASC[::-1] and col('SERIE')[-5:]==['—']*5,col('SERIE'))
+    pg.select_option('#eqSortSel','u.economico'); pg.wait_for_timeout(200)
+    chk('# Económico ascendente con números de 15, 20, 21 y 25 dígitos dentro del texto',[v for v in col('# Económico') if v!='—']==ECO_ASC,col('# Económico'))
+    pg.click('#eqSortDirBtn'); pg.wait_for_timeout(200)
+    chk('# Económico descendente',[v for v in col('# Económico') if v!='—']==ECO_ASC[::-1],col('# Económico'))
+    k=pg.evaluate("['99999999999999999999','100000000000000000000'].map(eqSortKeyOf)")
+    chk('clave de orden: 20 dígitos antes que 21 (99999999999999999999 < 100000000000000000000)',k[0]<k[1],k)
+    b.close()
+
     # ── 2. Volumen: paginación de API y de resultados ──
     b,pg,errs,cons=page(p,USR,equipos={'tech':BIG_T,'units':BIG_U,'techFile':'t.xlsx','unitsFile':'u.xlsx'}); open_mod(pg)
     q=selects(pg)
     chk('API: 2,600 + 1,500 registros por páginas de 1,000 (sin limitarse a los primeros 1,000)',[(x['table'][-8:],x['range']) for x in q]==[('_tecnico',[0,999]),('_tecnico',[1000,1999]),('_tecnico',[2000,2999]),('unidades',[0,999]),('unidades',[1000,1999])],[(x['table'],x['range']) for x in q])
     chk('API: lectura filtrada por lote y ordenada por fila',all(x['filters'][0][0]=='lote_id' and x['order']==['fila',True] for x in q))
-    chk('resultados: 2,600 (1,500 con unidad y 1,100 sin unidad)',stats(pg)=='2,600 resultados' and pg.evaluate("_eqResults.filter(r=>r.t&&r.u).length")==1500)
+    chk('resultados: 2,600 (1,500 con unidad y 1,100 sin unidad)',stats(pg)=='2,600 resultados' and pg.evaluate("eqViewItems(0).filter(r=>r.t&&r.u).length")==1500)
     pi=pg.evaluate("document.querySelector('.imei-page-info').textContent")
     chk('paginación: 20 tarjetas por página, 130 páginas',len(cards(pg))==20 and pi.startswith('Pág. 1 / 130') and 'Resultados 1–20 de 2,600' in pi,pi)
     pg.evaluate("imeiGoPage(130)"); pg.wait_for_timeout(200)
@@ -214,7 +248,7 @@ with sync_playwright() as p:
     chk('sin versión publicada: «Sin datos disponibles»',pg.evaluate("getComputedStyle(imeiNoDataBanner).display!=='none' && imeiDash.style.display==='none' && getComputedStyle(imeiErrBox).display==='none'"))
     b.close()
     b,pg,errs,cons=page(p,USR,equipos=SEED,eqReadError=True); open_mod(pg)
-    chk('error de conexión: mensaje visible y sin datos parciales',pg.evaluate("getComputedStyle(imeiErrBox).display")=='flex' and 'No se pudo conectar' in pg.evaluate("imeiErrMsg.textContent") and pg.evaluate("_eqResults.length")==0)
+    chk('error de conexión: mensaje visible y sin datos parciales',pg.evaluate("getComputedStyle(imeiErrBox).display")=='flex' and 'No se pudo conectar' in pg.evaluate("imeiErrMsg.textContent") and pg.evaluate("eqTotalResults()")==0)
     b.close()
     b,pg,errs,cons=page(p,USR,eqMissing=True); open_mod(pg)
     chk('migración no instalada: mensaje claro',pg.evaluate("imeiErrMsg.textContent").startswith('El catálogo de equipos no está instalado'),pg.evaluate("imeiErrMsg.textContent"))
@@ -238,9 +272,9 @@ with sync_playwright() as p:
     select_file(pg,'unidades',F2)
     sm=summary(pg); txt=' | '.join(t for _,t in sm)
     chk('Archivo 2: encabezados sin acentos ni espacio tras «#» aceptados',slot(pg,'unidades')==['eq_unidades_ok.xlsx','4 registros','Válido'],slot(pg,'unidades'))
-    chk('resumen: encabezados correctos, registros y filas vacías',"Archivo 1 (eq_tecnico_ok.xlsx): encabezados correctos · 4 registros · 1 filas vacías omitidas." in txt and "Archivo 2 (eq_unidades_ok.xlsx): encabezados correctos · 4 registros." in txt,txt)
+    chk('resumen: estado de cada archivo, registros y filas vacías',"Archivo 1 (eq_tecnico_ok.xlsx): Válido · 4 registros · 1 filas vacías omitidas." in txt and "Archivo 2 (eq_unidades_ok.xlsx): Válido · 4 registros." in txt,txt)
     chk('resumen: duplicados detectados (registro idéntico y valores repetidos)',"Archivo 1: 1 registros idénticos a otro registro del mismo archivo (se conservarán)." in txt and '«SERIE» aparecen en más de un registro' in txt and '«IMEI» aparecen' in txt,txt)
-    chk('resumen: posibles inconsistencias (sin relación y relaciones múltiples)','1 registros del Archivo 1 sin unidad relacionada' in txt and '1 registros del Archivo 2 sin equipo relacionado' in txt and 'se relacionan con más de una unidad o cliente' in txt,txt)
+    chk('resumen: coincidencias encontradas, equipos y unidades sin coincidencia',re.search(r'Coincidencias encontradas: \d+\.',txt) and 'Equipos sin coincidencia: 1 (se conservan y podrán consultarse).' in txt and 'Unidades sin coincidencia: 1 (se conservan y podrán consultarse).' in txt,txt)
     chk('ambos válidos: publicar habilitado',pub_enabled(pg))
     t=publish(pg,yes=False)
     chk('confirmación con ambos archivos y registros; cancelar no publica',t[0]=='Publicar nueva versión' and '«eq_tecnico_ok.xlsx» (4 registros)' in t[1] and '«eq_unidades_ok.xlsx» (4 registros)' in t[1] and pub(store(pg))[0]['archivo_tecnico']=='tecnico_sintetico.xlsx' and 'iniciar' not in rpcs(pg),t)
@@ -263,6 +297,10 @@ with sync_playwright() as p:
     # ── 5. Validaciones que impiden publicar ──
     b,pg,errs,cons=page(p,ADM,equipos=SEED); open_admin(pg)
     select_file(pg,'tecnico',F1_BAD); select_file(pg,'unidades',F2)
+    chk('estado «No válido» visible (no lo oculta la regla global .err)',state_visible(pg,'tecnico')==['No válido',True] and state_visible(pg,'unidades')==['Válido',True],[state_visible(pg,'tecnico'),state_visible(pg,'unidades')])
+    vl=visible_lines(pg)
+    chk('resumen: todas las líneas visibles, incluidos los errores con el motivo exacto',vl and all(v for _,_,v in vl) and any(c=='err' and 'Encabezados faltantes: ICCID.' in t for c,t,_ in vl),vl)
+    chk('línea de error del resumen sin el formato de caja global (misma altura que una línea normal)',pg.evaluate("(()=>{const l=[...document.querySelectorAll('#eqSummary li')];const e=l.find(x=>x.classList.contains('err')),o=l.find(x=>!x.classList.contains('err'));const cs=getComputedStyle(e);return Math.abs(e.offsetHeight-o.offsetHeight)<=2 && cs.paddingTop==='0px' && cs.marginBottom==='0px' && cs.borderTopWidth==='0px'})()"))
     chk('encabezado faltante (ICCID): No válido y publicar deshabilitado',slot(pg,'tecnico')[2]=='No válido' and any('Encabezados faltantes: ICCID.' in t for _,t in summary(pg)) and not pub_enabled(pg),summary(pg))
     select_file(pg,'unidades',F2_BAD)
     tx=' | '.join(t for _,t in summary(pg))
@@ -277,27 +315,92 @@ with sync_playwright() as p:
     chk('limpiar selección',slot(pg,'tecnico')[2]=='Pendiente' and slot(pg,'unidades')[2]=='Pendiente' and pg.evaluate("getComputedStyle(eqSummary).display")=='none')
     b.close()
 
-    # ── 5b. Identificadores numéricos largos ──
+    # ── 5c. Publicar depende solo de los archivos; el análisis de coincidencias es informativo ──
+    def sel_only(pg,kind,path):
+        # Espera solo la validación del archivo (el análisis de coincidencias puede quedar pendiente).
+        pg.set_input_files(f'#eqInput-{kind}',path)
+        pg.wait_for_function(f"document.getElementById('eqState-{kind}').textContent!=='Validando...'",timeout=120000); pg.wait_for_timeout(150)
+    def lines(pg): return [t for _,t in summary(pg)]
+    STUCK="()=>{window.__eqRun0=eqRun; eqRun=function(op,p,t){ return op==='relate' ? new Promise(()=>{}) : window.__eqRun0(op,p,t); };}"
+    FAILR="()=>{window.__eqRun0=eqRun; eqRun=function(op,p,t){ return op==='relate' ? Promise.reject(new Error('fallo simulado del análisis')) : window.__eqRun0(op,p,t); };}"
+    # Reproducción del caso reportado: ambos archivos válidos, análisis sin terminar.
+    b,pg,errs,cons=page(p,ADM,equipos=SEED); open_admin(pg); pg.evaluate(STUCK)
+    pg.evaluate("()=>{window.__snaps=[];new MutationObserver(()=>__snaps.push(eqSummary.querySelectorAll('li').length)).observe(eqSummary,{childList:true,subtree:true});}")
+    sel_only(pg,'tecnico',F1_BIG); sel_only(pg,'unidades',F2_BIG); pg.wait_for_timeout(300)
+    sm=lines(pg)
+    chk('reproducción: ambos archivos seleccionados y validados por separado',slot(pg,'tecnico')==['eq_tecnico_2600.xlsx','2,600 registros','Válido'] and slot(pg,'unidades')==['eq_unidades_1500.xlsx','1,500 registros','Válido'],(slot(pg,'tecnico'),slot(pg,'unidades')))
+    chk('resumen con estado y registros de cada archivo mientras el análisis sigue pendiente',sm[0].startswith('Archivo 1 (eq_tecnico_2600.xlsx): Válido · 2,600 registros') and any(x.startswith('Archivo 2 (eq_unidades_1500.xlsx): Válido · 1,500 registros') for x in sm) and 'Analizando coincidencias (informativo; no impide publicar)...' in sm,sm)
+    chk('el resumen nunca queda vacío (todas sus actualizaciones tienen líneas)',pg.evaluate("__snaps.length>0 && __snaps.every(n=>n>0)"),pg.evaluate("__snaps"))
+    chk('ambos válidos con análisis pendiente: Publicar versión habilitado',pub_enabled(pg))
+    chk('ambos válidos: estados «Válido» y todas las líneas del resumen visibles',state_visible(pg,'tecnico')==['Válido',True] and state_visible(pg,'unidades')==['Válido',True] and all(v for _,_,v in visible_lines(pg)),visible_lines(pg))
+    t=publish(pg)
+    l,tt,uu=pub(store(pg))
+    chk('publicación con cantidades distintas (2,600 y 1,500) sin esperar el análisis',l['registros_tecnico']==2600 and l['registros_unidades']==1500 and len(tt)==2600 and len(uu)==1500 and '(2,600 registros)' in t[1] and '(1,500 registros)' in t[1],(l.get('registros_tecnico'),l.get('registros_unidades'),len(tt),len(uu)))
+    chk('tras publicar: mensaje correcto',amsg(pg)==['ok','Versión publicada: eq_tecnico_2600.xlsx (2,600 registros) y eq_unidades_1500.xlsx (1,500 registros).'],amsg(pg))
+    chk('análisis pendiente: sin errores de JavaScript',not errs,errs)
+    b.close()
+    # Un archivo no válido bloquea aunque el otro sea válido (y aunque el análisis no intervenga).
+    b,pg,errs,cons=page(p,ADM,equipos=SEED); open_admin(pg); pg.evaluate(STUCK)
+    sel_only(pg,'tecnico',F1_BIG); sel_only(pg,'unidades',F2_BAD); pg.wait_for_timeout(200)
+    sm=lines(pg)
+    chk('Archivo 2 no válido: publicar deshabilitado, estado No válido y errores concretos',not pub_enabled(pg) and any(x.startswith('Archivo 2 (eq_unidades_mal.xlsx): No válido') for x in sm) and 'Archivo 2: Encabezados repetidos: Cliente.' in sm and sm[0].startswith('Archivo 1 (eq_tecnico_2600.xlsx): Válido'),sm)
+    vl=visible_lines(pg)
+    chk('Archivo 2 no válido: estado y todos los errores visibles en pantalla',state_visible(pg,'unidades')==['No válido',True] and all(v for _,_,v in vl) and sum(1 for c,t,_ in vl if c=='err' and t.startswith('Archivo 2: '))>=2,vl)
+    sel_only(pg,'tecnico',F1_BAD); sel_only(pg,'unidades',F2_BIG); pg.wait_for_timeout(200)
+    chk('Archivo 1 no válido: publicar deshabilitado',not pub_enabled(pg) and any(x.startswith('Archivo 1 (eq_tecnico_sin_iccid.xlsx): No válido') for x in lines(pg)),lines(pg))
+    b.close()
+    # Error del análisis: se muestra claramente, sin ocultar el estado de los archivos ni impedir publicar.
+    b,pg,errs,cons=page(p,ADM,equipos=SEED); open_admin(pg); pg.evaluate(FAILR)
+    sel_only(pg,'tecnico',F1); sel_only(pg,'unidades',F2); pg.wait_for_timeout(300)
+    sm=summary(pg)
+    chk('error del análisis visible y sin ocultar los estados de los archivos',[c for c,t in sm if t.startswith('Archivo 1 (') or t.startswith('Archivo 2 (')]==['ok','ok'] and any(c=='err' and 'No se pudieron analizar las coincidencias entre los archivos: fallo simulado del análisis. Esto no impide publicar.' in t for c,t in sm),sm)
+    chk('error del análisis: publicar sigue habilitado',pub_enabled(pg))
+    chk('error del análisis visible en pantalla',any(c=='err' and v for c,_,v in visible_lines(pg)),visible_lines(pg))
+    # Otros módulos: la regla global .err sigue igual (oculta sin .show, visible con .show).
+    ob=pg.evaluate("(()=>{const d=document.createElement('div');d.className='err';document.body.appendChild(d);const a=getComputedStyle(d).display;d.classList.add('show');const b=getComputedStyle(d).display;d.remove();const u=document.getElementById('utErrBox');const u0=getComputedStyle(u).display;u.style.display='flex';const u1=getComputedStyle(u).display;u.style.display='none';return [a,b,u0,u1]})()")
+    chk('otros módulos: regla global .err sin cambios (oculta sin .show, flex con .show) y caja de error de Uptime Mensual igual',ob==['none','flex','none','flex'],ob)
+    b.close()
+
+    # ── 5b. Identificadores numéricos largos: ICCID advierte; los demás campos bloquean ──
     b,pg,errs,cons=page(p,ADM,equipos=SEED); open_admin(pg)
     select_file(pg,'tecnico',F1_ICCID_NUM); select_file(pg,'unidades',F2)
-    tx=' | '.join(t for _,t in summary(pg))
-    chk('ICCID numérico de 20 dígitos: No válido con filas señaladas y publicar deshabilitado',slot(pg,'tecnico')[2]=='No válido' and '«ICCID»: 2 valores numéricos de más de 15 dígitos (filas 2, 4)' in tx and 'Captura esa columna como texto en el archivo original' in tx and not pub_enabled(pg),tx)
+    sm=summary(pg); tx=' | '.join(t for _,t in sm)
+    w=[t for c,t in sm if c=='warn' and 'Advertencia' in t]
+    chk('ICCID numérico de 20 dígitos: archivo Válido y sin errores',slot(pg,'tecnico')==['eq_tecnico_iccid_numero.xlsx','3 registros','Válido'] and not [c for c,_ in sm if c=='err'],sm)
+    chk('ICCID numérico largo: advertencia con cantidad, filas, motivo, ICCID informativo, no impide publicar y cómo conservarlo',
+        len(w)==1 and w[0].startswith('Archivo 1 · Advertencia: «ICCID»: 2 valores numéricos de más de 15 dígitos (filas 2, 4).') and
+        'Excel conserva solo 15 dígitos significativos' in w[0] and 'pudo alterarse' in w[0] and 'no participa en las relaciones entre archivos' in w[0] and
+        'no impide publicar' in w[0] and 'expórtalo como texto desde el origen' in w[0],w)
+    vl=visible_lines(pg)
+    chk('ICCID numérico largo: advertencia visible en pantalla',any(c=='warn' and 'Advertencia' in t and v for c,t,v in vl),vl)
+    chk('ICCID numérico largo: Publicar versión habilitado',pub_enabled(pg))
     chk('IMEI y TELEFONO numéricos de hasta 15 dígitos no se señalan','«IMEI»: ' not in tx and '«TELEFONO»: ' not in tx,tx)
+    t=publish(pg)
+    st=store(pg); l,tt,uu=pub(st)
+    chk('publicación exitosa de un archivo con ICCID numérico largo (3 registros, valores conservados)',l['archivo_tecnico']=='eq_tecnico_iccid_numero.xlsx' and l['registros_tecnico']==3 and len(tt)==3 and [r['serie'] for r in tt]==['S-1','S-2','S-3'] and tt[1]['iccid']=='8952140061234567890' and all(r['iccid'] for r in tt) and amsg(pg)[0]=='ok',(l,[r['iccid'] for r in tt],amsg(pg)))
+    select_file(pg,'tecnico',F1_IMEI16); select_file(pg,'unidades',F2)
+    sm=summary(pg); tx=' | '.join(t for _,t in sm)
+    chk('IMEI numérico de 16 dígitos: sigue No válido, error con la fila y publicar bloqueado',slot(pg,'tecnico')[2]=='No válido' and any(c=='err' and '«IMEI»: 1 valor numérico de más de 15 dígitos (fila 2)' in t and 'Captura esa columna como texto en el archivo original' in t for c,t in sm) and not pub_enabled(pg),sm)
     pg.evaluate("()=>{ eqPublish(); }"); pg.wait_for_timeout(300)   # sin esperar la promesa (el modal la dejaría pendiente)
     shown=pg.evaluate("umConfirmBg.classList.contains('show')")
-    if shown: pg.click('#umConfirmNo'); pg.wait_for_timeout(300)   # no dejar el modal abierto si la prueba falla
-    chk('no se puede publicar el valor potencialmente alterado',not shown and 'iniciar' not in rpcs(pg))
-    select_file(pg,'tecnico',F1_IMEI16)
-    tx=' | '.join(t for _,t in summary(pg))
-    chk('IMEI numérico de 16 dígitos: señalado (fila 2)','«IMEI»: 1 valor numérico de más de 15 dígitos (fila 2)' in tx and not pub_enabled(pg),tx)
+    if shown: pg.click('#umConfirmNo'); pg.wait_for_timeout(300)
+    chk('IMEI largo: no se puede publicar el valor potencialmente alterado',not shown and rpcs(pg).count('iniciar')==1)
+    select_file(pg,'tecnico',F1_ICCID_IMEI)
+    sm=summary(pg); vl=visible_lines(pg)
+    chk('ICCID largo e IMEI largo en el mismo archivo: IMEI es error y ICCID advertencia (ambos visibles); No válido y bloqueado',
+        slot(pg,'tecnico')[2]=='No válido' and any(c=='err' and t.startswith('Archivo 1: «IMEI»: 1 valor numérico') and v for c,t,v in vl) and
+        any(c=='warn' and t.startswith('Archivo 1 · Advertencia: «ICCID»: 1 valor numérico de más de 15 dígitos (fila 2).') and v for c,t,v in vl) and
+        not any(c=='err' and '«ICCID»' in t for c,t,_ in vl) and not pub_enabled(pg),vl)
     select_file(pg,'tecnico',F1); select_file(pg,'unidades',F2_LONGNUM)
-    tx=' | '.join(t for _,t in summary(pg))
-    chk('Archivo 2: Dispositivo de rastreo principal numérico de 19 dígitos señalado; Teléfono de 12 dígitos no','«Dispositivo de rastreo principal»: 1 valor numérico' in tx and '«Teléfono»: ' not in tx and slot(pg,'unidades')[2]=='No válido',tx)
+    sm=summary(pg); tx=' | '.join(t for _,t in sm)
+    chk('Archivo 2: Dispositivo de rastreo principal numérico de 19 dígitos sigue siendo error bloqueante; Teléfono de 12 dígitos no',any(c=='err' and '«Dispositivo de rastreo principal»: 1 valor numérico' in t for c,t in sm) and '«Teléfono»: ' not in tx and slot(pg,'unidades')[2]=='No válido' and not pub_enabled(pg),sm)
     select_file(pg,'tecnico',F1_ICCID_TXT); select_file(pg,'unidades',F2)
-    chk('ICCID de 20 dígitos como texto: válido y publicable',slot(pg,'tecnico')==['eq_tecnico_iccid_texto.xlsx','2 registros','Válido'] and pub_enabled(pg),summary(pg))
+    sm=summary(pg)
+    chk('ICCID de 20 dígitos como texto: válido, sin advertencia y publicable',slot(pg,'tecnico')==['eq_tecnico_iccid_texto.xlsx','2 registros','Válido'] and not [c for c,_ in sm if c in ('err',)] and not any('Advertencia' in t for _,t in sm) and pub_enabled(pg),sm)
     publish(pg)
     tt=pub(store(pg))[1]
     chk('ICCID de 20 dígitos publicado completo; IMEI numérico de 15 dígitos exacto',[r['iccid'] for r in tt]==['89521400612345678901','8952140061234567890'] and tt[0]['imei']=='352094081234567',tt)
+    chk('identificadores largos: sin errores de JavaScript',not errs,errs)
     b.close()
 
     # ── 6. Publicación atómica: errores conservan el lote anterior ──

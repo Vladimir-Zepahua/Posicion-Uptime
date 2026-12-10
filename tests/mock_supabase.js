@@ -220,15 +220,38 @@
     var EQF={tecnico:['serie','imei','modelo','telefono','iccid'],
              unidades:['economico','cliente','dispositivo_rastreo','producto','placas','vin','telefono','serie_satelital','imei_camara']};
     function eqStore(){
-      try{ var v=localStorage.getItem(EKEY); if(v) return JSON.parse(v); }catch(e){}
+      if (window.__eqMem) return window.__eqMem;      // volúmenes grandes no caben en localStorage
+      try{ var v=localStorage.getItem(EKEY); if(v) return (window.__eqMem=JSON.parse(v)); }catch(e){}
       var st={lotes:[],tecnico:{},unidades:{}}; eqSave(st);
-      if (cfg().equipos) { eqSeed(cfg().equipos); st=JSON.parse(localStorage.getItem(EKEY)); }
+      if (cfg().equiposSintetico) eqSeed(eqSintetico(cfg().equiposSintetico));
+      if (cfg().equipos) eqSeed(cfg().equipos);
+      st=window.__eqMem;
       return st;
     }
-    function eqSave(st){ try{ localStorage.setItem(EKEY,JSON.stringify(st)); }catch(e){} }
+    // Volumen sintético (sin pasar decenas de miles de registros por JSON): nT equipos y nU unidades;
+    // cada unidad apunta a un equipo; con relleno=true, 1 de cada 3 registros usa «0»/«N/A».
+    function eqSintetico(o){
+      var nT=o.nT, nU=o.nU, tech=new Array(nT), units=new Array(nU), seed=7;
+      var rnd=function(){ seed=(seed*1103515245+12345)%2147483648; return seed/2147483648; };
+      for (var i=1;i<=nT;i++){
+        var im=String(350000000000000+i), tel='55'+(10000000+i);
+        if (o.relleno && i%3===0){ im='0'; tel='N/A'; }
+        tech[i-1]={serie:'S'+String(i).padStart(7,'0'),imei:im,modelo:'VT-'+(i%9),telefono:tel,iccid:'8952'+(1000000000000000+i)};
+      }
+      for (var j=1;j<=nU;j++){
+        var t=1+Math.floor(rnd()*nT), s='S'+String(t).padStart(7,'0');
+        var u={economico:'E-'+String(j).padStart(6,'0'),cliente:'Cliente '+(j%850),dispositivo_rastreo:j%4?s:'',producto:'GPS',
+               placas:'P'+String(j).padStart(6,'0'),vin:'VIN'+String(j).padStart(14,'0'),telefono:j%7===0?'55'+(10000000+t):'',
+               serie_satelital:j%4===0?s:'',imei_camara:j%5===0?String(350000000000000+t):''};
+        if (o.relleno && j%3===0){ u.imei_camara='0'; u.telefono='N/A'; }
+        units[j-1]=u;
+      }
+      return {techFile:'tecnico_volumen.xlsx',unitsFile:'unidades_volumen.xlsx',tech:tech,units:units};
+    }
+    function eqSave(st){ window.__eqMem=st; try{ localStorage.setItem(EKEY,JSON.stringify(st)); }catch(e){ try{ localStorage.removeItem(EKEY); }catch(_){} } }
     function eqRow(kind,o,i){ var r={fila:i+1}; EQF[kind].forEach(function(k){ r[k]=o[k]==null?'':String(o[k]); }); return r; }
     function eqSeed(c){
-      var st; try{ st=JSON.parse(localStorage.getItem(EKEY))||{lotes:[],tecnico:{},unidades:{}}; }catch(e){ st={lotes:[],tecnico:{},unidades:{}}; }
+      var st=window.__eqMem; if(!st){ try{ st=JSON.parse(localStorage.getItem(EKEY))||{lotes:[],tecnico:{},unidades:{}}; }catch(e){ st={lotes:[],tecnico:{},unidades:{}}; } }
       st.lotes=st.lotes.filter(function(l){ if(l.estado==='publicado'){ delete st.tecnico[l.id]; delete st.unidades[l.id]; return false; } return true; });
       var id='l-seed-'+Math.random().toString(36).slice(2,10), when=c.publishedAt||'2026-12-01T15:30:00Z';
       st.lotes.push({id:id,estado:'publicado',archivo_tecnico:c.techFile||'tecnico.xlsx',registros_tecnico:c.tech.length,
@@ -243,7 +266,8 @@
       var q={table:table,filters:[],order:null,range:null};
       var b={ select:function(c){ q.select=c; return b; }, eq:function(c,v){ q.filters.push([c,v]); return b; },
         order:function(c,o){ q.order=[c,!o||o.ascending!==false]; return b; }, range:function(a,z){ q.range=[a,z]; return b; },
-        then:function(res,rej){ return run().then(res,rej); } };
+        // Como la red real, cada respuesta llega en una tarea posterior (no en la misma microtarea).
+        then:function(res,rej){ return new Promise(function(ok){ setTimeout(ok,0); }).then(run).then(res,rej); } };
       function run(){
         calls.push({fn:'eqSelect',q:JSON.parse(JSON.stringify(q))});
         var c=cfg();
