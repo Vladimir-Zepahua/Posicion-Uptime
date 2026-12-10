@@ -1547,6 +1547,18 @@ td{padding:10px 16px}
   /* Errors */
   .err span { color: #ff8a96 !important; }
 
+  /* Identificación de Equipos e IMEI: la regla global .err (caja de error oculta hasta .show)
+     no debe ocultar el estado «No válido» ni los errores del resumen de validación. */
+  .eq-state.err {
+    display: inline-flex !important;
+    margin: 0; border: 0 !important; align-items: center;
+  }
+  .eq-summary li.err {
+    display: list-item !important;
+    background: none !important; border: 0 !important; border-radius: 0;
+    padding: 0; margin: 0; font-size: inherit;
+  }
+
 
   /* ══ COMPACT DASHBOARD LAYOUT ══════════════════════════════════ */
   /* KPI grid — 3 columns, compact */

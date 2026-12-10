@@ -88,6 +88,10 @@ def pub(st):
 def amsg(pg): return pg.evaluate("(()=>{const m=document.getElementById('imeiAdminMsg');return m.classList.contains('show')?[m.classList.contains('ok')?'ok':'err',m.textContent]:null})()")
 def slot(pg,k): return pg.evaluate(f"['eqName','eqRecs','eqState'].map(x=>document.getElementById(x+'-{k}').textContent)")
 def summary(pg): return pg.evaluate("[...document.querySelectorAll('#eqSummary li')].map(l=>[l.className,l.textContent])")
+def visible_lines(pg):
+    # [clase, texto, visible] de cada línea del resumen: visible = ocupa espacio en pantalla.
+    return pg.evaluate("[...document.querySelectorAll('#eqSummary li')].map(l=>[l.className,l.textContent,l.getClientRects().length>0 && l.offsetHeight>0])")
+def state_visible(pg,k): return pg.evaluate(f"(()=>{{const e=document.getElementById('eqState-{k}');return [e.textContent,e.getClientRects().length>0 && e.offsetWidth>0]}})()")
 def pub_enabled(pg): return pg.evaluate("!document.getElementById('eqPublishBtn').disabled")
 def confirm(pg,yes=True):
     pg.wait_for_selector('#umConfirmBg.show',timeout=3000)
@@ -292,6 +296,10 @@ with sync_playwright() as p:
     # ── 5. Validaciones que impiden publicar ──
     b,pg,errs,cons=page(p,ADM,equipos=SEED); open_admin(pg)
     select_file(pg,'tecnico',F1_BAD); select_file(pg,'unidades',F2)
+    chk('estado «No válido» visible (no lo oculta la regla global .err)',state_visible(pg,'tecnico')==['No válido',True] and state_visible(pg,'unidades')==['Válido',True],[state_visible(pg,'tecnico'),state_visible(pg,'unidades')])
+    vl=visible_lines(pg)
+    chk('resumen: todas las líneas visibles, incluidos los errores con el motivo exacto',vl and all(v for _,_,v in vl) and any(c=='err' and 'Encabezados faltantes: ICCID.' in t for c,t,_ in vl),vl)
+    chk('línea de error del resumen sin el formato de caja global (misma altura que una línea normal)',pg.evaluate("(()=>{const l=[...document.querySelectorAll('#eqSummary li')];const e=l.find(x=>x.classList.contains('err')),o=l.find(x=>!x.classList.contains('err'));const cs=getComputedStyle(e);return Math.abs(e.offsetHeight-o.offsetHeight)<=2 && cs.paddingTop==='0px' && cs.marginBottom==='0px' && cs.borderTopWidth==='0px'})()"))
     chk('encabezado faltante (ICCID): No válido y publicar deshabilitado',slot(pg,'tecnico')[2]=='No válido' and any('Encabezados faltantes: ICCID.' in t for _,t in summary(pg)) and not pub_enabled(pg),summary(pg))
     select_file(pg,'unidades',F2_BAD)
     tx=' | '.join(t for _,t in summary(pg))
@@ -323,6 +331,7 @@ with sync_playwright() as p:
     chk('resumen con estado y registros de cada archivo mientras el análisis sigue pendiente',sm[0].startswith('Archivo 1 (eq_tecnico_2600.xlsx): Válido · 2,600 registros') and any(x.startswith('Archivo 2 (eq_unidades_1500.xlsx): Válido · 1,500 registros') for x in sm) and 'Analizando coincidencias (informativo; no impide publicar)...' in sm,sm)
     chk('el resumen nunca queda vacío (todas sus actualizaciones tienen líneas)',pg.evaluate("__snaps.length>0 && __snaps.every(n=>n>0)"),pg.evaluate("__snaps"))
     chk('ambos válidos con análisis pendiente: Publicar versión habilitado',pub_enabled(pg))
+    chk('ambos válidos: estados «Válido» y todas las líneas del resumen visibles',state_visible(pg,'tecnico')==['Válido',True] and state_visible(pg,'unidades')==['Válido',True] and all(v for _,_,v in visible_lines(pg)),visible_lines(pg))
     t=publish(pg)
     l,tt,uu=pub(store(pg))
     chk('publicación con cantidades distintas (2,600 y 1,500) sin esperar el análisis',l['registros_tecnico']==2600 and l['registros_unidades']==1500 and len(tt)==2600 and len(uu)==1500 and '(2,600 registros)' in t[1] and '(1,500 registros)' in t[1],(l.get('registros_tecnico'),l.get('registros_unidades'),len(tt),len(uu)))
@@ -334,6 +343,8 @@ with sync_playwright() as p:
     sel_only(pg,'tecnico',F1_BIG); sel_only(pg,'unidades',F2_BAD); pg.wait_for_timeout(200)
     sm=lines(pg)
     chk('Archivo 2 no válido: publicar deshabilitado, estado No válido y errores concretos',not pub_enabled(pg) and any(x.startswith('Archivo 2 (eq_unidades_mal.xlsx): No válido') for x in sm) and 'Archivo 2: Encabezados repetidos: Cliente.' in sm and sm[0].startswith('Archivo 1 (eq_tecnico_2600.xlsx): Válido'),sm)
+    vl=visible_lines(pg)
+    chk('Archivo 2 no válido: estado y todos los errores visibles en pantalla',state_visible(pg,'unidades')==['No válido',True] and all(v for _,_,v in vl) and sum(1 for c,t,_ in vl if c=='err' and t.startswith('Archivo 2: '))>=2,vl)
     sel_only(pg,'tecnico',F1_BAD); sel_only(pg,'unidades',F2_BIG); pg.wait_for_timeout(200)
     chk('Archivo 1 no válido: publicar deshabilitado',not pub_enabled(pg) and any(x.startswith('Archivo 1 (eq_tecnico_sin_iccid.xlsx): No válido') for x in lines(pg)),lines(pg))
     b.close()
@@ -343,6 +354,10 @@ with sync_playwright() as p:
     sm=summary(pg)
     chk('error del análisis visible y sin ocultar los estados de los archivos',[c for c,t in sm if t.startswith('Archivo 1 (') or t.startswith('Archivo 2 (')]==['ok','ok'] and any(c=='err' and 'No se pudieron analizar las coincidencias entre los archivos: fallo simulado del análisis. Esto no impide publicar.' in t for c,t in sm),sm)
     chk('error del análisis: publicar sigue habilitado',pub_enabled(pg))
+    chk('error del análisis visible en pantalla',any(c=='err' and v for c,_,v in visible_lines(pg)),visible_lines(pg))
+    # Otros módulos: la regla global .err sigue igual (oculta sin .show, visible con .show).
+    ob=pg.evaluate("(()=>{const d=document.createElement('div');d.className='err';document.body.appendChild(d);const a=getComputedStyle(d).display;d.classList.add('show');const b=getComputedStyle(d).display;d.remove();const u=document.getElementById('utErrBox');const u0=getComputedStyle(u).display;u.style.display='flex';const u1=getComputedStyle(u).display;u.style.display='none';return [a,b,u0,u1]})()")
+    chk('otros módulos: regla global .err sin cambios (oculta sin .show, flex con .show) y caja de error de Uptime Mensual igual',ob==['none','flex','none','flex'],ob)
     b.close()
 
     # ── 5b. Identificadores numéricos largos ──

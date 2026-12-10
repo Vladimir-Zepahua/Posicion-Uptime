@@ -106,6 +106,8 @@ with sync_playwright() as p:
     chk('valores de relleno («0» en IMEI/IMEI Cámara, «N/A» en TELEFONO/Teléfono): aviso informativo con la cantidad y el motivo',len(fl)==4 and all(any(x.startswith(e) for x in fl) for e in exp) and all('no se usa para relacionar' in x for x in fl),fl)
     chk('sin límites de combinaciones: ningún valor legítimo se excluye',not any('combinaciones' in x for x in sm),sm)
     chk('ambos válidos con cantidades distintas: publicar habilitado',not pg.evaluate("eqPublishBtn.disabled"))
+    vis=pg.evaluate("[...['eqState-tecnico','eqState-unidades'].map(id=>document.getElementById(id)),...document.querySelectorAll('#eqSummary li')].map(e=>e.getClientRects().length>0 && e.offsetHeight>0)")
+    chk('93,895 / 80,003: estados «Válido» y todas las líneas del resumen visibles en pantalla',vis and all(vis),vis)
     pg.click('#eqPublishBtn'); pg.wait_for_selector('#umConfirmBg.show',timeout=5000); pg.click('#umConfirmYes')
     t0=time.time(); pg.wait_for_function("!_eqBusy",timeout=600000); pg.wait_for_timeout(800)
     sc=store_counts(pg)
