@@ -11,6 +11,12 @@
    equipos:{techFile,unitsFile,publishedBy,publishedAt,tech:[{serie,imei,modelo,telefono,iccid}],units:[{economico,cliente,...}]}
    (lote publicado inicial del catálogo de equipos), eqFail:{rpc:'iniciar'|'agregar'|'publicar'|'descartar'|'eliminar'|'info',
    call:n}, eqMissing, eqReadError, eqMaxRows (por defecto 1000), eqMutateDuringRead.
+   renovaciones:{file,publishedBy,publishedAt,headers?,rows:[{c:[62 textos],f:'AAAA-MM-DD'|null}]} (versión publicada
+   inicial de Identificar renovaciones), rnSintetico:{n} (n registros generados), rnFail:{rpc:'info'|'buscar'|'iniciar'|
+   'agregar'|'publicar'|'descartar'|'eliminar'|'avance', call:n, times?, message?, code?} (fallan las llamadas n..n+times-1 SIN
+   guardar nada, como un statement timeout), rnLost:{rpc:'agregar'|'publicar', call:n} (la llamada n se GUARDA pero la respuesta se
+   pierde: devuelve un error de red), rnMissing, rnNoResume (sin la migración 20261212), rnDelay (ms de respuesta de buscar).
+   Con hasta 20,000 registros el estado se conserva en localStorage entre recargas (sb-mock-renov).
    La sesión se guarda en localStorage para emular la persistencia de Supabase Auth entre recargas.
    La consulta a app_users emula RLS: solo devuelve la fila cuyo auth_user_id es el de la sesión. */
 (function(){
@@ -145,6 +151,7 @@
       calls.push({fn:'rpc',name:name,params:params});
       if (/^posicion_uptime_imei_/.test(name)) return imeiRpc(name,params||{});
       if (/^posicion_uptime_equipos_/.test(name)) return eqRpc(name,params||{});
+      if (/^posicion_uptime_renovaciones_/.test(name)) return rnRpc(name,params||{});
       var c=cfg();
       if (c.rpcError) return err('Failed to fetch','');
       if (c.rpcMissing) return err('Could not find the function public.'+name,'PGRST202');
@@ -345,6 +352,143 @@
         var pub=st.lotes.find(function(x){ return x.estado==='publicado'; }), n2=pub?pub.registros_tecnico+pub.registros_unidades:0;
         if (pub){ st.lotes=st.lotes.filter(function(x){ return x!==pub; }); delete st.tecnico[pub.id]; delete st.unidades[pub.id]; eqSave(st); }
         return Promise.resolve({data:n2,error:null});
+      }
+      return err('Could not find the function public.'+name,'PGRST202');
+    }
+    // ── Identificar renovaciones (emula la migración 20261211_catalogo_renovaciones.sql) ──
+    var rnCalls={};
+    var RN_G={serie:[32,33,34],cliente:[4,5,9,6],economico:[44],placas:[55],vin:[54],ids:[0,2,1,7,8,43]};
+    RN_G.todos=[].concat(RN_G.serie,RN_G.cliente,RN_G.economico,RN_G.placas,RN_G.vin,RN_G.ids);
+    function rnNorm(x){ return String(x==null?'':x).trim().normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase(); }
+    var RKEY='sb-mock-renov';
+    function rnSave(st){
+      var n=0; Object.keys(st.reg).forEach(function(k){ n+=st.reg[k].length; });
+      var cp={lotes:st.lotes,reg:st.reg};
+      try{ if(n<=20000) localStorage.setItem(RKEY,JSON.stringify(cp)); else localStorage.removeItem(RKEY); }catch(e){ try{ localStorage.removeItem(RKEY); }catch(_){} }
+    }
+    function rnStore(){
+      if (window.__rnMem) return window.__rnMem;
+      try{ var v=localStorage.getItem(RKEY); if(v) return (window.__rnMem=JSON.parse(v)); }catch(e){}
+      var st=window.__rnMem={lotes:[],reg:{}}, c=cfg();
+      var seed=c.renovaciones, rows=null;
+      if (c.rnSintetico){ rows=[]; for (var i=1;i<=c.rnSintetico.n;i++){ var a=new Array(62).fill(''); a[0]='SUS-'+i; a[1]='ESUS'+i; a[2]=String(i);
+        a[4]='FLOTA '+(i%300); a[11]=i%4?'ACTIVA':'BAJA'; a[32]=String(352094080000000+i); a[44]='ECO-'+i;
+        var f=i%82===0?null:new Date(Date.UTC(2024,0,1)+((i*37)%1460)*864e5).toISOString().slice(0,10); a[50]=f||''; rows.push({c:a,f:f}); }
+        seed={file:'sintetico.xlsx',rows:rows}; }
+      if (seed){
+        var id='rl-seed', rs=(seed.rows||[]).map(function(r,k){ return {fila:k+1,campos:r.c.slice(),f:r.f||null}; });
+        st.lotes.push({id:id,estado:'publicado',archivo:seed.file||'base.xlsx',registros:rs.length,con_fecha:rs.filter(function(r){return r.f;}).length,
+          encabezados:seed.headers||Array.from({length:62},function(_,k){return 'Encabezado '+(k+1);}),cargado_por:'seed',
+          cargado_por_email:seed.publishedBy||'admin@tecnomotum.com',publicado_en:seed.publishedAt||'2026-12-01T16:00:00Z'});
+        st.reg[id]=rs;
+      }
+      return st;
+    }
+    function rnInfoRow(l){ return {lote_id:l.id,archivo:l.archivo,registros:l.registros,con_fecha:l.con_fecha,sin_fecha:l.registros-l.con_fecha,
+      encabezados:l.encabezados,publicado_en:l.publicado_en,publicado_por:l.cargado_por_email}; }
+    function rnLater(v,ms){ return new Promise(function(res){ setTimeout(function(){ res(v); }, ms||0); }); }
+    function rnRpc(name,p){
+      var c=cfg(), short=name.replace('posicion_uptime_renovaciones_','');
+      rnCalls[short]=(rnCalls[short]||0)+1;
+      if (c.rnMissing) return err('Could not find the function public.'+name,'PGRST202');
+      if (c.rnNoResume && (short==='avance' || (short==='iniciar' && 'p_huella' in p))) return err('Could not find the function public.'+name,'PGRST202');
+      if (c.rnFail && c.rnFail.rpc===short && rnCalls[short]>=(c.rnFail.call||1) && rnCalls[short]<(c.rnFail.call||1)+(c.rnFail.times||1))
+        return rnLater({data:null,error:{message:c.rnFail.message||'Failed to fetch',code:c.rnFail.code||''}}, c.rnFail.delayMs||0);
+      var lost = c.rnLost && c.rnLost.rpc===short && rnCalls[short]===c.rnLost.call;
+      if (!load()) return err('permission denied for function '+name,'42501');
+      var role=curRole(), uid=load().user.id, st=rnStore(), admin=role==='admin'||role==='superadmin';
+      var pub=st.lotes.find(function(l){ return l.estado==='publicado'; });
+      if (short==='info'){
+        if (['superadmin','admin','user'].indexOf(role)<0) return err('PU_NOT_AUTHORIZED','42501');
+        return rnLater({data:pub?[rnInfoRow(pub)]:[],error:null});
+      }
+      if (short==='buscar'){
+        if (['superadmin','admin','user'].indexOf(role)<0) return err('PU_NOT_AUTHORIZED','42501');
+        var hoy=p.p_hoy, est={todos:0,vencida:1,hoy:2,vigente:3,sin_fecha:4}[p.p_estado];
+        if (!RN_G[p.p_campo] || est===undefined || !/^\d{4}-\d{2}-\d{2}$/.test(String(hoy||'')) || !(p.p_pagina>=1) ||
+            !(p.p_por_pagina>=1 && p.p_por_pagina<=100) || String(p.p_texto||'').length>200) return err('PU_RENOVACIONES_INVALID_QUERY','22023');
+        if (!pub) return rnLater({data:{publicado:false},error:null}, c.rnDelay);
+        var q=rnNorm(p.p_texto), idx=RN_G[p.p_campo], m=[];
+        st.reg[pub.id].forEach(function(r){
+          if (q && !idx.some(function(i){ return rnNorm(r.campos[i]).indexOf(q)>=0; })) return;
+          var g=!r.f?4:r.f<hoy?1:r.f===hoy?2:3; m.push({r:r,g:g});
+        });
+        var cnt=[0,0,0,0,0]; m.forEach(function(x){ cnt[x.g]++; });
+        var fl=m.filter(function(x){ return !est || x.g===est; });
+        fl.sort(function(a,b){ if(a.g!==b.g) return a.g-b.g;
+          if(a.g===1&&a.r.f!==b.r.f) return a.r.f<b.r.f?1:-1; if(a.g===3&&a.r.f!==b.r.f) return a.r.f<b.r.f?-1:1; return a.r.fila-b.r.fila; });
+        var from=(p.p_pagina-1)*p.p_por_pagina, page=fl.slice(from,from+p.p_por_pagina);
+        return rnLater({data:{publicado:true,total:m.length,vencidas:cnt[1],hoy:cnt[2],vigentes:cnt[3],sin_fecha:cnt[4],filtrados:fl.length,
+          registros:page.map(function(x){ return {fila:x.r.fila,fecha:x.r.f,campos:x.r.campos.slice(),
+            coincide:q?idx.filter(function(i){ return rnNorm(x.r.campos[i]).indexOf(q)>=0; }):[]}; })},error:null}, c.rnDelay);
+      }
+      if (!admin) return err('PU_NOT_AUTHORIZED','42501');
+      var me=appTable().find(function(x){ return x.auth_user_id===uid; });
+      if (short==='iniciar'){
+        var f=String(p.p_archivo||'').trim(), n=p.p_registros, nf=p.p_con_fecha, h=p.p_encabezados, hu=p.p_huella==null?null:p.p_huella;
+        if (!f||f.length>255||!Number.isInteger(n)||n<1||n>300000||!Number.isInteger(nf)||nf<0||nf>n||!Array.isArray(h)||h.length!==62||
+            h.some(function(x){ return typeof x!=='string'||x.length>255; })||(hu!==null&&!/^[0-9a-f]{64}$/.test(hu))) return err('PU_RENOVACIONES_INVALID_UPLOAD','22023');
+        var lim=Date.now()-24*3600e3;
+        st.lotes=st.lotes.filter(function(l){ if(l.estado==='preparacion'&&(l.cargado_por===uid||new Date(l.actualizado_en||l.creado_en).getTime()<lim)){ delete st.reg[l.id]; return false; } return true; });
+        var id='rl-'+Date.now().toString(36)+Math.random().toString(36).slice(2,8), now=new Date().toISOString();
+        st.lotes.push({id:id,estado:'preparacion',archivo:f,registros:n,con_fecha:nf,encabezados:h.slice(),cargado_por:uid,
+          cargado_por_email:me.email,creado_en:now,actualizado_en:now,huella:hu,publicado_en:null});
+        st.reg[id]=[]; rnSave(st); return rnLater({data:id,error:null});
+      }
+      if (short==='avance'){
+        var cand=st.lotes.filter(function(x){ return x.estado==='preparacion' && x.cargado_por===uid && (p.p_lote_id==null || x.id===p.p_lote_id); })
+          .sort(function(a,b){ return new Date(b.actualizado_en||b.creado_en)-new Date(a.actualizado_en||a.creado_en); });
+        if (!cand.length) return rnLater({data:[],error:null});
+        var lt=cand[0], rs=st.reg[lt.id], have=new Set(), fc=0, mxx=0;
+        rs.forEach(function(r){ have.add(r.fila); if(r.f) fc++; if(r.fila>mxx) mxx=r.fila; });
+        var pend=null;
+        if (rs.length===mxx) pend=mxx>=lt.registros?null:mxx+1; else { for (var g=1; g<=lt.registros; g++) if(!have.has(g)){ pend=g; break; } }
+        return rnLater({data:[{lote_id:lt.id,archivo:lt.archivo,registros:lt.registros,con_fecha:lt.con_fecha,huella:lt.huella||null,
+          creado_en:lt.creado_en,actualizado_en:lt.actualizado_en||lt.creado_en,cargados:rs.length,fechas_cargadas:fc,primera_pendiente:pend,
+          completo:rs.length===lt.registros&&pend===null&&fc===lt.con_fecha}],error:null});
+      }
+      var l=st.lotes.find(function(x){ return x.id===p.p_lote_id && x.estado==='preparacion' && x.cargado_por===uid; });
+      if (short==='agregar'){
+        if (!l) return err('PU_RENOVACIONES_UPLOAD_NOT_FOUND','P0002');
+        var rows2=p.p_registros;
+        if (!Array.isArray(rows2)||rows2.length<1||rows2.length>2000) return err('PU_RENOVACIONES_INVALID_ROWS','22023');
+        var byF=window.__rnIdx&&window.__rnIdx.id===l.id&&window.__rnIdx.n===st.reg[l.id].length?window.__rnIdx.m:null;
+        if (!byF){ byF=new Map(); st.reg[l.id].forEach(function(r){ byF.set(r.fila,r); }); }
+        var add=[], seenB=new Map();
+        for (var k=0;k<rows2.length;k++){
+          var e=rows2[k], n2=Number(e.n), cc=e.c;
+          if (!Number.isInteger(n2)||n2<1||n2>l.registros||!Array.isArray(cc)||cc.length!==62||
+              cc.some(function(v){ return typeof v!=='string'||v.length>4000; })||!cc.some(function(v){ return v.trim(); })||
+              (e.f!=null && !/^\d{4}-\d{2}-\d{2}$/.test(e.f))) return err('PU_RENOVACIONES_INVALID_ROWS','22023');
+          var prev=byF.get(n2)||seenB.get(n2), r={fila:n2,campos:cc.slice(),f:e.f||null};
+          if (prev){ if (JSON.stringify(prev.campos)!==JSON.stringify(r.campos)||prev.f!==r.f) return err('PU_RENOVACIONES_ROW_MISMATCH','22023'); continue; }
+          seenB.set(n2,r); add.push(r);
+        }
+        add.forEach(function(r){ st.reg[l.id].push(r); byF.set(r.fila,r); });
+        window.__rnIdx={id:l.id,n:st.reg[l.id].length,m:byF};
+        l.actualizado_en=new Date().toISOString(); rnSave(st);
+        if (lost) return rnLater({data:null,error:{message:'TypeError: Failed to fetch',code:''}});
+        return rnLater({data:add.length,error:null});
+      }
+      if (short==='publicar'){
+        if (!l) return err('PU_RENOVACIONES_UPLOAD_NOT_FOUND','P0002');
+        var rr=st.reg[l.id], mn=Infinity, mx=0; rr.forEach(function(r){ if(r.fila<mn) mn=r.fila; if(r.fila>mx) mx=r.fila; });
+        if (rr.length!==l.registros || mn!==1 || mx!==l.registros || rr.filter(function(r){ return r.f; }).length!==l.con_fecha) return err('PU_RENOVACIONES_INCOMPLETE','22023');
+        st.lotes=st.lotes.filter(function(x){ if(x.estado==='publicado'){ delete st.reg[x.id]; return false; } return true; });
+        rr.sort(function(a,b){ return a.fila-b.fila; }); window.__rnIdx=null;
+        l.estado='publicado'; l.publicado_en=new Date().toISOString(); rnSave(st);
+        if (lost) return rnLater({data:null,error:{message:'TypeError: Failed to fetch',code:''}});
+        return rnLater({data:[rnInfoRow(l)],error:null});
+      }
+      if (short==='descartar'){
+        if (!l) return rnLater({data:false,error:null});
+        st.lotes=st.lotes.filter(function(x){ return x!==l; }); delete st.reg[l.id]; rnSave(st);
+        return rnLater({data:true,error:null});
+      }
+      if (short==='eliminar'){
+        var n3=pub?pub.registros:0;
+        if (pub){ st.lotes=st.lotes.filter(function(x){ return x!==pub; }); delete st.reg[pub.id]; rnSave(st); }
+        return rnLater({data:n3,error:null});
       }
       return err('Could not find the function public.'+name,'PGRST202');
     }

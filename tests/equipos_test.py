@@ -451,7 +451,8 @@ with sync_playwright() as p:
     select_file(pg,'tecnico',F1); select_file(pg,'unidades',F2); publish(pg)
     loc=pg.evaluate("adminDbReady().then(db=>Promise.all([db.data_imei.count(),db.maestros.get('imei'),db.data_reno.count(),db.maestros.get('reno')])).then(([a,b,c,d])=>[a,!!b,c,d&&d.fileName])")
     chk('tras publicar: IMEI heredado local eliminado; Renovaciones intacto',loc==[0,False,1,'reno_local.xlsx'],loc)
-    chk('Renovaciones: tarjeta sin cambios',pg.evaluate("document.getElementById('maestroStatus-reno').textContent.trim()")=='Carga correcta')
+    # La tarjeta de Renovaciones muestra la versión central (Identificar renovaciones en Supabase), no el archivo local anterior.
+    chk('Renovaciones: tarjeta sin cambios por la publicación de equipos',pg.evaluate("document.getElementById('maestroStatus-reno').textContent.trim()")=='Sin versión publicada' and 'rn_' not in rpcs(pg))
     # ── 9. Diseño de escritorio y móvil ──
     pg.set_viewport_size({'width':1366,'height':900}); pg.evaluate("document.getElementById('maestroCard-imei').scrollIntoView({block:'start'})"); pg.wait_for_timeout(300)
     pg.screenshot(path=os.path.join(FIX,'eq_admin_escritorio.png'))
