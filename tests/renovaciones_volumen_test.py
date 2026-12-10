@@ -1,6 +1,8 @@
 """Identificar renovaciones: volumen real (106,015 registros × 62 columnas, 104,715 fechas y 1,300 sin fecha).
 Supabase simulado (tests/mock_supabase.js); datos sintéticos generados en tests/fixtures (no se versionan).
-Mide la lectura en Web Worker, el bloqueo del hilo principal, la publicación por bloques de 200 y la consulta.
+Mide la lectura en Web Worker, el bloqueo del hilo principal, la publicación por bloques de 200 y la consulta, y prueba
+la carga reanudable: statement timeout en el envío 351 (registros 70,001–70,200), respuesta perdida, interrupción
+persistente y reanudación sin duplicados, con la versión anterior disponible hasta publicar.
 Tarda varios minutos. Uso: python tests/renovaciones_volumen_test.py [ruta_index.html]"""
 import sys,os,time,datetime,json
 from playwright.sync_api import sync_playwright
@@ -92,6 +94,62 @@ with sync_playwright() as p:
     pg.wait_for_function("!/Buscando/.test(rnStats.textContent)",timeout=60000)
     chk('búsqueda de IMEI en 106,015 registros',pg.evaluate("rnStats.textContent").startswith('Mostrando 1–') and 'Serial Dispositivo (IMEI)' in pg.evaluate("rnResults.textContent"),pg.evaluate("rnStats.textContent"))
     chk('volumen: sin errores de JavaScript',not errs,errs)
+    b.close()
+    # ── Carga reanudable con el volumen real ──
+    PREV={'file':'version_anterior.xlsx','rows':[{'c':['PREV-'+str(i)]+['']*61,'f':'2027-01-01'} for i in range(1,4)]}
+    def stored(pg):
+        return pg.evaluate("""(()=>{const s=window.__rnMem,l=s.lotes.find(x=>x.estado==='publicado'),r=s.reg[l.id];
+          const u=new Set(r.map(x=>x.fila));let mn=1e9,mx=0;r.forEach(x=>{if(x.fila<mn)mn=x.fila;if(x.fila>mx)mx=x.fila});
+          return [l.archivo,r.length,u.size,mn,mx,r.filter(x=>x.f).length,r.filter(x=>!x.f).length,s.lotes.length]})()""")
+    def diag(pg): return pg.evaluate("[...document.querySelectorAll('#rnDiag li')].map(l=>[l.className,l.textContent.slice(l.querySelector('span').textContent.length+1)])")
+    def prev_total(pg): return pg.evaluate("authClient().rpc('posicion_uptime_renovaciones_buscar',{p_texto:'',p_campo:'todos',p_hoy:'2026-12-10',p_estado:'todos',p_pagina:1,p_por_pagina:20}).then(r=>[r.data.total, (r.data.registros[0]||{campos:['']}).campos[0]])")
+    def admin_select(pg):
+        pg.set_input_files('#rnInput',F); pg.wait_for_function("rnSelState.textContent!=='Validando...'",timeout=600000)
+    # A) Timeout real en el envío 351 y respuesta perdida en el envío 360: se completa sola
+    b,pg,errs=page(p,ADM,renovaciones=PREV,rnFail={'rpc':'agregar','call':351,'times':1,'code':'57014','message':'canceling statement due to statement timeout'},rnLost={'rpc':'agregar','call':360})
+    pg.evaluate("homeGoToMenu()"); pg.wait_for_timeout(400); pg.evaluate("openAdminPanel()"); pg.wait_for_timeout(1200)
+    pg.evaluate("RN.upload.delaysMs=[20,20,20,20,20,20,20,20]")
+    admin_select(pg); t=time.time()
+    pg.click('#rnPublishBtn'); pg.wait_for_selector('#umConfirmBg.show',timeout=5000); pg.click('#umConfirmYes')
+    pg.wait_for_function("!_rnBusy",timeout=900000); d=diag(pg)
+    print(f'   carga con timeout y respuesta perdida: {time.time()-t:.1f} s')
+    chk('timeout real en el envío 351 (registros 70,001–70,200): código 57014, bloque reducido y reintento',any(c=='warn' and x.startswith('Envío 351 · registros 70,001–70,200 (200) · ') and 'código 57014 · canceling statement due to statement timeout · reintento 1 de 8' in x and x.endswith('con bloques de 100.') for c,x in d),d[:4])
+    chk('respuesta perdida en el envío 360: avance recuperado consultando Supabase',any(x.startswith('Avance consultado en Supabase: ') and 'registros guardados; se continúa desde el registro' in x for _,x in d),d)
+    filas=pg.evaluate("(()=>{const c=__sbCalls.filter(x=>/renovaciones_agregar/.test(x.name));const m=new Map();c.forEach(x=>x.params.p_registros.forEach(r=>m.set(r.n,(m.get(r.n)||0)+1)));let dup=0;m.forEach((v,k)=>{if(v>1)dup++});return [m.size,dup]})()")
+    chk('cada registro se envió una vez salvo el bloque del timeout (no guardado): 106,015 filas, 200 reenviadas',filas==[N,200],filas)
+    st=stored(pg)
+    chk('publicación completa sin duplicados: 106,015 filas únicas (1..106,015), 104,715 fechas y 1,300 sin fecha',st==['rn_volumen_106015.xlsx',N,N,1,N,N-SIN,SIN,1],st)
+    chk('mensaje de versión publicada',pg.evaluate("document.getElementById('rnAdminMsg').textContent")=='Versión publicada: rn_volumen_106015.xlsx (106,015 registros).')
+    chk('timeout y respuesta perdida: sin errores de JavaScript',not errs,errs)
+    b.close()
+    # B) Interrupción persistente desde el envío 351: avance y versión anterior conservados; reanudación sin duplicados
+    b,pg,errs=page(p,ADM,renovaciones=PREV,rnFail={'rpc':'agregar','call':351,'times':100000,'code':'57014','message':'canceling statement due to statement timeout'})
+    pg.evaluate("homeGoToMenu()"); pg.wait_for_timeout(400); pg.evaluate("openAdminPanel()"); pg.wait_for_timeout(1200)
+    pg.evaluate("RN.upload.delaysMs=[10,10,10,10,10,10,10,10]")
+    admin_select(pg)
+    pg.click('#rnPublishBtn'); pg.wait_for_selector('#umConfirmBg.show',timeout=5000); pg.click('#umConfirmYes')
+    pg.wait_for_function("!_rnBusy",timeout=900000)
+    msg=pg.evaluate("document.getElementById('rnAdminMsg').textContent")
+    chk('interrupción en el registro 70,001: se conservan 70,000 registros guardados, sin descartar',msg.startswith('La carga se interrumpió') and 'Se conservan 70,000 de 106,015 registros guardados en Supabase y la versión publicada no cambió' in msg and
+        not pg.evaluate("__sbCalls.some(c=>/renovaciones_descartar/.test(c.name))"),msg)
+    chk('durante la interrupción la versión anterior sigue disponible',prev_total(pg)==[3,'PREV-1'],prev_total(pg))
+    chk('el panel indica que se puede reanudar',('70,000 de 106,015 registros guardados' in pg.evaluate("rnPendBox.textContent")) and pg.evaluate("rnPublishBtn.textContent")=='⇪ Reanudar publicación',pg.evaluate("rnPendBox.textContent"))
+    # Nueva sesión: estado del navegador reiniciado, mismo archivo, fallos resueltos
+    pg.evaluate("window.__SB_MOCK__.rnFail=null; _rnSel=null; _rnPend=null; _rnDiag=[]; rnRenderDiag(); rnAdminMsg(''); adminLoadState()"); pg.wait_for_timeout(800)
+    chk('nueva sesión: la carga interrumpida se recupera desde Supabase',pg.evaluate("getComputedStyle(rnPendBox).display")!='none' and '70,000 de 106,015' in pg.evaluate("rnPendBox.textContent"))
+    admin_select(pg)
+    n0=len(pg.evaluate("__sbCalls")); t=time.time()
+    pg.click('#rnPublishBtn'); pg.wait_for_selector('#umConfirmBg.show',timeout=5000)
+    ct=pg.evaluate("[umConfirmTitle.textContent,umConfirmText.textContent]"); pg.click('#umConfirmYes')
+    pg.wait_for_function("!_rnBusy",timeout=900000)
+    print(f'   reanudación: {time.time()-t:.1f} s')
+    chk('confirmación de reanudación desde el registro 70,001',ct[0]=='Reanudar publicación' and '70,000 registros ya guardados' in ct[1] and 'desde el registro 70,001' in ct[1],ct)
+    sent=pg.evaluate(f"(()=>{{const c=__sbCalls.slice({n0}).filter(x=>/renovaciones_agregar/.test(x.name));const f=c.flatMap(x=>x.params.p_registros.map(r=>r.n));return [c.length,f.length,f[0],f[f.length-1],new Set(f).size, __sbCalls.slice({n0}).some(x=>/renovaciones_iniciar/.test(x.name))]}})()")
+    chk('reanudación: solo se envían los 36,015 registros pendientes (70,001–106,015), sin iniciar otro lote',sent==[181,36015,70001,N,36015,False],sent)
+    st=stored(pg)
+    chk('reanudación completa sin duplicados: 106,015 filas únicas, 104,715 fechas y 1,300 sin fecha; un solo lote',st==['rn_volumen_106015.xlsx',N,N,1,N,N-SIN,SIN,1],st)
+    chk('la versión anterior se sustituyó solo al publicar correctamente',prev_total(pg)[0]==N)
+    chk('interrupción y reanudación: sin errores de JavaScript',not errs,errs)
     b.close()
     # Sin Web Worker: misma validación en el hilo principal (respaldo)
     b,pg,errs=page(p,ADM)

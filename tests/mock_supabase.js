@@ -13,7 +13,10 @@
    call:n}, eqMissing, eqReadError, eqMaxRows (por defecto 1000), eqMutateDuringRead.
    renovaciones:{file,publishedBy,publishedAt,headers?,rows:[{c:[62 textos],f:'AAAA-MM-DD'|null}]} (versión publicada
    inicial de Identificar renovaciones), rnSintetico:{n} (n registros generados), rnFail:{rpc:'info'|'buscar'|'iniciar'|
-   'agregar'|'publicar'|'descartar'|'eliminar', call:n, message?, code?}, rnMissing, rnDelay (ms de respuesta de buscar).
+   'agregar'|'publicar'|'descartar'|'eliminar'|'avance', call:n, times?, message?, code?} (fallan las llamadas n..n+times-1 SIN
+   guardar nada, como un statement timeout), rnLost:{rpc:'agregar'|'publicar', call:n} (la llamada n se GUARDA pero la respuesta se
+   pierde: devuelve un error de red), rnMissing, rnNoResume (sin la migración 20261212), rnDelay (ms de respuesta de buscar).
+   Con hasta 20,000 registros el estado se conserva en localStorage entre recargas (sb-mock-renov).
    La sesión se guarda en localStorage para emular la persistencia de Supabase Auth entre recargas.
    La consulta a app_users emula RLS: solo devuelve la fila cuyo auth_user_id es el de la sesión. */
 (function(){
@@ -357,8 +360,15 @@
     var RN_G={serie:[32,33,34],cliente:[4,5,9,6],economico:[44],placas:[55],vin:[54],ids:[0,2,1,7,8,43]};
     RN_G.todos=[].concat(RN_G.serie,RN_G.cliente,RN_G.economico,RN_G.placas,RN_G.vin,RN_G.ids);
     function rnNorm(x){ return String(x==null?'':x).trim().normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase(); }
+    var RKEY='sb-mock-renov';
+    function rnSave(st){
+      var n=0; Object.keys(st.reg).forEach(function(k){ n+=st.reg[k].length; });
+      var cp={lotes:st.lotes,reg:st.reg};
+      try{ if(n<=20000) localStorage.setItem(RKEY,JSON.stringify(cp)); else localStorage.removeItem(RKEY); }catch(e){ try{ localStorage.removeItem(RKEY); }catch(_){} }
+    }
     function rnStore(){
       if (window.__rnMem) return window.__rnMem;
+      try{ var v=localStorage.getItem(RKEY); if(v) return (window.__rnMem=JSON.parse(v)); }catch(e){}
       var st=window.__rnMem={lotes:[],reg:{}}, c=cfg();
       var seed=c.renovaciones, rows=null;
       if (c.rnSintetico){ rows=[]; for (var i=1;i<=c.rnSintetico.n;i++){ var a=new Array(62).fill(''); a[0]='SUS-'+i; a[1]='ESUS'+i; a[2]=String(i);
@@ -381,7 +391,10 @@
       var c=cfg(), short=name.replace('posicion_uptime_renovaciones_','');
       rnCalls[short]=(rnCalls[short]||0)+1;
       if (c.rnMissing) return err('Could not find the function public.'+name,'PGRST202');
-      if (c.rnFail && c.rnFail.rpc===short && rnCalls[short]===(c.rnFail.call||1)) return err(c.rnFail.message||'Failed to fetch',c.rnFail.code||'');
+      if (c.rnNoResume && (short==='avance' || (short==='iniciar' && 'p_huella' in p))) return err('Could not find the function public.'+name,'PGRST202');
+      if (c.rnFail && c.rnFail.rpc===short && rnCalls[short]>=(c.rnFail.call||1) && rnCalls[short]<(c.rnFail.call||1)+(c.rnFail.times||1))
+        return rnLater({data:null,error:{message:c.rnFail.message||'Failed to fetch',code:c.rnFail.code||''}}, c.rnFail.delayMs||0);
+      var lost = c.rnLost && c.rnLost.rpc===short && rnCalls[short]===c.rnLost.call;
       if (!load()) return err('permission denied for function '+name,'42501');
       var role=curRole(), uid=load().user.id, st=rnStore(), admin=role==='admin'||role==='superadmin';
       var pub=st.lotes.find(function(l){ return l.estado==='publicado'; });
@@ -412,47 +425,69 @@
       if (!admin) return err('PU_NOT_AUTHORIZED','42501');
       var me=appTable().find(function(x){ return x.auth_user_id===uid; });
       if (short==='iniciar'){
-        var f=String(p.p_archivo||'').trim(), n=p.p_registros, nf=p.p_con_fecha, h=p.p_encabezados;
+        var f=String(p.p_archivo||'').trim(), n=p.p_registros, nf=p.p_con_fecha, h=p.p_encabezados, hu=p.p_huella==null?null:p.p_huella;
         if (!f||f.length>255||!Number.isInteger(n)||n<1||n>300000||!Number.isInteger(nf)||nf<0||nf>n||!Array.isArray(h)||h.length!==62||
-            h.some(function(x){ return typeof x!=='string'||x.length>255; })) return err('PU_RENOVACIONES_INVALID_UPLOAD','22023');
-        st.lotes=st.lotes.filter(function(l){ if(l.estado==='preparacion'&&l.cargado_por===uid){ delete st.reg[l.id]; return false; } return true; });
-        var id='rl-'+Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+            h.some(function(x){ return typeof x!=='string'||x.length>255; })||(hu!==null&&!/^[0-9a-f]{64}$/.test(hu))) return err('PU_RENOVACIONES_INVALID_UPLOAD','22023');
+        var lim=Date.now()-24*3600e3;
+        st.lotes=st.lotes.filter(function(l){ if(l.estado==='preparacion'&&(l.cargado_por===uid||new Date(l.actualizado_en||l.creado_en).getTime()<lim)){ delete st.reg[l.id]; return false; } return true; });
+        var id='rl-'+Date.now().toString(36)+Math.random().toString(36).slice(2,8), now=new Date().toISOString();
         st.lotes.push({id:id,estado:'preparacion',archivo:f,registros:n,con_fecha:nf,encabezados:h.slice(),cargado_por:uid,
-          cargado_por_email:me.email,creado_en:new Date().toISOString(),publicado_en:null});
-        st.reg[id]=[]; return rnLater({data:id,error:null});
+          cargado_por_email:me.email,creado_en:now,actualizado_en:now,huella:hu,publicado_en:null});
+        st.reg[id]=[]; rnSave(st); return rnLater({data:id,error:null});
+      }
+      if (short==='avance'){
+        var cand=st.lotes.filter(function(x){ return x.estado==='preparacion' && x.cargado_por===uid && (p.p_lote_id==null || x.id===p.p_lote_id); })
+          .sort(function(a,b){ return new Date(b.actualizado_en||b.creado_en)-new Date(a.actualizado_en||a.creado_en); });
+        if (!cand.length) return rnLater({data:[],error:null});
+        var lt=cand[0], rs=st.reg[lt.id], have=new Set(), fc=0, mxx=0;
+        rs.forEach(function(r){ have.add(r.fila); if(r.f) fc++; if(r.fila>mxx) mxx=r.fila; });
+        var pend=null;
+        if (rs.length===mxx) pend=mxx>=lt.registros?null:mxx+1; else { for (var g=1; g<=lt.registros; g++) if(!have.has(g)){ pend=g; break; } }
+        return rnLater({data:[{lote_id:lt.id,archivo:lt.archivo,registros:lt.registros,con_fecha:lt.con_fecha,huella:lt.huella||null,
+          creado_en:lt.creado_en,actualizado_en:lt.actualizado_en||lt.creado_en,cargados:rs.length,fechas_cargadas:fc,primera_pendiente:pend,
+          completo:rs.length===lt.registros&&pend===null&&fc===lt.con_fecha}],error:null});
       }
       var l=st.lotes.find(function(x){ return x.id===p.p_lote_id && x.estado==='preparacion' && x.cargado_por===uid; });
       if (short==='agregar'){
         if (!l) return err('PU_RENOVACIONES_UPLOAD_NOT_FOUND','P0002');
         var rows2=p.p_registros;
         if (!Array.isArray(rows2)||rows2.length<1||rows2.length>2000) return err('PU_RENOVACIONES_INVALID_ROWS','22023');
-        var seen={}; st.reg[l.id].forEach(function(r){ seen[r.fila]=1; });
-        var add=[];
+        var byF=window.__rnIdx&&window.__rnIdx.id===l.id&&window.__rnIdx.n===st.reg[l.id].length?window.__rnIdx.m:null;
+        if (!byF){ byF=new Map(); st.reg[l.id].forEach(function(r){ byF.set(r.fila,r); }); }
+        var add=[], seenB=new Map();
         for (var k=0;k<rows2.length;k++){
           var e=rows2[k], n2=Number(e.n), cc=e.c;
-          if (!Number.isInteger(n2)||n2<1||n2>l.registros||seen[n2]||!Array.isArray(cc)||cc.length!==62||
+          if (!Number.isInteger(n2)||n2<1||n2>l.registros||!Array.isArray(cc)||cc.length!==62||
               cc.some(function(v){ return typeof v!=='string'||v.length>4000; })||!cc.some(function(v){ return v.trim(); })||
               (e.f!=null && !/^\d{4}-\d{2}-\d{2}$/.test(e.f))) return err('PU_RENOVACIONES_INVALID_ROWS','22023');
-          seen[n2]=1; add.push({fila:n2,campos:cc.slice(),f:e.f||null});
+          var prev=byF.get(n2)||seenB.get(n2), r={fila:n2,campos:cc.slice(),f:e.f||null};
+          if (prev){ if (JSON.stringify(prev.campos)!==JSON.stringify(r.campos)||prev.f!==r.f) return err('PU_RENOVACIONES_ROW_MISMATCH','22023'); continue; }
+          seenB.set(n2,r); add.push(r);
         }
-        st.reg[l.id]=st.reg[l.id].concat(add); return rnLater({data:add.length,error:null});
+        add.forEach(function(r){ st.reg[l.id].push(r); byF.set(r.fila,r); });
+        window.__rnIdx={id:l.id,n:st.reg[l.id].length,m:byF};
+        l.actualizado_en=new Date().toISOString(); rnSave(st);
+        if (lost) return rnLater({data:null,error:{message:'TypeError: Failed to fetch',code:''}});
+        return rnLater({data:add.length,error:null});
       }
       if (short==='publicar'){
         if (!l) return err('PU_RENOVACIONES_UPLOAD_NOT_FOUND','P0002');
-        var rr=st.reg[l.id];
-        if (rr.length!==l.registros || rr.filter(function(r){ return r.f; }).length!==l.con_fecha) return err('PU_RENOVACIONES_INCOMPLETE','22023');
+        var rr=st.reg[l.id], mn=Infinity, mx=0; rr.forEach(function(r){ if(r.fila<mn) mn=r.fila; if(r.fila>mx) mx=r.fila; });
+        if (rr.length!==l.registros || mn!==1 || mx!==l.registros || rr.filter(function(r){ return r.f; }).length!==l.con_fecha) return err('PU_RENOVACIONES_INCOMPLETE','22023');
         st.lotes=st.lotes.filter(function(x){ if(x.estado==='publicado'){ delete st.reg[x.id]; return false; } return true; });
-        l.estado='publicado'; l.publicado_en=new Date().toISOString();
+        rr.sort(function(a,b){ return a.fila-b.fila; }); window.__rnIdx=null;
+        l.estado='publicado'; l.publicado_en=new Date().toISOString(); rnSave(st);
+        if (lost) return rnLater({data:null,error:{message:'TypeError: Failed to fetch',code:''}});
         return rnLater({data:[rnInfoRow(l)],error:null});
       }
       if (short==='descartar'){
         if (!l) return rnLater({data:false,error:null});
-        st.lotes=st.lotes.filter(function(x){ return x!==l; }); delete st.reg[l.id];
+        st.lotes=st.lotes.filter(function(x){ return x!==l; }); delete st.reg[l.id]; rnSave(st);
         return rnLater({data:true,error:null});
       }
       if (short==='eliminar'){
         var n3=pub?pub.registros:0;
-        if (pub){ st.lotes=st.lotes.filter(function(x){ return x!==pub; }); delete st.reg[pub.id]; }
+        if (pub){ st.lotes=st.lotes.filter(function(x){ return x!==pub; }); delete st.reg[pub.id]; rnSave(st); }
         return rnLater({data:n3,error:null});
       }
       return err('Could not find the function public.'+name,'PGRST202');
