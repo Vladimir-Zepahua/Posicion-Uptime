@@ -1,5 +1,5 @@
 -- Prueba LOCAL de rendimiento (no es para Supabase): 106,015 registros de 62 campos cargados por
--- bloques de 1,000 con las RPC reales, publicación y búsquedas. Se revierte al final.
+-- bloques de 200 con las RPC reales, publicación y búsquedas. Se revierte al final.
 begin;
 reset role;
 do $$
@@ -37,13 +37,13 @@ begin
   select count(*) filter (where f is not null) into nf from perf_src;
   set local role authenticated;
   v := public.posicion_uptime_renovaciones_iniciar('perf.xlsx', 106015, nf, (select jsonb_agg('E' || i) from generate_series(1, 62) i));
-  for b in 0..106 loop
+  for b in 0..530 loop
     t0 := clock_timestamp();
     perform public.posicion_uptime_renovaciones_agregar(v, (select jsonb_agg(jsonb_build_object('n', n, 'f', f, 'c', c))
-                                                              from perf_src where n > b * 1000 and n <= (b + 1) * 1000));
+                                                              from perf_src where n > b * 200 and n <= (b + 1) * 200));
     t1 := clock_timestamp(); tot := tot + (t1 - t0); if t1 - t0 > mx then mx := t1 - t0; end if;
   end loop;
-  raise notice 'PERF carga: 107 bloques de 1,000 · total % · bloque más lento %', tot, mx;
+  raise notice 'PERF carga: 531 bloques de 200 · total % · bloque más lento %', tot, mx;
   t0 := clock_timestamp(); perform public.posicion_uptime_renovaciones_publicar(v);
   raise notice 'PERF publicar 106,015 registros: %', clock_timestamp() - t0;
   reset role; analyze public.posicion_uptime_renovaciones_registros; set local role authenticated;

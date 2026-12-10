@@ -13,7 +13,7 @@
    call:n}, eqMissing, eqReadError, eqMaxRows (por defecto 1000), eqMutateDuringRead.
    renovaciones:{file,publishedBy,publishedAt,headers?,rows:[{c:[62 textos],f:'AAAA-MM-DD'|null}]} (versión publicada
    inicial de Identificar renovaciones), rnSintetico:{n} (n registros generados), rnFail:{rpc:'info'|'buscar'|'iniciar'|
-   'agregar'|'publicar'|'descartar'|'eliminar', call:n, message?}, rnMissing, rnDelay (ms de respuesta de buscar).
+   'agregar'|'publicar'|'descartar'|'eliminar', call:n, message?, code?}, rnMissing, rnDelay (ms de respuesta de buscar).
    La sesión se guarda en localStorage para emular la persistencia de Supabase Auth entre recargas.
    La consulta a app_users emula RLS: solo devuelve la fila cuyo auth_user_id es el de la sesión. */
 (function(){
@@ -381,7 +381,7 @@
       var c=cfg(), short=name.replace('posicion_uptime_renovaciones_','');
       rnCalls[short]=(rnCalls[short]||0)+1;
       if (c.rnMissing) return err('Could not find the function public.'+name,'PGRST202');
-      if (c.rnFail && c.rnFail.rpc===short && rnCalls[short]===(c.rnFail.call||1)) return err(c.rnFail.message||'Failed to fetch','');
+      if (c.rnFail && c.rnFail.rpc===short && rnCalls[short]===(c.rnFail.call||1)) return err(c.rnFail.message||'Failed to fetch',c.rnFail.code||'');
       if (!load()) return err('permission denied for function '+name,'42501');
       var role=curRole(), uid=load().user.id, st=rnStore(), admin=role==='admin'||role==='superadmin';
       var pub=st.lotes.find(function(l){ return l.estado==='publicado'; });

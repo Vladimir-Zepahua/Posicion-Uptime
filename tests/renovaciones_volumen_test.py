@@ -1,6 +1,6 @@
 """Identificar renovaciones: volumen real (106,015 registros × 62 columnas, 104,715 fechas y 1,300 sin fecha).
 Supabase simulado (tests/mock_supabase.js); datos sintéticos generados en tests/fixtures (no se versionan).
-Mide la lectura en Web Worker, el bloqueo del hilo principal, la publicación por bloques de 1,000 y la consulta.
+Mide la lectura en Web Worker, el bloqueo del hilo principal, la publicación por bloques de 200 y la consulta.
 Tarda varios minutos. Uso: python tests/renovaciones_volumen_test.py [ruta_index.html]"""
 import sys,os,time,datetime,json
 from playwright.sync_api import sync_playwright
@@ -76,7 +76,9 @@ with sync_playwright() as p:
     calls=pg.evaluate("__sbCalls.filter(c=>/renovaciones_agregar/.test(c.name)).map(c=>c.params.p_registros.length)")
     st=pg.evaluate("(()=>{const s=window.__rnMem,l=s.lotes.find(x=>x.estado==='publicado');return [l.registros,l.con_fecha,s.reg[l.id].length,s.reg[l.id].filter(r=>r.f).length,s.reg[l.id][1400].campos.length]})()")
     print(f'   publicación (simulada): {dp:.1f} s; {len(calls)} bloques; mayor bloqueo {pg.evaluate("Math.round(__lag)")} ms')
-    chk('publicación por bloques de 1,000 (107 llamadas, sin exceder 1,000)',len(calls)==107 and max(calls)==1000 and sum(calls)==N,(len(calls),max(calls) if calls else 0))
+    chk('publicación por bloques de 200: 531 llamadas, máximo 200 y último bloque de 15',len(calls)==531 and max(calls)==200 and calls[:530]==[200]*530 and calls[-1]==15 and sum(calls)==N,(len(calls),max(calls) if calls else 0,calls[-1:] ))
+    filas=pg.evaluate("(()=>{let k=0,ok=true;for(const c of __sbCalls)if(/renovaciones_agregar/.test(c.name))for(const r of c.params.p_registros){if(r.n!==++k)ok=false}return [ok,k]})()")
+    chk('filas numeradas 1..106,015 en orden, sin huecos ni repetidos',filas==[True,N],filas)
     chk('versión publicada completa: 106,015 registros, 104,715 fechas, 62 campos',st==[N,N-SIN,N,N-SIN,62],st)
     chk('publicación: la interfaz sigue respondiendo (pausa máxima < 1,000 ms)',pg.evaluate("__lag")<1000,pg.evaluate("Math.round(__lag)"))
     pg.evaluate("homeReturn()"); pg.wait_for_timeout(500)

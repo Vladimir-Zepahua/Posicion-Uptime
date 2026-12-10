@@ -7473,7 +7473,7 @@ var RN_CORE_CFG = {
     'Tipo de Vehiculo','Marca de Vehiculo','Modelo de Vehiculo','Año Modelo de Vehiculo','Orden de Venta (PRUEBA)'],
   venc: 50,
   idCols: [0, 2, 7, 8, 32, 33, 34, 43],
-  maxRecords: 300000, maxLen: 4000, chunk: 1000
+  maxRecords: 300000, maxLen: 4000, chunk: 200
 };
 
 // Núcleo puro (sin DOM): lectura y validación del Excel. Se ejecuta en un Web Worker o, si no
@@ -7575,7 +7575,7 @@ function rnCoreFactory(CFG){
     });
     return res;
   }
-  // Registros empaquetados en bloques (un texto JSON por bloque): transferir 107 textos en lugar de
+  // Registros empaquetados en bloques (un texto JSON por bloque): transferir unos cientos de textos en lugar de
   // millones de valores evita bloquear el hilo principal al recibir el resultado del Web Worker.
   function pack(res){
     var out = { count:res.rows.length, packed:[] };
@@ -7983,13 +7983,24 @@ async function rnAdminRefresh(){
   rnRenderAdmin();
   return { meta:meta, failed:failed };
 }
+// Envía los bloques uno por uno (200 registros por llamada). Sin reintentos automáticos: un bloque que
+// falló pudo haberse guardado o no, y repetirlo podría duplicar filas; ante cualquier error se descarta
+// el lote completo y la versión publicada no cambia.
 async function rnUploadRows(loteId, s){
-  var sb = authClient(), total = s.count, done = 0;
-  for (var b = 0; b < s.packed.length; b++) {
+  var sb = authClient(), total = s.count, done = 0, nb = s.packed.length;
+  for (var b = 0; b < nb; b++) {
     var blk = JSON.parse(s.packed[b]), chunk = new Array(blk.c.length);
     for (var k = 0; k < blk.c.length; k++) chunk[k] = { n:done + k + 1, c:blk.c[k], f:blk.f[k] || null };
-    var a = await sb.rpc(RN.rpc.append, { p_lote_id:loteId, p_registros:chunk });
-    if (a.error) throw a.error;
+    var a;
+    try { a = await sb.rpc(RN.rpc.append, { p_lote_id:loteId, p_registros:chunk }); }
+    catch (ne) { a = { error:ne }; }
+    if (a.error) {
+      var er = a.error;
+      console.error('[Renovaciones] Error en el bloque ' + (b + 1) + ' de ' + nb + ' (registros ' + (done + 1) + '–' + (done + chunk.length) +
+        ' de ' + total + '). Código de Supabase: ' + (er.code || 'sin código') + ' · ' + (er.message || er) +
+        (er.details ? ' · Detalle: ' + er.details : '') + (er.hint ? ' · Sugerencia: ' + er.hint : ''), er);
+      throw er;
+    }
     done += chunk.length;
     setToast(true, 'Publicando en Supabase... ' + rnFmtN(done) + ' / ' + rnFmtN(total));
   }
@@ -8028,7 +8039,7 @@ async function rnPublish(){
     setToast(true, '✓ Versión publicada correctamente.');
     setTimeout(function(){ setToast(false); }, 4000);
   } catch (e) {
-    console.error('[Renovaciones] Publicación:', e);
+    console.error('[Renovaciones] Publicación: código de Supabase ' + ((e && e.code) || 'sin código') + ' · ' + ((e && e.message) || e), e);
     if (loteId) { try { await sb.rpc(RN.rpc.discard, { p_lote_id:loteId }); } catch (_) {} }
     var msg = rnErrorText(e);
     await logAudit('reno', s.name, 0, 'error', msg);
