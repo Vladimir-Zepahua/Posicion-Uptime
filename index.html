@@ -1130,6 +1130,57 @@ td{padding:10px 16px}
   }
   .btn-maestro.danger:hover { background:rgba(192,40,60,.08); }
   .btn-maestro:disabled { opacity:.4;cursor:not-allowed; }
+  /* Identificar renovaciones: consulta (tarjetas, vigencia, apartados) y tarjeta del panel */
+  .rn-admin { grid-column: 1 / -1; }
+  .rn-admin .eq-slot { max-width: 560px; }
+  .rn-hoy-bar { display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center;background:var(--sur2);border:1px solid var(--brd);border-radius:12px;padding:12px 16px;margin-bottom:14px;font-size:12px;color:var(--mut); }
+  .rn-hoy-bar b { color:var(--txt);font-weight:700; }
+  .rn-controls { display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:12px; }
+  .rn-controls .imei-search-wrap { flex:1 1 380px;min-width:0; }
+  .rn-controls select { background:var(--sur2);color:var(--txt);border:1px solid var(--brd);border-radius:8px;padding:9px 10px;font-size:12px;font-family:inherit;cursor:pointer; }
+  .rn-controls label { font-size:11px;color:var(--mut); }
+  .rn-controls .imei-stats { margin-left:auto;white-space:nowrap;padding-right:14px; }
+  .rn-summary { display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin-bottom:14px; }
+  .rn-kpi { display:flex;flex-direction:column;gap:4px;align-items:flex-start;padding:12px 14px;background:var(--sur2);border:1px solid var(--brd);border-top:3px solid #4a9eff;border-radius:10px;color:var(--txt);font-family:inherit;cursor:pointer;text-align:left; }
+  .rn-kpi b { font-size:20px;line-height:1; } .rn-kpi span { font-size:11px;color:var(--mut); }
+  .rn-kpi.vencida { border-top-color:#ff5c70; } .rn-kpi.hoy { border-top-color:#f0a020; }
+  .rn-kpi.vigente { border-top-color:#2fbf80; } .rn-kpi.sin_fecha { border-top-color:#8a94a6; }
+  .rn-kpi.active { outline:2px solid var(--acc);outline-offset:1px; }
+  .rn-results { display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:14px;margin-bottom:14px; }
+  .rn-card { background:rgba(13,26,58,.78);border:1px solid rgba(0,120,255,.22);border-left:4px solid #8a94a6;border-radius:14px;padding:16px 18px;min-width:0;font-size:12px; }
+  .rn-card.venc { border-left-color:#ff5c70; } .rn-card.hoy { border-left-color:#f0a020; } .rn-card.vig { border-left-color:#2fbf80; }
+  .rn-card-n { font-size:10px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#7fb3ff;margin-bottom:6px; }
+  .rn-card-top { display:flex;justify-content:space-between;align-items:flex-start;gap:10px; }
+  .rn-card-title { font-size:15px;font-weight:700;color:#fff;word-break:break-word; }
+  .rn-card-ids { font-size:11px;color:var(--mut);margin:4px 0 10px;word-break:break-word; } .rn-card-ids b { color:var(--txt); }
+  .rn-vig { font-size:10px;font-weight:800;letter-spacing:.04em;border-radius:20px;padding:3px 10px;white-space:nowrap;flex-shrink:0; }
+  .rn-vig.venc { background:rgba(255,92,112,.16);color:#ff8a96; } .rn-vig.hoy { background:rgba(240,160,32,.18);color:#ffc04d; }
+  .rn-vig.vig { background:rgba(47,191,128,.16);color:#4fd99a; } .rn-vig.sin { background:rgba(138,148,166,.18);color:#c3cad6; }
+  .rn-vig-row { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;background:rgba(0,91,187,.08);border-radius:10px;padding:10px;margin-bottom:10px; }
+  .rn-vig-row div, .rn-f { display:flex;flex-direction:column;gap:2px;min-width:0; }
+  .rn-vig-row span, .rn-f span, .rn-ids > span { font-size:10px;color:var(--mut);text-transform:uppercase;letter-spacing:.04em; }
+  .rn-vig-row b, .rn-f b { font-size:12px;font-weight:600;color:var(--txt);word-break:break-word; }
+  .rn-dias.venc { color:#ff8a96; } .rn-dias.hoy { color:#ffc04d; } .rn-dias.vig { color:#4fd99a; } .rn-dias.sin { color:#c3cad6; }
+  .rn-grid { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 14px;margin-bottom:10px; }
+  .rn-f.hit b, .rn-ids em.hit { color:#fff; }
+  .rn-ids { display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:8px; }
+  .rn-ids > span { flex-basis:100%; }
+  .rn-ids em { font-style:normal;font-size:11px;background:var(--sur2);border:1px solid var(--brd);border-radius:6px;padding:2px 7px;word-break:break-all; }
+  .rn-match { font-size:11px;color:#8fb8ff;margin-bottom:8px; } .rn-match b { color:#cfe0ff; }
+  .rn-hl { background:rgba(255,214,0,.28);color:inherit;border-radius:2px;padding:0 1px; }
+  .rn-empty { color:var(--mut);font-weight:400; } .rn-note { color:var(--mut);font-weight:400;font-size:10px; }
+  .rn-sec { border-top:1px solid rgba(0,120,255,.16);padding:6px 0; }
+  .rn-sec summary { cursor:pointer;font-size:11.5px;font-weight:700;color:#cfe0ff;list-style-position:inside; }
+  .rn-sec summary small { color:var(--mut);font-weight:500; }
+  .rn-sec dl { display:grid;grid-template-columns:minmax(120px,42%) 1fr;gap:4px 10px;margin:8px 0 2px; }
+  .rn-sec dt { font-size:10.5px;color:var(--mut); } .rn-sec dd { margin:0;font-size:11.5px;word-break:break-word; }
+  .rn-none { grid-column:1/-1;text-align:center;color:var(--mut);padding:30px 10px;font-size:12px; }
+  @media (max-width: 760px) {
+    .rn-summary { grid-template-columns:repeat(2,minmax(0,1fr)); }
+    .rn-results { grid-template-columns:1fr; }
+    .rn-vig-row { grid-template-columns:1fr 1fr; }
+    .rn-controls .imei-stats { margin-left:0; }
+  }
   /* Identificación de Equipos e IMEI: panel (dos archivos) y tarjetas de resultados */
   .eq-admin { grid-column: 1 / -1; }
   .eq-slots { display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:0 0 12px; }
@@ -1792,8 +1843,8 @@ td{padding:10px 16px}
       <button class="home-menu-btn disabled" title="Próximamente">
         Business review
       </button>
-      <button class="home-menu-btn disabled"
-              title="Próximamente — el archivo maestro se configura desde Administrador">
+      <button class="home-menu-btn active-option"
+              onclick="homeOpenModule('reno')">
         Identificar renovaciones
       </button>
       <button class="home-menu-btn active-option"
@@ -2282,6 +2333,47 @@ td{padding:10px 16px}
   </div>
 </div><!-- /tab-imei -->
 
+<!-- ═══ TAB-RENO: Identificar renovaciones ═══ -->
+<div class="tab-pane" id="tab-reno">
+  <div class="module-header">
+    <div class="module-header-left">
+      <span class="module-badge"><span class="module-badge-dot"></span>Módulo activo</span>
+      <span class="module-title">Identificar renovaciones</span>
+    </div>
+    <button class="btn-back-home" onclick="homeReturn()">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M19 12H5M12 5l-7 7 7 7"/></svg>
+      Cambiar módulo
+    </button>
+  </div>
+  <div class="rn-hoy-bar">
+    <span>Vigencia calculada con la fecha local de este equipo: <b id="rnHoy">—</b></span>
+    <span>Base de suscripciones: <b id="rnFileInfo">—</b></span>
+  </div>
+  <div id="rnNoData" style="display:none;background:var(--sur2);border:1px solid var(--brd);border-radius:12px;padding:36px 28px;text-align:center;margin-bottom:24px">
+    <div style="font-size:36px;margin-bottom:14px">📂</div>
+    <div style="font-size:14px;font-weight:700;margin-bottom:8px">Sin datos disponibles</div>
+    <div style="font-size:12px;color:var(--mut);line-height:1.7;max-width:420px;margin:0 auto">
+      Solicite a un Administrador que publique la Base de Suscripciones desde el
+      <strong>Panel de Administración → Identificar Renovaciones</strong>.
+    </div>
+  </div>
+  <div class="imei-err-box" id="rnErrBox" style="display:none"><span>⚠️</span><span id="rnErrMsg"></span></div>
+  <div id="rnDash" style="display:none">
+    <div class="rn-controls">
+      <div class="imei-search-wrap">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
+        <input class="imei-search" type="text" id="rnSearch" maxlength="200" placeholder="Buscar por SERIE, IMEI, Cliente, Económico, Placas, VIN o IDs..." oninput="rnOnInput()" autocomplete="off">
+      </div>
+      <label for="rnCampo">Buscar en</label>
+      <select id="rnCampo" onchange="rnSearch(true)"></select>
+      <span class="imei-stats" id="rnStats"></span>
+    </div>
+    <div class="rn-summary" id="rnSummary"></div>
+    <div class="rn-results" id="rnResults"></div>
+    <div class="imei-pagination" id="rnPagination" style="display:none"></div>
+  </div>
+</div><!-- /tab-reno -->
+
 <!-- ═══ TAB-ADMIN ═══ -->
 <div class="tab-pane" id="tab-admin">
   <div class="module-header">
@@ -2335,16 +2427,26 @@ td{padding:10px 16px}
         <button class="btn-maestro danger" id="maestroDelBtn-imei" onclick="maestroDelete('imei')" style="display:none">🗑 Eliminar</button>
       </div>
     </div>
-    <div class="maestro-card" id="maestroCard-reno">
+    <div class="maestro-card rn-admin" id="maestroCard-reno">
       <div class="maestro-card-hdr"><div class="maestro-card-ico" style="background:rgba(190,130,20,.1)">🔄</div>
-        <div><div class="maestro-card-title">Identificar Renovaciones</div><div class="maestro-card-sub">Columnas: ID · Unidad · Fecha · Tipo</div></div></div>
-      <div class="maestro-status empty" id="maestroStatus-reno"><span class="maestro-status-dot"></span>Sin archivo cargado</div>
+        <div><div class="maestro-card-title">Identificar Renovaciones</div><div class="maestro-card-sub">Excel completo de la Base de Suscripciones · 62 columnas · una hoja</div></div></div>
+      <div class="maestro-status empty" id="maestroStatus-reno"><span class="maestro-status-dot"></span>Sin versión publicada</div>
       <div class="maestro-meta" id="maestroMeta-reno"></div>
+      <div class="eq-slot" id="rnSlot">
+        <div class="eq-slot-title">Base de Suscripciones (Excel original)</div>
+        <div class="eq-slot-cols">Se admite el archivo completo sin modificar columnas. Se validan los 62 encabezados esperados (sin distinguir mayúsculas, acentos ni espacios exteriores).</div>
+        <div class="eq-slot-row"><span class="eq-slot-name" id="rnSelName">Sin archivo seleccionado</span><span class="eq-state pending" id="rnSelState">Pendiente</span></div>
+        <div class="eq-slot-recs" id="rnSelRecs">—</div>
+        <button class="btn-maestro" onclick="rnPick()">⬆ Seleccionar Excel</button>
+        <input type="file" accept=".xlsx,.xls" id="rnInput" style="display:none" onchange="rnFileSelected(event)">
+      </div>
+      <div class="eq-summary" id="rnSummaryAdmin" style="display:none"></div>
+      <div class="imei-admin-msg" id="rnAdminMsg" role="status" aria-live="polite"></div>
       <div class="maestro-actions">
-        <button class="btn-maestro primary" onclick="maestroUpload('reno')">⬆ Cargar archivo</button>
+        <button class="btn-maestro primary" id="rnPublishBtn" onclick="rnPublish()" disabled>⇪ Publicar versión</button>
+        <button class="btn-maestro ghost" id="rnClearBtn" onclick="rnClearSelection()" style="display:none">Limpiar selección</button>
         <button class="btn-maestro danger" id="maestroDelBtn-reno" onclick="maestroDelete('reno')" style="display:none">🗑 Eliminar</button>
       </div>
-      <input type="file" accept=".xlsx,.xls" id="maestroInput-reno" style="display:none" onchange="maestroFileSelected(event,'reno')">
     </div>
     <div class="maestro-card" id="maestroCard-acc">
       <div class="maestro-card-hdr"><div class="maestro-card-ico" style="background:rgba(22,160,100,.1)">🔧</div>
@@ -5928,11 +6030,13 @@ function homeOpenModule(module) {
 
     var tabId = module === 'uptime' ? 'tab-uptime'
               : module === 'imei'   ? 'tab-imei'
+              : module === 'reno'   ? 'tab-reno'
               : 'tab-pos';
     var btn = document.querySelector('.tab-btn[data-tab="' + tabId + '"]');
     if (typeof switchTab === 'function') switchTab(tabId, btn);
     if (module === 'imei' && typeof imeiInit       === 'function') imeiInit();
     if (module === 'imei' && typeof imeiLoadCatalog === 'function') imeiLoadCatalog();
+    if (module === 'reno' && typeof rnOpen === 'function') rnOpen();
 
     // Update module header titles
     document.querySelectorAll('.module-title').forEach(function(el) {
@@ -5941,6 +6045,7 @@ function homeOpenModule(module) {
       if (pane.id === 'tab-pos')    el.textContent = 'Uptime del Dia';
       if (pane.id === 'tab-uptime') el.textContent = 'Uptime Mensual';
       if (pane.id === 'tab-imei')   el.textContent = 'Identificación de Equipos e IMEI';
+      if (pane.id === 'tab-reno')   el.textContent = 'Identificar renovaciones';
     });
   }, 280);
 }
@@ -6349,7 +6454,7 @@ async function adminLoadState() {
     var mods = await db.maestros.toArray();
     var totalRecs = 0, loadedCount = 0, lastDate = null;
     mods.forEach(function(m) {
-      if (m.modulo === 'imei') return;   // IMEI: metadatos centrales en Supabase (abajo)
+      if (m.modulo === 'imei' || m.modulo === 'reno') return;   // IMEI y renovaciones: metadatos centrales en Supabase (abajo)
       if (m.status === 'ok') {
         loadedCount++;
         totalRecs += (m.records || 0);
@@ -6364,6 +6469,13 @@ async function adminLoadState() {
       totalRecs += imeiCentral.meta.records;
       var di = new Date(imeiCentral.meta.updatedAt);
       if (!lastDate || di > lastDate) lastDate = di;
+    }
+    var renoCentral = await rnAdminRefresh();
+    if (renoCentral.meta) {
+      loadedCount += 1;
+      totalRecs += renoCentral.meta.records;
+      var dr = new Date(renoCentral.meta.publishedAt);
+      if (!lastDate || dr > lastDate) lastDate = dr;
     }
     var s = document.getElementById('adminStatFiles');
     var r = document.getElementById('adminStatRecords');
@@ -6522,6 +6634,7 @@ async function saveMaestroData(modulo, rows, fileName) {
 
 async function maestroDelete(modulo) {
   if (modulo === 'imei') { await imeiAdminDelete(); return; }   // eliminación protegida en Supabase
+  if (modulo === 'reno') { await rnAdminDelete(); return; }
   if (!confirm('¿Eliminar el archivo maestro de este módulo? Los usuarios no podrán consultar datos hasta que cargues uno nuevo.')) return;
   try {
     var db = await adminDbReady();
@@ -7313,6 +7426,634 @@ function imeiClearFromDB() {
 }
 
 
+
+// ══════════════════════════════════════════════════════════════════
+// IDENTIFICAR RENOVACIONES (Base de Suscripciones · Supabase)
+// Fuente: Excel original de la Base de Suscripciones (62 columnas, una hoja). Se publica
+// completo en Supabase (migración 20261211_catalogo_renovaciones.sql) y se consulta con
+// búsqueda paginada en el servidor. La vigencia se calcula con la fecha LOCAL de este
+// equipo a partir de «Fecha de Vencimiento (Formula)»; «Estatus Suscripcion» se muestra aparte.
+// ══════════════════════════════════════════════════════════════════
+var RN = {
+  rpc: {
+    info:'posicion_uptime_renovaciones_info', search:'posicion_uptime_renovaciones_buscar',
+    begin:'posicion_uptime_renovaciones_iniciar', append:'posicion_uptime_renovaciones_agregar',
+    publish:'posicion_uptime_renovaciones_publicar', discard:'posicion_uptime_renovaciones_descartar',
+    remove:'posicion_uptime_renovaciones_eliminar'
+  },
+  pageSize: 20, debounceMs: 300,
+  // Campo del buscador → texto del selector.
+  campos: [['todos','Todos'],['serie','Serie / IMEI'],['cliente','Cliente'],['economico','Económico'],
+           ['placas','Placas'],['vin','VIN'],['ids','IDs']],
+  // Apartados de la información completa (índices de RN_CORE_CFG.headers; los 62, una vez cada uno).
+  sections: [
+    ['Cliente y facturación',              [7, 8, 3, 4, 5, 6, 9, 22, 23, 24, 37, 38, 40, 39, 53]],
+    ['Suscripción y vigencia',             [0, 1, 2, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 29, 48, 49, 50, 51, 52]],
+    ['Servicios y dispositivos',           [21, 25, 26, 27, 28, 30, 31, 32, 33, 34, 41, 42, 43, 56]],
+    ['Condiciones comerciales y contrato', [35, 36, 46, 47, 61]],
+    ['Vehículo y observaciones',           [44, 54, 55, 57, 58, 59, 60, 45]]
+  ],
+  // Índices usados en las tarjetas.
+  i: { idExterno:0, nombre:1, idBs:2, flota:4, razon:5, base:6, erp:7, plataforma:8, padre:9, estatus:11,
+       serial:32, almacen:33, core:34, asset:43, economico:44, venc:50, vin:54, placas:55 }
+};
+// Configuración del núcleo (también la usa el Web Worker).
+var RN_CORE_CFG = {
+  headers: ['ID externo','Nombre de la Suscripcion','ID BS','RFC Facturacion','Flota Plataforma',
+    'Razon Social Facturacion','Base Facturacion','ID Cliente ERP','ID Cliente Plataforma','Cliente Padre',
+    'Tipo de Suscripcion','Estatus Suscripcion','Tipo de Baja','Fecha de Ejecucion','Dias sin Instalar (PRUEBA)',
+    'Fecha de Activacion Plataforma','Fecha de Baja','Fecha de Renovacion','Fecha de Activacion CTS',
+    'Fecha de Suspension','Fecha de Nueva Instalacion','Demos','Clasificacion Finanzas','Canal Cliente',
+    'Clasificacion','CTS','Sensor de Temperatura','Plataforma','Clon','Meses Activo (Formula)',
+    'Homologacion Suscripcion','Articulo de Suscripcion','Serial Dispositivo','Identificador Almacen',
+    'Serial Core','Precio','Porcentaje Descuento','Facturable','Estatus Direccion','Pago Aseguradora (12 Meses)',
+    'Proxima Facturacion','Dashcam','Satelital','Asset ID','Economico','Comentarios','Contrato/Anexo','Plazo',
+    'Control BS (Formula)','Meses del Plazo (Formula)','Fecha de Vencimiento (Formula)',
+    'Estado de Vencimiento (Formula)','Fecha de Ultima Validacion','Dealer Asignado','VIN','Placas','Telefono',
+    'Tipo de Vehiculo','Marca de Vehiculo','Modelo de Vehiculo','Año Modelo de Vehiculo','Orden de Venta (PRUEBA)'],
+  venc: 50,
+  idCols: [0, 2, 7, 8, 32, 33, 34, 43],
+  maxRecords: 300000, maxLen: 4000, chunk: 1000
+};
+
+// Núcleo puro (sin DOM): lectura y validación del Excel. Se ejecuta en un Web Worker o, si no
+// hay, en el hilo principal.
+function rnCoreFactory(CFG){
+  function normHeader(s){
+    return String(s == null ? '' : s).normalize('NFD').replace(/[̀-ͯ]/g, '')
+      .replace(/\s+/g, ' ').trim().toLowerCase();
+  }
+  // Texto original de la celda: enteros con formato General sin notación científica; el resto,
+  // como lo muestra Excel (formato de la celda).
+  function cellText(cell){
+    if (!cell || cell.t === 'z' || cell.t === 'e') return '';
+    if (cell.t === 'n') {
+      var general = !cell.z || cell.z === 'General';
+      if (general && Number.isInteger(cell.v) && Math.abs(cell.v) < 1e21) return String(cell.v);
+      if (cell.w != null) return String(cell.w);
+      return String(cell.v);
+    }
+    if (cell.t === 'b') return cell.w != null ? String(cell.w) : (cell.v ? 'TRUE' : 'FALSE');
+    if (cell.v == null) return cell.w != null ? String(cell.w) : '';
+    return cell.w != null && cell.t !== 's' ? String(cell.w) : String(cell.v);
+  }
+  function pad(n, l){ n = String(n); while (n.length < l) n = '0' + n; return n; }
+  function ymd(y, m, d){
+    if (y < 1900 || y > 2200 || m < 1 || m > 12 || d < 1) return null;
+    var dt = new Date(Date.UTC(y, m - 1, d));
+    if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== m - 1 || dt.getUTCDate() !== d) return null;
+    return pad(y, 4) + '-' + pad(m, 2) + '-' + pad(d, 2);
+  }
+  // Fecha de calendario (AAAA-MM-DD) de una celda: número de serie de Excel (sistema 1900 o 1904)
+  // o texto ISO AAAA-MM-DD. Devuelve '' si está vacía y null si no se puede interpretar.
+  function cellDate(cell, date1904){
+    if (!cell || cell.t === 'z') return '';
+    if (cell.t === 'n' && isFinite(cell.v)) {
+      var days = Math.floor(cell.v) + (date1904 ? 1462 : 0);
+      var dt = new Date(Date.UTC(1899, 11, 30) + days * 86400000);
+      return ymd(dt.getUTCFullYear(), dt.getUTCMonth() + 1, dt.getUTCDate());
+    }
+    if (cell.t === 'd' && cell.v instanceof Date && !isNaN(cell.v))
+      return ymd(cell.v.getFullYear(), cell.v.getMonth() + 1, cell.v.getDate());
+    var s = String(cell.v == null ? '' : cell.v).trim();
+    if (!s) return '';
+    var m = /^(\d{4})-(\d{2})-(\d{2})(?:[T ].*)?$/.exec(s);
+    return m ? ymd(+m[1], +m[2], +m[3]) : null;
+  }
+  function validate(buf){
+    var res = { rows:[], fechas:[], skipped:0, errors:[], warnings:[], headers:[], conFecha:0, sinFecha:0, noInterp:0, sheets:0 };
+    var wb = XLSX.read(new Uint8Array(buf), { type:'array', cellDates:false, cellNF:true, dense:false });
+    res.sheets = (wb.SheetNames || []).length;
+    if (!res.sheets) { res.errors.push('El archivo no contiene hojas de cálculo.'); return res; }
+    if (res.sheets > 1) res.warnings.push('El archivo tiene ' + res.sheets + ' hojas; se usa la primera («' + wb.SheetNames[0] + '»).');
+    var ws = wb.Sheets[wb.SheetNames[0]];
+    var date1904 = !!(wb.Workbook && wb.Workbook.WBProps && wb.Workbook.WBProps.date1904);
+    if (!ws || !ws['!ref']) { res.errors.push('La hoja de cálculo está vacía.'); return res; }
+    var rg = XLSX.utils.decode_range(ws['!ref']), byName = {}, extra = [];
+    for (var c = rg.s.c; c <= rg.e.c; c++) {
+      var raw = cellText(ws[XLSX.utils.encode_cell({ r:rg.s.r, c:c })]), h = normHeader(raw);
+      if (!h) continue;
+      (byName[h] = byName[h] || []).push({ c:c, raw:raw });
+    }
+    var col = new Array(CFG.headers.length), missing = [], dup = [], known = {};
+    CFG.headers.forEach(function(name, i){
+      var k = normHeader(name), hits = byName[k] || []; known[k] = 1;
+      if (!hits.length) missing.push(name);
+      else if (hits.length > 1) dup.push(name);
+      else { col[i] = hits[0].c; res.headers[i] = String(hits[0].raw).trim() || name; }
+    });
+    Object.keys(byName).forEach(function(k){ if (!known[k]) byName[k].forEach(function(x){ extra.push(String(x.raw).trim()); }); });
+    if (missing.length) res.errors.push('Encabezados faltantes: ' + missing.join(', ') + '.');
+    if (dup.length) res.errors.push('Encabezados repetidos: ' + dup.join(', ') + '.');
+    if (extra.length) res.warnings.push('Columnas adicionales que no forman parte de los 62 campos esperados (no se publican): ' + extra.join(', ') + '.');
+    if (res.errors.length) return res;
+    var nf = CFG.headers.length, long = 0, lossy = {}, isId = {};
+    CFG.idCols.forEach(function(i){ isId[i] = 1; });
+    for (var r = rg.s.r + 1; r <= rg.e.r; r++) {
+      var vals = new Array(nf), any = false, fcell = null;
+      for (var q = 0; q < nf; q++) {
+        var cell = ws[XLSX.utils.encode_cell({ r:r, c:col[q] })], v = cellText(cell);
+        vals[q] = v; if (v.trim()) any = true; if (v.length > CFG.maxLen) long++;
+        if (isId[q] && cell && cell.t === 'n' && isFinite(cell.v) && Math.abs(cell.v) >= 1e15)
+          (lossy[q] = lossy[q] || []).push(r + 1);
+        if (q === CFG.venc) fcell = cell;
+      }
+      if (!any) { res.skipped++; continue; }
+      var f = cellDate(fcell, date1904);
+      if (f === null) { res.noInterp++; f = ''; }
+      if (f) res.conFecha++; else res.sinFecha++;
+      res.rows.push(vals); res.fechas.push(f || null);
+    }
+    if (!res.rows.length) res.errors.push('El archivo no contiene registros.');
+    if (res.rows.length > CFG.maxRecords) res.errors.push('El archivo supera el máximo de ' + CFG.maxRecords.toLocaleString('es-MX') + ' registros.');
+    if (long) res.errors.push(long.toLocaleString('es-MX') + ' valores superan ' + CFG.maxLen.toLocaleString('es-MX') + ' caracteres.');
+    if (res.noInterp) res.warnings.push(res.noInterp.toLocaleString('es-MX') + ' registros tienen en «Fecha de Vencimiento (Formula)» un valor que no es una fecha; se conservan con su valor original y se consideran SIN FECHA.');
+    Object.keys(lossy).forEach(function(q){
+      var rowsL = lossy[q], ej = rowsL.slice(0, 5).join(', ') + (rowsL.length > 5 ? '…' : '');
+      res.warnings.push('«' + CFG.headers[q] + '»: ' + rowsL.length.toLocaleString('es-MX') + (rowsL.length === 1 ? ' valor numérico' : ' valores numéricos') +
+        ' de más de 15 dígitos (fila' + (rowsL.length === 1 ? ' ' : 's ') + ej + '). Excel conserva solo 15 dígitos significativos en los números, así que el valor pudo alterarse; se publica como está en el archivo.');
+    });
+    return res;
+  }
+  // Registros empaquetados en bloques (un texto JSON por bloque): transferir 107 textos en lugar de
+  // millones de valores evita bloquear el hilo principal al recibir el resultado del Web Worker.
+  function pack(res){
+    var out = { count:res.rows.length, packed:[] };
+    for (var i = 0; i < res.rows.length; i += CFG.chunk)
+      out.packed.push(JSON.stringify({ c:res.rows.slice(i, i + CFG.chunk), f:res.fechas.slice(i, i + CFG.chunk) }));
+    Object.keys(res).forEach(function(k){ if (k !== 'rows' && k !== 'fechas') out[k] = res[k]; });
+    return out;
+  }
+  function validatePacked(buf){ return pack(validate(buf)); }
+  return { normHeader:normHeader, cellText:cellText, cellDate:cellDate, validate:validate, validatePacked:validatePacked };
+}
+var RNC = rnCoreFactory(RN_CORE_CFG);
+
+// ── Web Worker de lectura (con alternativa en el hilo principal) ──
+var _rnWorker = null, _rnWorkerOff = false, _rnWorkerSeq = 0, _rnWorkerCbs = {};
+function rnWorkerGet(){
+  if (_rnWorkerOff || window.__RN_NO_WORKER || typeof Worker === 'undefined' || typeof Blob === 'undefined') return null;
+  if (_rnWorker) return _rnWorker;
+  try {
+    var src = 'var XLSX_OK=false;var C=(' + rnCoreFactory.toString() + ')(' + JSON.stringify(RN_CORE_CFG) + ');' +
+      'self.onmessage=function(e){var d=e.data;try{' +
+      'if(!XLSX_OK){try{importScripts(d.xlsxUrl);XLSX_OK=true;}catch(ie){postMessage({id:d.id,ok:false,fallback:true,error:String(ie&&ie.message||ie)});return;}}' +
+      'postMessage({id:d.id,ok:true,res:C.validatePacked(d.buf)});' +
+      '}catch(err){postMessage({id:d.id,ok:false,error:String(err&&err.message||err)});}};';
+    var w = new Worker(URL.createObjectURL(new Blob([src], { type:'text/javascript' })));
+    w.onmessage = function(e){
+      var d = e.data, cb = _rnWorkerCbs[d.id]; if (!cb) return; delete _rnWorkerCbs[d.id];
+      if (d.ok) cb.resolve(d.res); else cb.reject({ fallback: !!d.fallback, message: d.error });
+    };
+    w.onerror = function(ev){
+      if (ev && ev.preventDefault) ev.preventDefault();
+      _rnWorkerOff = true; try { w.terminate(); } catch (_) {}
+      _rnWorker = null;
+      Object.keys(_rnWorkerCbs).forEach(function(id){ var cb = _rnWorkerCbs[id]; delete _rnWorkerCbs[id]; cb.reject({ fallback:true, message:'worker' }); });
+    };
+    _rnWorker = w;
+    return w;
+  } catch (e) { _rnWorkerOff = true; return null; }
+}
+function rnXlsxUrl(){
+  var s = Array.prototype.slice.call(document.scripts).map(function(x){ return x.src; }).filter(function(u){ return /xlsx/i.test(u); })[0];
+  return s || '';
+}
+async function rnValidateFile(buf){
+  var w = rnWorkerGet();
+  var main = async function(b){ await new Promise(function(r){ setTimeout(r, 0); }); return RNC.validatePacked(b); };
+  if (!w) return main(buf);
+  var copy = buf.slice(0);
+  try {
+    return await new Promise(function(resolve, reject){
+      var id = ++_rnWorkerSeq; _rnWorkerCbs[id] = { resolve:resolve, reject:reject };
+      w.postMessage({ id:id, buf:buf, xlsxUrl:rnXlsxUrl() }, [buf]);
+    });
+  } catch (e) {
+    if (e && e.fallback) return main(copy);
+    throw new Error(e && e.message || String(e));
+  }
+}
+
+// ── Fechas y vigencia (fecha LOCAL de este equipo; solo fechas de calendario) ──
+function rnPad(n){ return (n < 10 ? '0' : '') + n; }
+function rnToday(){
+  var d = new Date();
+  return d.getFullYear() + '-' + rnPad(d.getMonth() + 1) + '-' + rnPad(d.getDate());
+}
+function rnYmdUTC(s){
+  var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(s || ''));
+  return m ? Date.UTC(+m[1], +m[2] - 1, +m[3]) : null;
+}
+// Estado de vigencia: vencida | hoy | vigente | sin_fecha, con días restantes o transcurridos.
+function rnVigencia(fecha, hoy){
+  var f = rnYmdUTC(fecha), h = rnYmdUTC(hoy);
+  if (f == null || h == null) return { estado:'sin_fecha', dias:null };
+  var d = Math.round((f - h) / 86400000);
+  if (d > 0) return { estado:'vigente', dias:d };
+  if (d === 0) return { estado:'hoy', dias:0 };
+  return { estado:'vencida', dias:-d };
+}
+function rnFmtFecha(s){
+  var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(s || ''));
+  return m ? m[3] + '/' + m[2] + '/' + m[1] : '';
+}
+function rnFmtFechaLarga(s){
+  var t = rnYmdUTC(s); if (t == null) return '';
+  return new Date(t).toLocaleDateString('es-MX', { weekday:'long', day:'numeric', month:'long', year:'numeric', timeZone:'UTC' });
+}
+function rnFmtN(n){ return Number(n || 0).toLocaleString('es-MX'); }
+function rnEsc(s){
+  return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; });
+}
+function rnNorm(s){ return String(s == null ? '' : s).normalize('NFD').replace(/[̀-ͯ]/g, '').trim().toLowerCase(); }
+
+function rnErrorText(err){
+  var m = String((err && (err.message || err.details)) || err || '');
+  var c = String((err && err.code) || '');
+  if (/PU_NOT_AUTHORIZED/.test(m)) return 'Tu cuenta no tiene permisos para esta operación.';
+  if (/PU_RENOVACIONES_INCOMPLETE/.test(m)) return 'La publicación no se completó (faltan registros o fechas). Se conservó la versión anterior.';
+  if (/PU_RENOVACIONES_INVALID_ROWS/.test(m)) return 'Supabase rechazó registros del archivo. Se conservó la versión anterior.';
+  if (/PU_RENOVACIONES_INVALID_UPLOAD/.test(m)) return 'Los datos de la carga no son válidos (nombre del archivo, registros o encabezados).';
+  if (/PU_RENOVACIONES_UPLOAD_NOT_FOUND/.test(m)) return 'La carga en curso ya no está disponible. Se conservó la versión anterior.';
+  if (/PU_RENOVACIONES_INVALID_QUERY/.test(m)) return 'La búsqueda no es válida. Revisa el texto (máximo 200 caracteres).';
+  if (c === 'PGRST202' || c === 'PGRST205' || c === '42P01' || c === '42883' || /Could not find the (function|table)/i.test(m))
+    return 'Identificar renovaciones no está instalado en Supabase. Ejecuta la migración 20261211_catalogo_renovaciones.sql.';
+  if (c === '42501' || /permission denied/i.test(m)) return 'Sin permiso para consultar la información. Inicia sesión con una cuenta autorizada.';
+  if (c === '57014' || /statement timeout|canceling statement/i.test(m)) return 'Supabase tardó demasiado en responder. Inténtalo de nuevo.';
+  if (/fetch|network|Failed/i.test(m)) return 'No se pudo conectar con Supabase. Verifica tu conexión e inténtalo de nuevo.';
+  return 'Error: ' + (m || 'desconocido') + '.';
+}
+function rnMetaFrom(r){
+  if (!r) return null;
+  return { loteId:r.lote_id, file:r.archivo, records:Number(r.registros) || 0, conFecha:Number(r.con_fecha) || 0,
+           sinFecha:Number(r.sin_fecha) || 0, headers:r.encabezados || [], publishedAt:r.publicado_en, publishedBy:r.publicado_por || '' };
+}
+async function rnInfo(){
+  var r = await authClient().rpc(RN.rpc.info);
+  if (r.error) throw r.error;
+  return rnMetaFrom(Array.isArray(r.data) ? r.data[0] : r.data);
+}
+
+// ══ Módulo de consulta ══
+var _rn = { q:'', campo:'todos', estado:'todos', page:1, hoy:'', seq:0, timer:null, dayTimer:null, data:null, meta:null, busy:false };
+
+function rnInit(){
+  var sel = document.getElementById('rnCampo');
+  if (sel && !sel.options.length) {
+    RN.campos.forEach(function(c){ var o = document.createElement('option'); o.value = c[0]; o.textContent = c[1]; sel.appendChild(o); });
+  }
+  _rn.hoy = rnToday(); rnRenderHoy();
+  if (!_rn.dayTimer) {
+    _rn.dayTimer = setInterval(rnCheckDay, 30000);
+    document.addEventListener('visibilitychange', function(){ if (!document.hidden) rnCheckDay(); });
+  }
+}
+function rnRenderHoy(){
+  var el = document.getElementById('rnHoy');
+  if (el) el.textContent = rnFmtFechaLarga(_rn.hoy) + ' (' + rnFmtFecha(_rn.hoy) + ')';
+}
+// Cambio de día con la aplicación abierta: se actualiza la fecha y se recalcula la consulta.
+function rnCheckDay(){
+  var t = rnToday();
+  if (t === _rn.hoy) return;
+  _rn.hoy = t; rnRenderHoy();
+  var pane = document.getElementById('tab-reno');
+  if (_rn.meta && pane && pane.classList.contains('active')) rnSearch(false);
+}
+function rnShow(which, msg){
+  var dash = document.getElementById('rnDash'), nb = document.getElementById('rnNoData'), eb = document.getElementById('rnErrBox');
+  if (dash) dash.style.display = which === 'dash' ? '' : 'none';
+  if (nb) nb.style.display = which === 'empty' ? '' : 'none';
+  if (eb) { eb.style.display = which === 'error' ? 'flex' : 'none'; var em = document.getElementById('rnErrMsg'); if (em) em.textContent = msg || ''; }
+}
+async function rnOpen(){
+  rnInit();
+  var info = document.getElementById('rnFileInfo');
+  if (info) info.textContent = 'Consultando la versión publicada...';
+  try {
+    _rn.meta = await rnInfo();
+  } catch (e) {
+    console.error('[Renovaciones] Info:', e);
+    _rn.meta = null; if (info) info.textContent = '—';
+    rnShow('error', rnErrorText(e)); return;
+  }
+  if (!_rn.meta) { if (info) info.textContent = 'Sin versión publicada'; rnShow('empty'); return; }
+  if (info) info.textContent = _rn.meta.file + ' · ' + rnFmtN(_rn.meta.records) + ' suscripciones · publicada ' + imeiFmtDate(_rn.meta.publishedAt);
+  rnShow('dash');
+  rnSearch(true);
+}
+function rnOnInput(){
+  clearTimeout(_rn.timer);
+  _rn.timer = setTimeout(function(){ rnSearch(true); }, RN.debounceMs);
+}
+function rnSetEstado(e){ _rn.estado = e; rnSearch(true); }
+function rnGoPage(p){ _rn.page = p; rnSearch(false); var top = document.getElementById('rnDash'); if (top && top.scrollIntoView) top.scrollIntoView({ block:'start' }); }
+async function rnSearch(resetPage){
+  clearTimeout(_rn.timer);
+  var qEl = document.getElementById('rnSearch'), cEl = document.getElementById('rnCampo');
+  _rn.q = qEl ? qEl.value.slice(0, 200) : ''; _rn.campo = cEl ? cEl.value || 'todos' : 'todos';
+  if (resetPage) _rn.page = 1;
+  _rn.hoy = rnToday(); rnRenderHoy();
+  var seq = ++_rn.seq, stats = document.getElementById('rnStats');
+  if (stats) stats.textContent = 'Buscando...';
+  var params = { p_texto:_rn.q, p_campo:_rn.campo, p_hoy:_rn.hoy, p_estado:_rn.estado, p_pagina:_rn.page, p_por_pagina:RN.pageSize };
+  var r;
+  try { r = await authClient().rpc(RN.rpc.search, params); }
+  catch (e) { r = { error:e }; }
+  if (seq !== _rn.seq) return;                         // respuesta de una búsqueda anterior
+  if (r.error) {
+    console.error('[Renovaciones] Búsqueda:', r.error);
+    if (stats) stats.textContent = '';
+    rnShow('error', rnErrorText(r.error)); return;
+  }
+  var d = r.data || {};
+  if (!d.publicado) { _rn.meta = null; rnShow('empty'); return; }
+  rnShow('dash');
+  _rn.data = d;
+  rnRenderResults();
+}
+function rnVigLabel(v){
+  if (v.estado === 'vencida') return { cls:'venc', t:'VENCIDA', d:'Venció hace ' + rnFmtN(v.dias) + (v.dias === 1 ? ' día' : ' días') };
+  if (v.estado === 'hoy') return { cls:'hoy', t:'VENCE HOY', d:'Vence hoy' };
+  if (v.estado === 'vigente') return { cls:'vig', t:'VIGENTE', d:'Faltan ' + rnFmtN(v.dias) + (v.dias === 1 ? ' día' : ' días') };
+  return { cls:'sin', t:'SIN FECHA', d:'Sin fecha de vencimiento' };
+}
+function rnMatchName(i, val){
+  var h = RN_CORE_CFG.headers[i];
+  return i === RN.i.serial && /^\d{15}$/.test(String(val || '').trim()) ? h + ' (IMEI)' : h;
+}
+// Resalta la coincidencia (comparación sin mayúsculas ni acentos, como en el servidor).
+function rnHl(val, q){
+  var v = String(val == null ? '' : val);
+  var nq = rnNorm(q);
+  if (!nq) return rnEsc(v);
+  var nv = '', map = [];
+  for (var k = 0; k < v.length; k++) {
+    var ch = v[k].normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+    for (var j = 0; j < ch.length; j++) { nv += ch[j]; map.push(k); }
+  }
+  var at = nv.indexOf(nq);
+  if (at < 0) return rnEsc(v);
+  var s = map[at], e = map[at + nq.length - 1] + 1;
+  return rnEsc(v.slice(0, s)) + '<mark class="rn-hl">' + rnEsc(v.slice(s, e)) + '</mark>' + rnEsc(v.slice(e));
+}
+function rnVal(c, i, hl){
+  var v = c[i];
+  if (v == null || !String(v).trim()) return '<span class="rn-empty">—</span>';
+  return hl ? rnHl(v, _rn.q) : rnEsc(v);
+}
+function rnCard(rec, n){
+  var c = rec.campos || [], I = RN.i, hit = {}, qOn = !!rnNorm(_rn.q);
+  (rec.coincide || []).forEach(function(i){ hit[i] = 1; });
+  var v = rnVigencia(rec.fecha, _rn.hoy), L = rnVigLabel(v);
+  var fld = function(label, i){ return '<div class="rn-f' + (hit[i] ? ' hit' : '') + '"><span>' + rnEsc(label) + '</span><b>' + rnVal(c, i, qOn && hit[i]) + '</b></div>'; };
+  var idList = [I.serial, I.almacen, I.core, I.asset, I.erp, I.plataforma].filter(function(i){ return c[i] && String(c[i]).trim(); });
+  var fechaTxt = rec.fecha ? rnFmtFecha(rec.fecha)
+    : (c[I.venc] && String(c[I.venc]).trim() ? rnEsc(c[I.venc]) + ' <span class="rn-note">(no es una fecha)</span>' : 'Sin fecha');
+  var h = '<article class="rn-card ' + L.cls + '" data-fila="' + rnEsc(rec.fila) + '">' +
+    '<div class="rn-card-n">Resultado ' + rnFmtN(n) + '</div>' +
+    '<div class="rn-card-top"><div class="rn-card-title">' + rnVal(c, I.nombre, qOn && hit[I.nombre]) + '</div>' +
+      '<span class="rn-vig ' + L.cls + '">' + L.t + '</span></div>' +
+    '<div class="rn-card-ids">ID externo: <b>' + rnVal(c, I.idExterno, qOn && hit[I.idExterno]) + '</b> · ID BS: <b>' + rnVal(c, I.idBs, qOn && hit[I.idBs]) + '</b></div>' +
+    '<div class="rn-vig-row"><div><span>Vigencia calculada</span><b class="rn-dias ' + L.cls + '">' + L.d + '</b></div>' +
+      '<div><span>Fecha de vencimiento</span><b>' + fechaTxt + '</b></div>' +
+      '<div><span>Estatus Suscripcion</span><b class="rn-estatus">' + rnVal(c, I.estatus, false) + '</b></div></div>' +
+    '<div class="rn-grid">' + fld('Flota Plataforma', I.flota) + fld('Razon Social Facturacion', I.razon) + fld('Cliente Padre', I.padre) +
+      fld('Economico', I.economico) + fld('Placas', I.placas) + fld('VIN', I.vin) + '</div>' +
+    '<div class="rn-ids"><span>Identificadores disponibles</span>' + (idList.length ? idList.map(function(i){
+        return '<em class="' + (hit[i] ? 'hit' : '') + '">' + rnEsc(rnMatchName(i, c[i])) + ': ' + rnVal(c, i, qOn && hit[i]) + '</em>';
+      }).join('') : '<em class="rn-empty">—</em>') + '</div>';
+  if (qOn && rec.coincide && rec.coincide.length) {
+    h += '<div class="rn-match">Coincidencia en: ' + rec.coincide.map(function(i){ return '<b>' + rnEsc(rnMatchName(i, c[i])) + '</b>'; }).join(', ') + '</div>';
+  }
+  RN.sections.forEach(function(s){
+    h += '<details class="rn-sec"><summary>' + rnEsc(s[0]) + ' <small>(' + s[1].length + ' campos)</small></summary><dl>' +
+      s[1].map(function(i){ return '<dt>' + rnEsc(RN_CORE_CFG.headers[i]) + '</dt><dd>' + rnVal(c, i, qOn && hit[i]) + '</dd>'; }).join('') + '</dl></details>';
+  });
+  return h + '</article>';
+}
+function rnRenderResults(){
+  var d = _rn.data || {}, box = document.getElementById('rnResults'), stats = document.getElementById('rnStats');
+  var chips = [['todos','Coincidencias encontradas', d.total], ['vencida','Vencidas', d.vencidas], ['hoy','Vencen hoy', d.hoy],
+               ['vigente','Vigentes', d.vigentes], ['sin_fecha','Sin fecha', d.sin_fecha]];
+  var sum = document.getElementById('rnSummary');
+  if (sum) sum.innerHTML = chips.map(function(x){
+    return '<button type="button" class="rn-kpi ' + x[0] + (_rn.estado === x[0] ? ' active' : '') + '" data-estado="' + x[0] + '" onclick="rnSetEstado(\'' + x[0] + '\')">' +
+      '<b>' + rnFmtN(x[2]) + '</b><span>' + x[1] + '</span></button>';
+  }).join('');
+  var rows = d.registros || [], filt = Number(d.filtrados) || 0, pages = Math.max(1, Math.ceil(filt / RN.pageSize));
+  if (_rn.page > pages && filt) { _rn.page = pages; rnSearch(false); return; }
+  var from = filt ? (_rn.page - 1) * RN.pageSize + 1 : 0, to = Math.min(filt, _rn.page * RN.pageSize);
+  if (stats) stats.textContent = filt ? 'Mostrando ' + rnFmtN(from) + '–' + rnFmtN(to) + ' de ' + rnFmtN(filt) : '';
+  if (!rows.length) {
+    box.innerHTML = '<div class="rn-none">' + (Number(d.total) ? 'No hay suscripciones con ese estado de vigencia en los resultados.' : 'No se encontraron suscripciones con esa búsqueda.') + '</div>';
+  } else {
+    box.innerHTML = rows.map(function(rec, k){ return rnCard(rec, from + k); }).join('');
+  }
+  rnRenderPager(filt, pages);
+}
+function rnRenderPager(filt, pages){
+  var pag = document.getElementById('rnPagination'); if (!pag) return;
+  if (filt <= RN.pageSize) { pag.innerHTML = ''; pag.style.display = 'none'; return; }
+  pag.style.display = '';
+  var p = _rn.page, list = [], add = function(n){ if (list.indexOf(n) < 0 && n >= 1 && n <= pages) list.push(n); };
+  add(1); for (var k = p - 2; k <= p + 2; k++) add(k); add(pages); list.sort(function(a, b){ return a - b; });
+  var btns = '<button class="imei-page-btn" ' + (p <= 1 ? 'disabled' : '') + ' onclick="rnGoPage(' + (p - 1) + ')">‹</button>', last = 0;
+  list.forEach(function(n){
+    if (n - last > 1) btns += '<span class="imei-page-info">…</span>';
+    btns += '<button class="imei-page-btn' + (n === p ? ' active' : '') + '" onclick="rnGoPage(' + n + ')">' + rnFmtN(n) + '</button>'; last = n;
+  });
+  btns += '<button class="imei-page-btn" ' + (p >= pages ? 'disabled' : '') + ' onclick="rnGoPage(' + (p + 1) + ')">›</button>';
+  pag.innerHTML = '<span class="imei-page-info">Página ' + rnFmtN(p) + ' de ' + rnFmtN(pages) + ' · 20 por página</span><div class="imei-page-btns">' + btns + '</div>';
+}
+
+// ══ Panel de Administrador: tarjeta «Identificar Renovaciones» ══
+var _rnSel = null, _rnSelSeq = 0, _rnBusy = false;
+function rnAdminMsg(text, kind){
+  var el = document.getElementById('rnAdminMsg'); if (!el) return;
+  el.textContent = text || '';
+  el.className = 'imei-admin-msg' + (text ? ' show ' + (kind || 'info') : '');
+}
+function rnPick(){ if (_rnBusy) return; var i = document.getElementById('rnInput'); if (i) i.click(); }
+function rnSelValid(s){ return !!(s && s.status === 'done' && !s.errors.length && s.count > 0); }
+async function rnFileSelected(event){
+  var file = event.target.files[0]; event.target.value = '';
+  if (!file || _rnBusy) return;
+  rnAdminMsg('');
+  var seq = ++_rnSelSeq;
+  _rnSel = { name:file.name, status:'validating', count:0, packed:[], errors:[], warnings:[] };
+  rnRenderAdmin();
+  var sel = { name:file.name, status:'done', count:0, packed:[], errors:[], warnings:[], headers:[], conFecha:0, sinFecha:0, noInterp:0, skipped:0 };
+  var ext = file.name.split('.').pop().toLowerCase();
+  if (ext !== 'xlsx' && ext !== 'xls') sel.errors.push('Formato no compatible. Usa .xlsx o .xls.');
+  else {
+    try {
+      if (typeof XLSX === 'undefined') throw new Error('Librería XLSX no disponible.');
+      var r = await rnValidateFile(await file.arrayBuffer());
+      Object.keys(r).forEach(function(k){ sel[k] = r[k]; });
+      sel.status = 'done';
+    } catch (e) {
+      console.error('[Renovaciones] Validación:', e);
+      sel.errors = ['No se pudo leer o validar el archivo: ' + (e && e.message || e) + '.'];
+    }
+  }
+  if (seq !== _rnSelSeq) return;
+  _rnSel = sel;
+  rnRenderAdmin();
+}
+function rnClearSelection(){
+  if (_rnBusy) return;
+  _rnSelSeq++; _rnSel = null; rnAdminMsg(''); rnRenderAdmin();
+}
+function rnRenderAdmin(){
+  var s = _rnSel, name = document.getElementById('rnSelName'), state = document.getElementById('rnSelState'),
+      recs = document.getElementById('rnSelRecs'), box = document.getElementById('rnSummaryAdmin'),
+      btn = document.getElementById('rnPublishBtn'), clr = document.getElementById('rnClearBtn');
+  if (btn) btn.disabled = !rnSelValid(s) || _rnBusy;
+  if (clr) clr.style.display = s ? '' : 'none';
+  if (!name) return;
+  if (!s) {
+    name.textContent = 'Sin archivo seleccionado'; recs.textContent = '—';
+    state.className = 'eq-state pending'; state.textContent = 'Pendiente';
+    if (box) { box.innerHTML = ''; box.style.display = 'none'; }
+    return;
+  }
+  name.textContent = s.name;
+  if (s.status === 'validating') {
+    recs.textContent = 'Leyendo y validando...'; state.className = 'eq-state pending'; state.textContent = 'Validando...';
+  } else {
+    recs.textContent = rnFmtN(s.count) + ' registros';
+    var ok = rnSelValid(s);
+    state.className = 'eq-state ' + (ok ? 'ok' : 'err'); state.textContent = ok ? 'Válido' : 'No válido';
+  }
+  if (!box) return;
+  var html = '', head = 'Archivo (' + rnEsc(s.name) + '): ';
+  try {
+    if (s.status === 'validating') html += '<li class="pend">' + head + 'Validando...</li>';
+    else {
+      var ok2 = rnSelValid(s);
+      html += '<li class="' + (ok2 ? 'ok' : 'err') + '">' + head + (ok2 ? 'Válido' : 'No válido') + ' · ' + rnFmtN(s.count) + ' registros' +
+        (s.skipped ? ' · ' + rnFmtN(s.skipped) + ' filas vacías omitidas' : '') + '.</li>';
+      if (!s.errors.length) {
+        html += '<li class="info">Fechas de vencimiento disponibles: ' + rnFmtN(s.conFecha) + '.</li>';
+        html += '<li class="info">Registros sin fecha de vencimiento: ' + rnFmtN(s.sinFecha) + ' (se publican y se muestran como SIN FECHA).</li>';
+      }
+      s.errors.forEach(function(e){ html += '<li class="err">Error: ' + rnEsc(e) + '</li>'; });
+      s.warnings.forEach(function(w){ html += '<li class="warn">Advertencia: ' + rnEsc(w) + '</li>'; });
+      if (!ok2) html += '<li class="err">Corrige el archivo para poder publicar.</li>';
+    }
+  } catch (e) {
+    console.error('[Renovaciones] Resumen:', e);
+    html += '<li class="err">No se pudo generar el resumen de validación: ' + rnEsc(e && e.message || e) + '</li>';
+  }
+  box.innerHTML = '<div class="eq-sum-title">Resumen de validación</div><ul>' + html + '</ul>';
+  box.style.display = '';
+}
+function rnRenderPublished(meta, failed){
+  var st = document.getElementById('maestroStatus-reno'), mt = document.getElementById('maestroMeta-reno');
+  var del = document.getElementById('maestroDelBtn-reno');
+  if (!st) return;
+  if (failed) {
+    st.className = 'maestro-status err';
+    st.innerHTML = '<span class="maestro-status-dot"></span>No se pudo consultar la versión publicada';
+    mt.innerHTML = '<div class="maestro-meta-item" style="grid-column:1/-1"><strong>' + rnEsc(rnErrorText(failed)) + '</strong></div>';
+    if (del) del.style.display = 'none'; return;
+  }
+  if (!meta) {
+    st.className = 'maestro-status empty';
+    st.innerHTML = '<span class="maestro-status-dot"></span>Sin versión publicada';
+    mt.innerHTML = ''; if (del) del.style.display = 'none'; return;
+  }
+  st.className = 'maestro-status ok';
+  st.innerHTML = '<span class="maestro-status-dot"></span>Versión publicada';
+  mt.innerHTML =
+    '<div class="maestro-meta-item"><strong>' + rnEsc(meta.file) + '</strong>Archivo</div>' +
+    '<div class="maestro-meta-item"><strong>' + rnFmtN(meta.records) + '</strong>Registros</div>' +
+    '<div class="maestro-meta-item"><strong>' + rnFmtN(meta.conFecha) + '</strong>Con fecha de vencimiento</div>' +
+    '<div class="maestro-meta-item"><strong>' + rnFmtN(meta.sinFecha) + '</strong>Sin fecha</div>' +
+    '<div class="maestro-meta-item"><strong>' + imeiFmtDate(meta.publishedAt) + '</strong>Publicación</div>' +
+    '<div class="maestro-meta-item"><strong>' + rnEsc(meta.publishedBy || '—') + '</strong>Usuario</div>';
+  if (del) del.style.display = '';
+}
+async function rnAdminRefresh(){
+  var meta = null, failed = null;
+  try { meta = await rnInfo(); } catch (e) { console.error('[Renovaciones] Info:', e); failed = e; }
+  rnRenderPublished(meta, failed);
+  rnRenderAdmin();
+  return { meta:meta, failed:failed };
+}
+async function rnUploadRows(loteId, s){
+  var sb = authClient(), total = s.count, done = 0;
+  for (var b = 0; b < s.packed.length; b++) {
+    var blk = JSON.parse(s.packed[b]), chunk = new Array(blk.c.length);
+    for (var k = 0; k < blk.c.length; k++) chunk[k] = { n:done + k + 1, c:blk.c[k], f:blk.f[k] || null };
+    var a = await sb.rpc(RN.rpc.append, { p_lote_id:loteId, p_registros:chunk });
+    if (a.error) throw a.error;
+    done += chunk.length;
+    setToast(true, 'Publicando en Supabase... ' + rnFmtN(done) + ' / ' + rnFmtN(total));
+  }
+  if (done !== total) throw new Error('PU_RENOVACIONES_INCOMPLETE');
+}
+async function rnPublish(){
+  var s = _rnSel;
+  if (_rnBusy || !rnSelValid(s)) return;
+  var ok = await umConfirm('Publicar nueva versión',
+    'Se publicará «' + s.name + '» con ' + rnFmtN(s.count) + ' suscripciones (' + rnFmtN(s.conFecha) + ' con fecha de vencimiento y ' +
+    rnFmtN(s.sinFecha) + ' sin fecha). Sustituirá la versión vigente para todos los usuarios.', 'Publicar');
+  if (!ok) return;
+  _rnBusy = true; rnRenderAdmin(); rnAdminMsg('');
+  var sb = authClient(), loteId = null;
+  try {
+    var r0 = await sb.rpc(RN.rpc.begin, { p_archivo:s.name, p_registros:s.count, p_con_fecha:s.conFecha, p_encabezados:s.headers });
+    if (r0.error) throw r0.error;
+    loteId = Array.isArray(r0.data) ? r0.data[0] : r0.data;
+    await rnUploadRows(loteId, s);
+    var r1 = await sb.rpc(RN.rpc.publish, { p_lote_id:loteId });
+    if (r1.error) throw r1.error;
+    loteId = null;
+    var meta = rnMetaFrom(Array.isArray(r1.data) ? r1.data[0] : r1.data);
+    // Archivo de renovaciones anterior guardado solo en este navegador: se limpia cuando Supabase
+    // confirma la versión publicada (ya no es la fuente de información).
+    try {
+      var chk = await rnInfo();
+      if (chk && meta && chk.loteId === meta.loteId) {
+        var db = await adminDbReady(); await db.data_reno.clear(); await db.maestros.delete('reno');
+      }
+    } catch (ce) { console.warn('[Renovaciones] Sin limpieza local:', ce); }
+    _rnSel = null;
+    await logAudit('reno', s.name, s.count, 'ok', null);
+    await adminLoadState();
+    rnAdminMsg('Versión publicada: ' + s.name + ' (' + rnFmtN(s.count) + ' registros).', 'ok');
+    setToast(true, '✓ Versión publicada correctamente.');
+    setTimeout(function(){ setToast(false); }, 4000);
+  } catch (e) {
+    console.error('[Renovaciones] Publicación:', e);
+    if (loteId) { try { await sb.rpc(RN.rpc.discard, { p_lote_id:loteId }); } catch (_) {} }
+    var msg = rnErrorText(e);
+    await logAudit('reno', s.name, 0, 'error', msg);
+    await adminLoadState();
+    setToast(false);
+    rnAdminMsg('No se publicó la nueva versión. ' + msg, 'err');
+  } finally {
+    _rnBusy = false; rnRenderAdmin();
+  }
+}
+async function rnAdminDelete(){
+  var ok = await umConfirm('Eliminar versión publicada',
+    'Se eliminará la versión publicada de Identificar renovaciones. Los usuarios no podrán consultar suscripciones hasta que se publique una nueva.', 'Eliminar');
+  if (!ok) return;
+  try {
+    var r = await authClient().rpc(RN.rpc.remove);
+    if (r.error) throw r.error;
+    await logAudit('reno', '—', Number(r.data) || 0, 'eliminado', null);
+    await adminLoadState();
+    rnAdminMsg('Versión eliminada.', 'ok');
+  } catch (e) {
+    console.error('[Renovaciones] Eliminación:', e);
+    rnAdminMsg('No se eliminó la versión. ' + rnErrorText(e), 'err');
+  }
+}
 
 // ══════════════════════════════════════════════════════════════════
 // ACCESO CON GOOGLE (Supabase Auth + public.app_users)
