@@ -6660,7 +6660,7 @@ function eqCoreFactory(CFG){
     return String(cell.v);
   }
   function parseSheet(ws, kind){
-    var spec = CFG.files[kind], res = { rows:[], skipped:0, errors:[] };
+    var spec = CFG.files[kind], res = { rows:[], skipped:0, errors:[], warnings:[] };
     if (!ws || !ws['!ref']) { res.errors.push('La hoja de cálculo está vacía.'); return res; }
     var rg = XLSX.utils.decode_range(ws['!ref']), hdr = [];
     for (var c = rg.s.c; c <= rg.e.c; c++) hdr.push(normHeader(cellText(ws[XLSX.utils.encode_cell({ r:rg.s.r, c:c })])));
@@ -6673,7 +6673,8 @@ function eqCoreFactory(CFG){
     if (missing.length) res.errors.push('Encabezados faltantes: ' + missing.join(', ') + '.');
     if (dup.length) res.errors.push('Encabezados repetidos: ' + dup.join(', ') + '.');
     if (res.errors.length) return res;
-    var long = 0, lossy = {}, nf = spec.fields.length;
+    var long = 0, lossy = {}, nf = spec.fields.length, lossyIccidHeader = null;
+    spec.fields.forEach(function(f){ if (f.k === 'iccid') lossyIccidHeader = f.h; });
     for (var r = rg.s.r + 1; r <= rg.e.r; r++) {
       var o = {}, any = false;
       for (var q = 0; q < nf; q++) {
@@ -6690,6 +6691,14 @@ function eqCoreFactory(CFG){
     if (long) res.errors.push(long.toLocaleString('es-MX') + ' valores superan ' + CFG.maxLen + ' caracteres.');
     Object.keys(lossy).forEach(function(h){
       var rowsL = lossy[h], ej = rowsL.slice(0, 5).join(', ') + (rowsL.length > 5 ? '…' : '');
+      // ICCID es informativo (no participa en las relaciones): solo advertencia, no bloquea.
+      if (h === lossyIccidHeader) {
+        res.warnings.push('«' + h + '»: ' + rowsL.length.toLocaleString('es-MX') + (rowsL.length === 1 ? ' valor numérico' : ' valores numéricos') +
+          ' de más de 15 dígitos (fila' + (rowsL.length === 1 ? ' ' : 's ') + ej + '). Excel conserva solo 15 dígitos significativos en los números, ' +
+          'así que el valor pudo alterarse. ICCID es informativo y no participa en las relaciones entre archivos; esta advertencia no impide publicar. ' +
+          'Para conservar el identificador completo, expórtalo como texto desde el origen.');
+        return;
+      }
       res.errors.push('«' + h + '»: ' + rowsL.length.toLocaleString('es-MX') + (rowsL.length === 1 ? ' valor numérico' : ' valores numéricos') +
         ' de más de 15 dígitos (fila' + (rowsL.length === 1 ? ' ' : 's ') + ej + '). Excel conserva solo 15 dígitos en los números, ' +
         'así que el valor pudo alterarse. Captura esa columna como texto en el archivo original y vuelve a seleccionarlo.');
@@ -6715,7 +6724,7 @@ function eqCoreFactory(CFG){
   // Lectura y validación completa de un archivo (independiente del otro archivo).
   function validate(buf, kind){
     var wb = XLSX.read(new Uint8Array(buf), { type:'array', cellDates:false, cellNF:true });
-    if (!wb.SheetNames || !wb.SheetNames.length) return { rows:[], skipped:0, errors:['El archivo no contiene hojas de cálculo.'] };
+    if (!wb.SheetNames || !wb.SheetNames.length) return { rows:[], skipped:0, errors:['El archivo no contiene hojas de cálculo.'], warnings:[] };
     var p = parseSheet(wb.Sheets[wb.SheetNames[0]], kind);
     if (!p.errors.length) p.dups = duplicates(kind, p.rows);
     return p;
@@ -6973,10 +6982,10 @@ async function eqFileSelected(event, kind){
   if (!file || _eqBusy) return;
   imeiAdminMsg('');
   var seq = ++_eqSelSeq[kind];
-  _eqSel[kind] = { name:file.name, rows:[], skipped:0, errors:[], status:'validating' };
+  _eqSel[kind] = { name:file.name, rows:[], skipped:0, errors:[], warnings:[], status:'validating' };
   ++_eqRelSeq; _eqRel = null;
   eqRenderSlots();                                     // estado «Validando…» inmediato
-  var sel = { name:file.name, rows:[], skipped:0, errors:[], status:'done' };
+  var sel = { name:file.name, rows:[], skipped:0, errors:[], warnings:[], status:'done' };
   var ext = file.name.split('.').pop().toLowerCase();
   if (ext !== 'xlsx' && ext !== 'xls') sel.errors.push('Formato no compatible. Usa .xlsx o .xls.');
   else {
@@ -6984,7 +6993,7 @@ async function eqFileSelected(event, kind){
       if (typeof XLSX === 'undefined') throw new Error('Librería XLSX no disponible.');
       var buf = await file.arrayBuffer();
       var r = await eqRun('validate', { buf:buf, kind:kind }, [buf]);
-      sel.rows = r.rows || []; sel.skipped = r.skipped || 0; sel.errors = r.errors || []; sel.dups = r.dups;
+      sel.rows = r.rows || []; sel.skipped = r.skipped || 0; sel.errors = r.errors || []; sel.warnings = r.warnings || []; sel.dups = r.dups;
     } catch (e) {
       console.error('[Equipos] Validación:', e);
       sel.errors = ['No se pudo leer o validar el archivo: ' + (e && e.message || e) + '.'];
@@ -7063,13 +7072,16 @@ function eqRenderSummary(){
       var head = label + ' (' + esc(s.name) + '): ';
       if (s.status === 'validating') { html += '<li class="pend">' + head + 'Validando...</li>'; return; }
       var n = (s.rows || []).length, errs = s.errors || [];
+      var warnHtml = (s.warnings || []).map(function(w){ return '<li class="warn">' + label + ' · Advertencia: ' + esc(w) + '</li>'; }).join('');
       if (errs.length) {
         html += '<li class="err">' + head + 'No válido · ' + fmt(n) + ' registros.</li>';
         errs.forEach(function(e){ html += '<li class="err">' + label + ': ' + esc(e) + '</li>'; });
+        html += warnHtml;
         return;
       }
       if (!n) { html += '<li class="err">' + head + 'No válido · 0 registros.</li><li class="err">' + label + ': el archivo no contiene registros.</li>'; return; }
       html += '<li class="ok">' + head + 'Válido · ' + fmt(n) + ' registros' + (s.skipped ? ' · ' + fmt(s.skipped) + ' filas vacías omitidas' : '') + '.</li>';
+      html += warnHtml;
       if (s.dups && s.dups.full) html += '<li class="warn">' + label + ': ' + fmt(s.dups.full) + ' registros idénticos a otro registro del mismo archivo (se conservarán).</li>';
       ((s.dups && s.dups.cols) || []).forEach(function(c){
         html += '<li class="warn">' + label + ': ' + fmt(c.values) + ' valores de «' + esc(c.h) + '» aparecen en más de un registro.</li>';

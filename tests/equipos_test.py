@@ -135,6 +135,7 @@ F1_ICCID_NUM=xlsx('eq_tecnico_iccid_numero.xlsx',TECH_H,[['S-1',352094081234567,
                                                        ['S-2','352094081234568','VT-1','','8952140061234567890'],
                                                        ['S-3',352094081234569,'VT-1',5512345678,8952140061234567890]])
 F1_IMEI16=xlsx('eq_tecnico_imei16.xlsx',TECH_H,[['S-1',3520940812345670,'VT-1','','89521400612345678901']])
+F1_ICCID_IMEI=xlsx('eq_tecnico_iccid_e_imei.xlsx',TECH_H,[['S-1',3520940812345670,'VT-1','',89521400612345678901],['S-2','352094081234568','VT-1','','8952140061234567890']])
 F2_LONGNUM=xlsx('eq_unidades_numeros.xlsx',UNIT_H,[['E-1','Cliente A',1234567890123456789,'GPS','AA-1','1HGCM82633A004352',525512345678,'','']])
 BIG_T=[T(f'S{i:05d}',str(350000000000000+i),f'M-{i%4}','','') for i in range(1,2601)]
 BIG_U=[UN(economico=f'E-{i:05d}',cliente=f'Cliente {i%60:02d}',dispositivo_rastreo=f'S{i:05d}') for i in range(1,1501)]
@@ -360,27 +361,46 @@ with sync_playwright() as p:
     chk('otros módulos: regla global .err sin cambios (oculta sin .show, flex con .show) y caja de error de Uptime Mensual igual',ob==['none','flex','none','flex'],ob)
     b.close()
 
-    # ── 5b. Identificadores numéricos largos ──
+    # ── 5b. Identificadores numéricos largos: ICCID advierte; los demás campos bloquean ──
     b,pg,errs,cons=page(p,ADM,equipos=SEED); open_admin(pg)
     select_file(pg,'tecnico',F1_ICCID_NUM); select_file(pg,'unidades',F2)
-    tx=' | '.join(t for _,t in summary(pg))
-    chk('ICCID numérico de 20 dígitos: No válido con filas señaladas y publicar deshabilitado',slot(pg,'tecnico')[2]=='No válido' and '«ICCID»: 2 valores numéricos de más de 15 dígitos (filas 2, 4)' in tx and 'Captura esa columna como texto en el archivo original' in tx and not pub_enabled(pg),tx)
+    sm=summary(pg); tx=' | '.join(t for _,t in sm)
+    w=[t for c,t in sm if c=='warn' and 'Advertencia' in t]
+    chk('ICCID numérico de 20 dígitos: archivo Válido y sin errores',slot(pg,'tecnico')==['eq_tecnico_iccid_numero.xlsx','3 registros','Válido'] and not [c for c,_ in sm if c=='err'],sm)
+    chk('ICCID numérico largo: advertencia con cantidad, filas, motivo, ICCID informativo, no impide publicar y cómo conservarlo',
+        len(w)==1 and w[0].startswith('Archivo 1 · Advertencia: «ICCID»: 2 valores numéricos de más de 15 dígitos (filas 2, 4).') and
+        'Excel conserva solo 15 dígitos significativos' in w[0] and 'pudo alterarse' in w[0] and 'no participa en las relaciones entre archivos' in w[0] and
+        'no impide publicar' in w[0] and 'expórtalo como texto desde el origen' in w[0],w)
+    vl=visible_lines(pg)
+    chk('ICCID numérico largo: advertencia visible en pantalla',any(c=='warn' and 'Advertencia' in t and v for c,t,v in vl),vl)
+    chk('ICCID numérico largo: Publicar versión habilitado',pub_enabled(pg))
     chk('IMEI y TELEFONO numéricos de hasta 15 dígitos no se señalan','«IMEI»: ' not in tx and '«TELEFONO»: ' not in tx,tx)
+    t=publish(pg)
+    st=store(pg); l,tt,uu=pub(st)
+    chk('publicación exitosa de un archivo con ICCID numérico largo (3 registros, valores conservados)',l['archivo_tecnico']=='eq_tecnico_iccid_numero.xlsx' and l['registros_tecnico']==3 and len(tt)==3 and [r['serie'] for r in tt]==['S-1','S-2','S-3'] and tt[1]['iccid']=='8952140061234567890' and all(r['iccid'] for r in tt) and amsg(pg)[0]=='ok',(l,[r['iccid'] for r in tt],amsg(pg)))
+    select_file(pg,'tecnico',F1_IMEI16); select_file(pg,'unidades',F2)
+    sm=summary(pg); tx=' | '.join(t for _,t in sm)
+    chk('IMEI numérico de 16 dígitos: sigue No válido, error con la fila y publicar bloqueado',slot(pg,'tecnico')[2]=='No válido' and any(c=='err' and '«IMEI»: 1 valor numérico de más de 15 dígitos (fila 2)' in t and 'Captura esa columna como texto en el archivo original' in t for c,t in sm) and not pub_enabled(pg),sm)
     pg.evaluate("()=>{ eqPublish(); }"); pg.wait_for_timeout(300)   # sin esperar la promesa (el modal la dejaría pendiente)
     shown=pg.evaluate("umConfirmBg.classList.contains('show')")
-    if shown: pg.click('#umConfirmNo'); pg.wait_for_timeout(300)   # no dejar el modal abierto si la prueba falla
-    chk('no se puede publicar el valor potencialmente alterado',not shown and 'iniciar' not in rpcs(pg))
-    select_file(pg,'tecnico',F1_IMEI16)
-    tx=' | '.join(t for _,t in summary(pg))
-    chk('IMEI numérico de 16 dígitos: señalado (fila 2)','«IMEI»: 1 valor numérico de más de 15 dígitos (fila 2)' in tx and not pub_enabled(pg),tx)
+    if shown: pg.click('#umConfirmNo'); pg.wait_for_timeout(300)
+    chk('IMEI largo: no se puede publicar el valor potencialmente alterado',not shown and rpcs(pg).count('iniciar')==1)
+    select_file(pg,'tecnico',F1_ICCID_IMEI)
+    sm=summary(pg); vl=visible_lines(pg)
+    chk('ICCID largo e IMEI largo en el mismo archivo: IMEI es error y ICCID advertencia (ambos visibles); No válido y bloqueado',
+        slot(pg,'tecnico')[2]=='No válido' and any(c=='err' and t.startswith('Archivo 1: «IMEI»: 1 valor numérico') and v for c,t,v in vl) and
+        any(c=='warn' and t.startswith('Archivo 1 · Advertencia: «ICCID»: 1 valor numérico de más de 15 dígitos (fila 2).') and v for c,t,v in vl) and
+        not any(c=='err' and '«ICCID»' in t for c,t,_ in vl) and not pub_enabled(pg),vl)
     select_file(pg,'tecnico',F1); select_file(pg,'unidades',F2_LONGNUM)
-    tx=' | '.join(t for _,t in summary(pg))
-    chk('Archivo 2: Dispositivo de rastreo principal numérico de 19 dígitos señalado; Teléfono de 12 dígitos no','«Dispositivo de rastreo principal»: 1 valor numérico' in tx and '«Teléfono»: ' not in tx and slot(pg,'unidades')[2]=='No válido',tx)
+    sm=summary(pg); tx=' | '.join(t for _,t in sm)
+    chk('Archivo 2: Dispositivo de rastreo principal numérico de 19 dígitos sigue siendo error bloqueante; Teléfono de 12 dígitos no',any(c=='err' and '«Dispositivo de rastreo principal»: 1 valor numérico' in t for c,t in sm) and '«Teléfono»: ' not in tx and slot(pg,'unidades')[2]=='No válido' and not pub_enabled(pg),sm)
     select_file(pg,'tecnico',F1_ICCID_TXT); select_file(pg,'unidades',F2)
-    chk('ICCID de 20 dígitos como texto: válido y publicable',slot(pg,'tecnico')==['eq_tecnico_iccid_texto.xlsx','2 registros','Válido'] and pub_enabled(pg),summary(pg))
+    sm=summary(pg)
+    chk('ICCID de 20 dígitos como texto: válido, sin advertencia y publicable',slot(pg,'tecnico')==['eq_tecnico_iccid_texto.xlsx','2 registros','Válido'] and not [c for c,_ in sm if c in ('err',)] and not any('Advertencia' in t for _,t in sm) and pub_enabled(pg),sm)
     publish(pg)
     tt=pub(store(pg))[1]
     chk('ICCID de 20 dígitos publicado completo; IMEI numérico de 15 dígitos exacto',[r['iccid'] for r in tt]==['89521400612345678901','8952140061234567890'] and tt[0]['imei']=='352094081234567',tt)
+    chk('identificadores largos: sin errores de JavaScript',not errs,errs)
     b.close()
 
     # ── 6. Publicación atómica: errores conservan el lote anterior ──
