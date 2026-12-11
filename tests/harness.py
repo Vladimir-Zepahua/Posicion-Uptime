@@ -9,9 +9,23 @@ MAP={'xlsx.full.min.js':'xlsx/dist/xlsx.full.min.js','chart.umd.min.js':'chart.j
 EXCELJS=('exceljs.min.js','exceljs/dist/exceljs.min.js')
 def _supabase(r):
     return r.fulfill(path=MOCK_JS,content_type='application/javascript')
+_CX_LOGO=None
+def _cx_logo():
+    # Logotipo del portal CX (Google Drive) sin red: el mismo archivo que index.html integra como respaldo.
+    global _CX_LOGO
+    if _CX_LOGO is None:
+        import re,base64
+        try:
+            m=re.search(r"var CX_LOGO_RESPALDO = 'data:image/png;base64,([A-Za-z0-9+/=]+)'",open(HTML_DEFAULT,encoding='utf-8').read())
+            _CX_LOGO=base64.b64decode(m.group(1)) if m else b''
+        except Exception: _CX_LOGO=b''
+    return _CX_LOGO
 def route(r,exceljs='abort'):
     u=r.request.url
     if '@supabase/supabase-js' in u: return _supabase(r)   # Supabase simulado (sin red)
+    if u.startswith('https://drive.google.com/uc?export=view&id='):   # logotipo del portal CX
+        b=_cx_logo()
+        return r.fulfill(status=200,body=b,content_type='image/png') if b else r.fulfill(status=404,body='')
     if u.endswith(EXCELJS[0]):   # ExcelJS se carga bajo demanda: 'abort' (respaldo SheetJS) o 'load'
         if exceljs=='abort': return r.abort()
         if LIBS: return r.fulfill(path=os.path.join(LIBS,EXCELJS[1]),content_type='application/javascript')
