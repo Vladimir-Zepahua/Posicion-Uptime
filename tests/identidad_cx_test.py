@@ -27,7 +27,7 @@ def row(u,role): return {'email':u['email'],'auth_user_id':u['id'],'role':role,'
 USERS={'a':row(ANA,'admin'),'l':row(LUIS,'user'),'m':row(MAR,'user'),'s':row(SOFI,'user'),'sa':row(SA,'superadmin')}
 LOGO=os.path.join(FIX,'cx_logo_test.png')
 # Copia del logotipo oficial (la misma imagen integrada como respaldo en index.html)
-html=open(HTML,encoding='utf-8').read()
+html=open(HTML,encoding='utf-8').read(); html_now=html
 m=re.search(r"var CX_LOGO_RESPALDO = 'data:image/png;base64,([A-Za-z0-9+/=]+)'",html)
 PNG=base64.b64decode(m.group(1)) if m else b''
 open(LOGO,'wb').write(PNG)
@@ -115,20 +115,40 @@ with sync_playwright() as p:
     chk('nombre desde correo con números y separadores, espacios normalizados e iniciales de una palabra',r==['Sofia Ramirez','SR','María José','A'],r)
     b.close()
 
-    # ── 3. «¿Qué quieres realizar?»: logotipo y menú sin cambios ──
-    b,pg,errs=page(p,ANA); pg.evaluate("homeGoToMenu()"); pg.wait_for_timeout(600)
-    cur=pg.evaluate("[document.querySelector('#homeMenu .home-logo').getAttribute('src').length, [...document.querySelectorAll('#homeMenu .home-menu-btn')].map(x=>x.textContent.trim()+'|'+x.className)]")
+    # ── 3. «¿Qué quieres realizar?»: mismo logotipo oficial; opciones y navegación sin cambios ──
+    def menu_logo(pg): return pg.evaluate("""(()=>{const i=document.getElementById('menuLogo'),r=i.getBoundingClientRect(),q=document.querySelector('#homeMenu .home-question').getBoundingClientRect();
+        return {src:i.currentSrc||i.src,nw:i.naturalWidth,nh:i.naturalHeight,w:r.width,h:r.height,center:Math.abs((r.left+r.right)/2-innerWidth/2),above:r.bottom<=q.top,
+                left:r.left,right:r.right,vw:innerWidth,cls:i.className,alt:i.alt,old:!!document.querySelector('#homeMenu img[src^="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAYYAAACq"]')}})()""")
+    def menu_opts(pg): return pg.evaluate("[...document.querySelectorAll('#homeMenu .home-menu-btn, #homeMenu .home-admin-btn')].map(x=>x.textContent.trim().replace(/\\s+/g,' ')+'|'+x.className+'|'+(x.getAttribute('onclick')||'')+'|'+getComputedStyle(x).display)")
+    b,pg,errs=page(p,ANA); pg.evaluate("homeGoToMenu()"); pg.wait_for_timeout(700)
+    M=menu_logo(pg); A=logo(pg)
     chk('menú: se muestra después de la bienvenida',pg.evaluate("document.getElementById('homeMenu').classList.contains('active')"))
+    chk('menú: logotipo cargado desde la misma URL de Drive (CX_LOGO_URL) con cxAplicarLogo',M['src']==DRIVE and M['src']==A['src'] and (M['nw'],M['nh'])==(1723,801),M)
+    chk('menú: el logotipo anterior integrado ya no existe (ni en el menú ni en el archivo)',not M['old'] and 'iVBORw0KGgoAAAANSUhEUgAAAYYAAACq' not in html_now,M['old'])
+    chk('menú: mismo tamaño y proporción que en el acceso, centrado y encima de «¿Qué quieres realizar?»',abs(M['w']-180)<1 and abs(M['w']/M['h']-1723/801)<0.02 and M['center']<2 and M['above'] and M['cls']=='home-logo cx-logo' and M['alt']=='MOTUM',M)
+    pg.screenshot(path=os.path.join(FIX,'cx_menu_escritorio.png'))
+    pg.set_viewport_size({'width':390,'height':844}); pg.wait_for_timeout(300); M=menu_logo(pg)
+    chk('menú móvil: logotipo dentro de la pantalla, centrado, proporción conservada y sin desbordamiento',M['left']>=0 and M['right']<=M['vw'] and M['w']<=0.6*M['vw']+1 and M['center']<2 and abs(M['w']/M['h']-1723/801)<0.02 and pg.evaluate("document.documentElement.scrollWidth<=innerWidth"),M)
+    pg.screenshot(path=os.path.join(FIX,'cx_menu_movil.png'))
+    pg.set_viewport_size({'width':1366,'height':900}); pg.wait_for_timeout(200)
+    W=welcome(pg)
+    chk('bienvenida personalizada sin cambios (foto, saludo, sin logotipo)',W['title']=='Bienvenido, Ana Pérez Gómez' and W['imgShown'] and not W['logoInWelcome'],W)
+    cur=menu_opts(pg)
+    pg.evaluate("homeOpenModule('reno')"); pg.wait_for_timeout(700)
+    nav=pg.evaluate("document.getElementById('tab-reno').classList.contains('active')")
+    chk('menú: la navegación a un módulo sigue funcionando',nav)
+    chk('menú: sin errores de JavaScript',not errs,errs)
+    b.close()
+    b,pg,errs=page(p,ANA,drive='blocked'); pg.evaluate("homeGoToMenu()"); pg.wait_for_timeout(700)
+    M=menu_logo(pg); A=logo(pg)
+    chk('Drive no disponible: acceso y menú muestran la copia integrada del mismo logotipo (sin imagen rota)',M['src'].startswith('data:image/png;base64,') and M['src']==A['src'] and (M['nw'],M['nh'])==(1723,801)==(A['nw'],A['nh']),{k:M[k] for k in ('nw','nh')})
     b.close()
     if BASE and os.path.exists(BASE):
-        b,pg,errs=page(p,ANA,html_path=BASE); pg.evaluate("homeGoToMenu()"); pg.wait_for_timeout(600)
-        base=pg.evaluate("[document.querySelector('#homeMenu .home-logo').getAttribute('src').length, [...document.querySelectorAll('#homeMenu .home-menu-btn')].map(x=>x.textContent.trim()+'|'+x.className)]")
-        same_src=pg.evaluate("document.querySelector('#homeMenu .home-logo').getAttribute('src')")
-        b.close()
-        b,pg,errs=page(p,ANA); src_now=pg.evaluate("document.querySelector('#homeMenu .home-logo').getAttribute('src')"); b.close()
-        chk('menú «¿Qué quieres realizar?»: logotipo y opciones idénticos a main',cur==base and src_now==same_src,(cur[0],base[0]))
+        b,pg,errs=page(p,ANA,html_path=BASE); pg.evaluate("homeGoToMenu()"); pg.wait_for_timeout(700)
+        base=menu_opts(pg); b.close()
+        chk('menú «¿Qué quieres realizar?»: opciones, clases, acciones y visibilidad idénticas a main',cur==base,(cur,base))
     else:
-        print('SKIP menú idéntico a main (falta la versión de referencia)');
+        print('SKIP menú idéntico a main (falta la versión de referencia)')
 
 ok=sum(1 for x in res if x); print(f"\nRESUMEN  PASS: {ok}  FAIL: {len(res)-ok}  SKIP: {0 if BASE and os.path.exists(BASE) else 1}  (total ejecutadas: {len(res)})")
 sys.exit(0 if ok==len(res) else 1)
