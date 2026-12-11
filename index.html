@@ -1194,6 +1194,34 @@ td{padding:10px 16px}
   .rn-diag ul { margin:0;padding-left:16px;max-height:220px;overflow:auto; }
   .rn-diag li span { color:var(--mut);font-variant-numeric:tabular-nums; }
   .rn-diag li.err { color:#ff8a96; } .rn-diag li.warn { color:#e0a030; } .rn-diag li.info { color:#8fb8ff; }
+  /* ── Identificar accesorios instalados ── */
+  .ac-kpis { display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:14px; }
+  .ac-kpi { display:flex;flex-direction:column;gap:4px;padding:12px 14px;background:var(--sur2);border:1px solid var(--brd);border-top:3px solid #4a9eff;border-radius:10px; }
+  .ac-kpi b { font-size:20px;line-height:1;font-variant-numeric:tabular-nums; } .ac-kpi span { font-size:11px;color:var(--mut); }
+  .ac-kpi.k1 { border-top-color:#9b7bff; } .ac-kpi.k2 { border-top-color:#2fbf80; } .ac-kpi.k3 { border-top-color:#ff5c70; }
+  .ac-kpi-note { grid-column:1/-1;font-size:11px;color:var(--mut); }
+  .ac-filters { display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px; }
+  .ac-filters select { background:var(--sur2);color:var(--txt);border:1px solid var(--brd);border-radius:8px;padding:8px 10px;font-size:11.5px;font-family:inherit;cursor:pointer; }
+  .ac-filters .btn-maestro { margin-left:auto;flex:0 0 auto;width:auto;padding-left:18px;padding-right:18px; }
+  .ac-export-msg { display:none;font-size:11.5px;margin:-4px 0 12px;padding:8px 12px;border-radius:8px;background:var(--sur2);border:1px solid var(--brd); }
+  .ac-export-msg.show { display:block; } .ac-export-msg.ok { color:#2fbf80; } .ac-export-msg.err { color:#ff8a96; } .ac-export-msg.info { color:#8fb8ff; }
+  .ac-pos { display:inline-block;padding:1px 8px;border-radius:20px;font-size:11px;font-weight:700; }
+  .ac-pos.habilitada { background:rgba(47,191,128,.16);color:#2fbf80; } .ac-pos.deshabilitada { background:rgba(255,92,112,.16);color:#ff8a96; }
+  .ac-pos.sin_dato { background:rgba(138,148,166,.18);color:#aab3c5; }
+  .ac-grp { font-size:10px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#7fb3ff;margin-bottom:6px; }
+  .ac-tab { display:flex;flex-direction:column;gap:5px; }
+  .ac-row { display:grid;grid-template-columns:96px 1fr;gap:8px;align-items:start; }
+  .ac-name { font-size:11.5px;font-weight:700;color:#e6eeff;padding-top:3px; }
+  .ac-vals { display:grid;grid-template-columns:1fr 1fr;gap:5px; }
+  .ac-cell { display:flex;flex-wrap:wrap;gap:4px;align-items:center;min-width:0;background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.07);border-radius:7px;padding:4px 6px; }
+  .ac-v { font-size:9.5px;color:var(--mut);width:100%; }
+  .ac-b { display:inline-block;padding:1px 7px;border-radius:20px;font-size:10.5px;font-weight:700; }
+  .ac-b.instalado { background:rgba(47,191,128,.18);color:#2fbf80; } .ac-b.no_instalado { background:rgba(240,160,32,.16);color:#ffc04d; }
+  .ac-b.desinstalado { background:rgba(255,92,112,.16);color:#ff8a96; } .ac-b.no_aplica { background:rgba(155,123,255,.16);color:#bba6ff; }
+  .ac-b.sin_identificar, .ac-b.por_clasificar { background:rgba(138,148,166,.16);color:#aab3c5; }
+  .ac-apl { font-size:10px;color:var(--mut); }
+  .ac-orig { margin-top:10px; }
+  @media (max-width: 760px) { .ac-kpis { grid-template-columns:repeat(2,minmax(0,1fr)); } .ac-row { grid-template-columns:1fr; } }
   @media (max-width: 760px) {
     .rn-summary { grid-template-columns:repeat(2,minmax(0,1fr)); }
     .rn-results { grid-template-columns:1fr; }
@@ -1869,8 +1897,8 @@ td{padding:10px 16px}
               onclick="homeOpenModule('imei')">
         Identificación de Equipos e IMEI
       </button>
-      <button class="home-menu-btn disabled"
-              title="Próximamente — el archivo maestro se configura desde Administrador">
+      <button class="home-menu-btn active-option"
+              onclick="homeOpenModule('acc')">
         Identificar accesorios instalados
       </button>
     </div>
@@ -2392,6 +2420,54 @@ td{padding:10px 16px}
   </div>
 </div><!-- /tab-reno -->
 
+<div class="tab-pane" id="tab-acc">
+  <div class="module-header">
+    <div class="module-header-left">
+      <span class="module-badge"><span class="module-badge-dot"></span>Módulo activo</span>
+      <span class="module-title">Identificar accesorios instalados</span>
+    </div>
+    <button class="btn-back-home" onclick="homeReturn()">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M19 12H5M12 5l-7 7 7 7"/></svg>
+      Cambiar módulo
+    </button>
+  </div>
+  <div class="rn-hoy-bar">
+    <span>Reporte de dispositivos por unidad: <b id="acFileInfo">—</b></span>
+    <span>Clasificación de estados provisional</span>
+  </div>
+  <div id="acNoData" style="display:none;background:var(--sur2);border:1px solid var(--brd);border-radius:12px;padding:36px 28px;text-align:center;margin-bottom:24px">
+    <div style="font-size:36px;margin-bottom:14px">📂</div>
+    <div style="font-size:14px;font-weight:700;margin-bottom:8px">Sin datos disponibles</div>
+    <div style="font-size:12px;color:var(--mut);line-height:1.7;max-width:420px;margin:0 auto">
+      Solicite a un Administrador que publique el Reporte de dispositivos por unidad desde el
+      <strong>Panel de Administración → Identificar Accesorios</strong>.
+    </div>
+  </div>
+  <div class="imei-err-box" id="acErrBox" style="display:none"><span>⚠️</span><span id="acErrMsg"></span></div>
+  <div id="acDash" style="display:none">
+    <div class="ac-kpis" id="acKpis"></div>
+    <div class="rn-controls">
+      <div class="imei-search-wrap">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
+        <input class="imei-search" type="text" id="acSearch" maxlength="200" placeholder="Buscar por cliente, ID cliente, económico o ID Asset..." oninput="acOnInput()" autocomplete="off">
+      </div>
+      <label for="acCampo">Buscar en</label>
+      <select id="acCampo" onchange="acSearch(true)"></select>
+      <span class="imei-stats" id="acStats"></span>
+    </div>
+    <div class="ac-filters">
+      <select id="acAccesorio" aria-label="Accesorio" onchange="acSearch(true)"></select>
+      <select id="acEstado" aria-label="Estado de instalación" onchange="acSearch(true)"></select>
+      <select id="acAplic" aria-label="Aplicabilidad" onchange="acSearch(true)"></select>
+      <select id="acPosicion" aria-label="Estado de posición" onchange="acSearch(true)"></select>
+      <button class="btn-maestro primary" id="acExportBtn" onclick="acExport()" disabled>⬇ Descargar Excel</button>
+    </div>
+    <div class="ac-export-msg" id="acExportMsg" role="status" aria-live="polite"></div>
+    <div class="eq-results" id="acResults"></div>
+    <div class="imei-pagination" id="acPagination" style="display:none"></div>
+  </div>
+</div><!-- /tab-acc -->
+
 <!-- ═══ TAB-ADMIN ═══ -->
 <div class="tab-pane" id="tab-admin">
   <div class="module-header">
@@ -2469,16 +2545,30 @@ td{padding:10px 16px}
         <button class="btn-maestro danger" id="maestroDelBtn-reno" onclick="maestroDelete('reno')" style="display:none">🗑 Eliminar</button>
       </div>
     </div>
-    <div class="maestro-card" id="maestroCard-acc">
+    <div class="maestro-card rn-admin" id="maestroCard-acc">
       <div class="maestro-card-hdr"><div class="maestro-card-ico" style="background:rgba(22,160,100,.1)">🔧</div>
-        <div><div class="maestro-card-title">Identificar Accesorios</div><div class="maestro-card-sub">Columnas: ID · Unidad · Accesorio · Estado</div></div></div>
-      <div class="maestro-status empty" id="maestroStatus-acc"><span class="maestro-status-dot"></span>Sin archivo cargado</div>
+        <div><div class="maestro-card-title">Identificar Accesorios</div><div class="maestro-card-sub">Reporte de dispositivos por unidad · 17 columnas · un registro por fila</div></div></div>
+      <div class="maestro-status empty" id="maestroStatus-acc"><span class="maestro-status-dot"></span>Sin versión publicada</div>
       <div class="maestro-meta" id="maestroMeta-acc"></div>
+      <div class="eq-slot" id="acSlot">
+        <div class="eq-slot-title">Reporte de dispositivos por unidad (Excel)</div>
+        <div class="eq-slot-cols">Se validan los 17 encabezados esperados (sin distinguir mayúsculas, acentos ni espacios). Se conservan todos los registros, incluidos los económicos repetidos.</div>
+        <div class="eq-slot-row"><span class="eq-slot-name" id="acSelName">Sin archivo seleccionado</span><span class="eq-state pending" id="acSelState">Pendiente</span></div>
+        <div class="eq-slot-recs" id="acSelRecs">—</div>
+        <button class="btn-maestro" onclick="acPick()">⬆ Seleccionar Excel</button>
+        <input type="file" accept=".xlsx,.xls" id="acInput" style="display:none" onchange="acFileSelected(event)">
+      </div>
+      <div class="eq-summary" id="acSummaryAdmin" style="display:none"></div>
+      <div class="rn-pend" id="acPendBox" style="display:none"></div>
+      <div class="imei-admin-msg" id="acAdminMsg" role="status" aria-live="polite"></div>
+      <div class="rn-diag" id="acDiagBox" style="display:none"><div class="eq-sum-title">Diagnóstico de la publicación</div><ul id="acDiag"></ul></div>
       <div class="maestro-actions">
-        <button class="btn-maestro primary" onclick="maestroUpload('acc')">⬆ Cargar archivo</button>
+        <button class="btn-maestro primary" id="acPublishBtn" onclick="acPublish()" disabled>⇪ Publicar versión</button>
+        <button class="btn-maestro ghost" id="acClearBtn" onclick="acClearSelection()" style="display:none">Limpiar selección</button>
+        <button class="btn-maestro ghost" id="acDiscardBtn" onclick="acDiscardPending()" style="display:none">Descartar carga interrumpida</button>
         <button class="btn-maestro danger" id="maestroDelBtn-acc" onclick="maestroDelete('acc')" style="display:none">🗑 Eliminar</button>
-        </div><!-- /maestro-actions -->
-      </div><!-- /maestroCard-acc -->
+      </div>
+    </div><!-- /maestroCard-acc -->
     </div><!-- /maestro-grid -->
 
     <div class="sec-lbl">Historial de Auditoría</div>
@@ -6052,12 +6142,14 @@ function homeOpenModule(module) {
     var tabId = module === 'uptime' ? 'tab-uptime'
               : module === 'imei'   ? 'tab-imei'
               : module === 'reno'   ? 'tab-reno'
+              : module === 'acc'    ? 'tab-acc'
               : 'tab-pos';
     var btn = document.querySelector('.tab-btn[data-tab="' + tabId + '"]');
     if (typeof switchTab === 'function') switchTab(tabId, btn);
     if (module === 'imei' && typeof imeiInit       === 'function') imeiInit();
     if (module === 'imei' && typeof imeiLoadCatalog === 'function') imeiLoadCatalog();
     if (module === 'reno' && typeof rnOpen === 'function') rnOpen();
+    if (module === 'acc'  && typeof acOpen === 'function') acOpen();
 
     // Update module header titles
     document.querySelectorAll('.module-title').forEach(function(el) {
@@ -6067,6 +6159,7 @@ function homeOpenModule(module) {
       if (pane.id === 'tab-uptime') el.textContent = 'Uptime Mensual';
       if (pane.id === 'tab-imei')   el.textContent = 'Identificación de Equipos e IMEI';
       if (pane.id === 'tab-reno')   el.textContent = 'Identificar renovaciones';
+      if (pane.id === 'tab-acc')    el.textContent = 'Identificar accesorios instalados';
     });
   }, 280);
 }
@@ -6475,7 +6568,7 @@ async function adminLoadState() {
     var mods = await db.maestros.toArray();
     var totalRecs = 0, loadedCount = 0, lastDate = null;
     mods.forEach(function(m) {
-      if (m.modulo === 'imei' || m.modulo === 'reno') return;   // IMEI y renovaciones: metadatos centrales en Supabase (abajo)
+      if (m.modulo === 'imei' || m.modulo === 'reno' || m.modulo === 'acc') return;   // IMEI, renovaciones y accesorios: metadatos centrales en Supabase (abajo)
       if (m.status === 'ok') {
         loadedCount++;
         totalRecs += (m.records || 0);
@@ -6497,6 +6590,13 @@ async function adminLoadState() {
       totalRecs += renoCentral.meta.records;
       var dr = new Date(renoCentral.meta.publishedAt);
       if (!lastDate || dr > lastDate) lastDate = dr;
+    }
+    var accCentral = await acAdminRefresh();
+    if (accCentral.meta) {
+      loadedCount += 1;
+      totalRecs += accCentral.meta.records;
+      var da = new Date(accCentral.meta.publishedAt);
+      if (!lastDate || da > lastDate) lastDate = da;
     }
     var s = document.getElementById('adminStatFiles');
     var r = document.getElementById('adminStatRecords');
@@ -6656,6 +6756,7 @@ async function saveMaestroData(modulo, rows, fileName) {
 async function maestroDelete(modulo) {
   if (modulo === 'imei') { await imeiAdminDelete(); return; }   // eliminación protegida en Supabase
   if (modulo === 'reno') { await rnAdminDelete(); return; }
+  if (modulo === 'acc')  { await acAdminDelete(); return; }
   if (!confirm('¿Eliminar el archivo maestro de este módulo? Los usuarios no podrán consultar datos hasta que cargues uno nuevo.')) return;
   try {
     var db = await adminDbReady();
@@ -8265,6 +8366,693 @@ async function rnAdminDelete(){
     rnAdminMsg('No se eliminó la versión. ' + rnErrorText(e), 'err');
   }
 }
+
+// ══════════════════════════════════════════════════════════════════
+// IDENTIFICAR ACCESORIOS INSTALADOS (Reporte de dispositivos por unidad · Supabase)
+// Fuente: Excel «Reporte de dispositivos por unidad.xlsx» (17 columnas, una fila por ID Asset).
+// Se publica completo en Supabase (migración 20261213_catalogo_accesorios.sql) con carga
+// reanudable; la consulta, los filtros, la paginación y la exportación se resuelven en el
+// servidor. La clasificación de estados (provisional) vive en una sola función del servidor:
+// public.posicion_uptime_accesorios_clasificar. Aquí solo se muestran sus resultados.
+// ══════════════════════════════════════════════════════════════════
+var AC = {
+  rpc: {
+    info:'posicion_uptime_accesorios_info', search:'posicion_uptime_accesorios_buscar', exportar:'posicion_uptime_accesorios_exportar',
+    begin:'posicion_uptime_accesorios_iniciar', append:'posicion_uptime_accesorios_agregar', progress:'posicion_uptime_accesorios_avance',
+    publish:'posicion_uptime_accesorios_publicar', discard:'posicion_uptime_accesorios_descartar', remove:'posicion_uptime_accesorios_eliminar'
+  },
+  pageSize: 20, debounceMs: 300, exportChunk: 5000,
+  upload: { maxChunk:200, minChunk:5, growAfter:5, maxRetries:8, delaysMs:[1000, 2000, 4000, 8000, 15000, 30000, 30000, 30000] },
+  campos: [['todos','Todos los campos'], ['cliente','Cliente'], ['id_cliente','ID cliente'], ['economico','Económico'], ['asset','ID Asset']],
+  // Accesorios: [clave del servidor, grupo, accesorio, variante, índice de columna]
+  accesorios: [
+    ['buzzer_md','Sensores','Buzzer','Main Device',5], ['buzzer_core','Sensores','Buzzer','Core',6],
+    ['paro_md','Sensores','Paro de motor','Main Device',8], ['paro_core','Sensores','Paro de motor','Core',9],
+    ['asistencia_md','Sensores','Asistencia','Main Device',10], ['asistencia_core','Sensores','Asistencia','Core',11],
+    ['panico_md','Sensores','Pánico','Main Device',12], ['panico_core','Sensores','Pánico','Core',13],
+    ['antitamper_md','Sensores','Antitamper','Main Device',14], ['antitamper_core','Sensores','Antitamper','Core',15],
+    ['voice_kit','Complementos','Voice Kit','',7], ['satelital','Complementos','Satelital','',16]
+  ],
+  estados: [['todos','Todos los estados'], ['instalado','Instalado'], ['no_instalado','No instalado'], ['desinstalado','Desinstalado'],
+            ['no_aplica','No aplica'], ['sin_identificar','Sin identificar / Por clasificar']],
+  aplicabilidades: [['todos','Toda aplicabilidad'], ['aplica','Aplica'], ['no_aplica','No aplica'], ['sin_informacion','Sin información']],
+  posiciones: [['todos','Toda posición'], ['habilitada','Posición habilitada'], ['deshabilitada','Posición deshabilitada'], ['sin_dato','Sin dato de posición']],
+  instLabel: { instalado:'Instalado', no_instalado:'No instalado', desinstalado:'Desinstalado', no_aplica:'No aplica',
+               sin_identificar:'Sin identificar', por_clasificar:'Por clasificar' },
+  aplLabel: { aplica:'Aplica', no_aplica:'No aplica', sin_informacion:'Sin información' },
+  posLabel: { habilitada:'Habilitada', deshabilitada:'Deshabilitada', sin_dato:'Sin dato' }
+};
+// Encabezados esperados (también los usa el Web Worker) y orden de los 12 accesorios en «clases».
+var AC_CORE_CFG = {
+  headers: ['id_cliente','nombre_cliente','unidad_econÓmico','id_asset','position_enabled','buzzer_sensor_main_device',
+    'buzzer_sensor_core','voice_kit_addon','paro_de_motor_sensor_main_device','paro_de_motor_sensor_core',
+    'asistencia_sensor_main_device','asistencia_sensor_core','pánico_sensor_main_device','pánico_sensor_core',
+    'antitamper_sensor_main_device','antitamper_sensor_core','satelital_addon'],
+  idCols: [0, 2, 3], chunk: 200, maxRecords: 300000, maxLen: 2000
+};
+
+// Núcleo puro (sin DOM): lectura y validación del Excel en un Web Worker (o en el hilo principal).
+function acCoreFactory(CFG){
+  function normHeader(s){
+    return String(s == null ? '' : s).normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+  }
+  // Texto original: enteros con formato General sin notación científica; el resto como lo muestra Excel.
+  function cellText(cell){
+    if (!cell || cell.t === 'z' || cell.t === 'e') return '';
+    if (cell.t === 'n') {
+      var general = !cell.z || cell.z === 'General';
+      if (general && Number.isInteger(cell.v) && Math.abs(cell.v) < 1e21) return String(cell.v);
+      if (cell.w != null) return String(cell.w);
+      return String(cell.v);
+    }
+    if (cell.t === 'b') return cell.w != null ? String(cell.w) : (cell.v ? 'TRUE' : 'FALSE');
+    if (cell.v == null) return cell.w != null ? String(cell.w) : '';
+    return cell.w != null && cell.t !== 's' ? String(cell.w) : String(cell.v);
+  }
+  function fmt(n){ return Number(n).toLocaleString('es-MX'); }
+  function validate(buf){
+    var res = { rows:[], skipped:0, errors:[], warnings:[], headers:[], sheets:0, clientes:0, repetidos:0, sinAsset:0, sinEconomico:0, posicion:{} };
+    var wb = XLSX.read(new Uint8Array(buf), { type:'array', cellDates:false, cellNF:true, dense:false });
+    res.sheets = (wb.SheetNames || []).length;
+    if (!res.sheets) { res.errors.push('El archivo no contiene hojas de cálculo.'); return res; }
+    if (res.sheets > 1) res.warnings.push('El archivo tiene ' + res.sheets + ' hojas; se usa la primera («' + wb.SheetNames[0] + '»).');
+    var ws = wb.Sheets[wb.SheetNames[0]];
+    if (!ws || !ws['!ref']) { res.errors.push('La hoja de cálculo está vacía.'); return res; }
+    var rg = XLSX.utils.decode_range(ws['!ref']), byName = {}, extra = [];
+    for (var c = rg.s.c; c <= rg.e.c; c++) {
+      var raw = cellText(ws[XLSX.utils.encode_cell({ r:rg.s.r, c:c })]), h = normHeader(raw);
+      if (!h) continue;
+      (byName[h] = byName[h] || []).push({ c:c, raw:raw });
+    }
+    var col = new Array(CFG.headers.length), missing = [], dup = [], known = {};
+    CFG.headers.forEach(function(name, i){
+      var k = normHeader(name), hits = byName[k] || []; known[k] = 1;
+      if (!hits.length) missing.push(name);
+      else if (hits.length > 1) dup.push(name);
+      else { col[i] = hits[0].c; res.headers[i] = String(hits[0].raw).trim() || name; }
+    });
+    Object.keys(byName).forEach(function(k){ if (!known[k]) byName[k].forEach(function(x){ extra.push(String(x.raw).trim()); }); });
+    if (missing.length) res.errors.push('Encabezados faltantes: ' + missing.join(', ') + '.');
+    if (dup.length) res.errors.push('Encabezados repetidos: ' + dup.join(', ') + '.');
+    if (extra.length) res.warnings.push('Columnas adicionales que no forman parte de los 17 campos esperados (no se publican): ' + extra.join(', ') + '.');
+    if (res.errors.length) return res;
+    var nf = CFG.headers.length, long = 0, lossy = {}, isId = {}, clientes = {}, combos = {};
+    CFG.idCols.forEach(function(i){ isId[i] = 1; });
+    for (var r = rg.s.r + 1; r <= rg.e.r; r++) {
+      var vals = new Array(nf), any = false;
+      for (var q = 0; q < nf; q++) {
+        var cell = ws[XLSX.utils.encode_cell({ r:r, c:col[q] })], v = cellText(cell);
+        vals[q] = v; if (v.trim()) any = true; if (v.length > CFG.maxLen) long++;
+        if (isId[q] && cell && cell.t === 'n' && isFinite(cell.v) && Math.abs(cell.v) >= 1e15) (lossy[q] = lossy[q] || []).push(r + 1);
+      }
+      if (!any) { res.skipped++; continue; }
+      res.rows.push(vals);
+      clientes[vals[0].trim()] = 1;
+      if (vals[2].trim()) { var k2 = vals[0].trim() + '\u0001' + vals[2].trim(); combos[k2] = (combos[k2] || 0) + 1; }   // sin económico: advertencia aparte
+      if (!vals[3].trim()) res.sinAsset++;
+      if (!vals[2].trim()) res.sinEconomico++;
+      var p = vals[4].trim().toLowerCase(); p = p === 'true' ? 'habilitada' : p === 'false' ? 'deshabilitada' : 'sin_dato';
+      res.posicion[p] = (res.posicion[p] || 0) + 1;
+    }
+    res.clientes = Object.keys(clientes).filter(Boolean).length;
+    res.repetidos = Object.keys(combos).filter(function(k){ return combos[k] > 1; }).length;
+    if (!res.rows.length) res.errors.push('El archivo no contiene registros.');
+    if (res.rows.length > CFG.maxRecords) res.errors.push('El archivo supera el máximo de ' + fmt(CFG.maxRecords) + ' registros.');
+    if (long) res.errors.push(fmt(long) + ' valores superan ' + fmt(CFG.maxLen) + ' caracteres.');
+    if (res.repetidos) res.warnings.push(fmt(res.repetidos) + ' combinaciones cliente-económico aparecen en más de un registro: se conservan todos los registros (cada fila del archivo es un registro).');
+    if (res.sinAsset) res.warnings.push(fmt(res.sinAsset) + ' registros no tienen ID Asset; se conservan.');
+    if (res.sinEconomico) res.warnings.push(fmt(res.sinEconomico) + ' registros no tienen económico; se conservan.');
+    if (res.posicion.sin_dato) res.warnings.push(fmt(res.posicion.sin_dato) + ' registros no indican «true» ni «false» en position_enabled; se muestran como «Sin dato».');
+    Object.keys(lossy).forEach(function(q){
+      var rowsL = lossy[q], ej = rowsL.slice(0, 5).join(', ') + (rowsL.length > 5 ? '…' : '');
+      res.warnings.push('«' + CFG.headers[q] + '»: ' + fmt(rowsL.length) + ' valores numéricos de más de 15 dígitos (filas ' + ej + '). Excel conserva solo 15 dígitos significativos; se publican como están en el archivo.');
+    });
+    return res;
+  }
+  function validatePacked(buf){
+    var res = validate(buf), out = { count:res.rows.length, packed:[] };
+    for (var i = 0; i < res.rows.length; i += CFG.chunk) out.packed.push(JSON.stringify(res.rows.slice(i, i + CFG.chunk)));
+    Object.keys(res).forEach(function(k){ if (k !== 'rows') out[k] = res[k]; });
+    return out;
+  }
+  function huella(res){
+    var cr = (typeof crypto !== 'undefined' && crypto.subtle) ? crypto : null;
+    if (!cr || !res || !res.packed || !res.packed.length || res.errors.length) return Promise.resolve(null);
+    var txt = JSON.stringify(res.headers) + '\n' + res.count + '\n' + res.packed.join('\n');
+    return cr.subtle.digest('SHA-256', new TextEncoder().encode(txt)).then(function(d){
+      return Array.prototype.map.call(new Uint8Array(d), function(b){ return (b < 16 ? '0' : '') + b.toString(16); }).join('');
+    }).catch(function(){ return null; });
+  }
+  return { normHeader:normHeader, cellText:cellText, validate:validate, validatePacked:validatePacked, huella:huella };
+}
+var ACC = acCoreFactory(AC_CORE_CFG);
+
+// ── Web Workers: lectura del Excel y generación del XLSX de exportación ──
+var _acWorker = null, _acWorkerOff = false, _acWorkerSeq = 0, _acWorkerCbs = {};
+function acWorkerGet(){
+  if (_acWorkerOff || window.__AC_NO_WORKER || typeof Worker === 'undefined' || typeof Blob === 'undefined') return null;
+  if (_acWorker) return _acWorker;
+  try {
+    var src = 'var XLSX_OK=false;var C=(' + acCoreFactory.toString() + ')(' + JSON.stringify(AC_CORE_CFG) + ');' +
+      'var X=(' + acXlsxBuild.toString() + ');' +
+      'self.onmessage=function(e){var d=e.data;try{' +
+      'if(!XLSX_OK){try{importScripts(d.xlsxUrl);XLSX_OK=true;}catch(ie){postMessage({id:d.id,ok:false,fallback:true,error:String(ie&&ie.message||ie)});return;}}' +
+      'if(d.op==="validate"){var r=C.validatePacked(d.buf);C.huella(r).then(function(h){r.huella=h;postMessage({id:d.id,ok:true,res:r});});}' +
+      'else if(d.op==="xlsx"){var b=X(d.data);postMessage({id:d.id,ok:true,res:b},[b]);}' +
+      '}catch(err){postMessage({id:d.id,ok:false,error:String(err&&err.message||err)});}};';
+    var w = new Worker(URL.createObjectURL(new Blob([src], { type:'text/javascript' })));
+    w.onmessage = function(e){
+      var d = e.data, cb = _acWorkerCbs[d.id]; if (!cb) return; delete _acWorkerCbs[d.id];
+      if (d.ok) cb.resolve(d.res); else cb.reject({ fallback: !!d.fallback, message: d.error });
+    };
+    w.onerror = function(ev){
+      if (ev && ev.preventDefault) ev.preventDefault();
+      _acWorkerOff = true; try { w.terminate(); } catch (_) {}
+      _acWorker = null;
+      Object.keys(_acWorkerCbs).forEach(function(id){ var cb = _acWorkerCbs[id]; delete _acWorkerCbs[id]; cb.reject({ fallback:true, message:'worker' }); });
+    };
+    _acWorker = w;
+    return w;
+  } catch (e) { _acWorkerOff = true; return null; }
+}
+function acWorkerRun(op, payload, transfer){
+  var w = acWorkerGet();
+  if (!w) return Promise.reject({ fallback:true, message:'sin worker' });
+  return new Promise(function(resolve, reject){
+    var id = ++_acWorkerSeq; _acWorkerCbs[id] = { resolve:resolve, reject:reject };
+    payload.id = id; payload.op = op; payload.xlsxUrl = rnXlsxUrl();
+    w.postMessage(payload, transfer || []);
+  });
+}
+async function acValidateFile(buf){
+  var main = async function(b){ await rnSleep(0); var r = ACC.validatePacked(b); r.huella = await ACC.huella(r); return r; };
+  var copy = buf.slice(0);
+  try { return await acWorkerRun('validate', { buf:buf }, [buf]); }
+  catch (e) { if (e && e.fallback) return main(copy); throw new Error(e && e.message || String(e)); }
+}
+// Libro de exportación (se ejecuta en el Web Worker; no usa el DOM). data: { resultados, detalle, resumen } (arreglos de filas).
+function acXlsxBuild(data){
+  var wb = XLSX.utils.book_new();
+  var add = function(name, rows, widths){
+    var ws = XLSX.utils.aoa_to_sheet(rows);
+    if (widths) ws['!cols'] = widths.map(function(w){ return { wch:w }; });
+    ws['!autofilter'] = rows.length > 1 && rows[0].length > 1 ? { ref: XLSX.utils.encode_range({ s:{ r:0, c:0 }, e:{ r:rows.length - 1, c:rows[0].length - 1 } }) } : undefined;
+    if (!ws['!autofilter']) delete ws['!autofilter'];
+    XLSX.utils.book_append_sheet(wb, ws, name);
+  };
+  add('Resultados', data.resultados, data.resultados[0].map(function(h, i){ return i < 6 ? [10, 34, 14, 12, 16, 14][i] : 22; }));
+  add('Detalle técnico', data.detalle, data.detalle[0].map(function(h, i){ return i === 0 ? 10 : i === 2 ? 34 : 26; }));
+  add('Resumen', data.resumen, [34, 70]);
+  var out = XLSX.write(wb, { type:'array', bookType:'xlsx', compression:true });
+  return out instanceof ArrayBuffer ? out : out.buffer;
+}
+
+function acErrorText(err){
+  var m = String((err && (err.message || err.details)) || err || '');
+  var c = String((err && err.code) || '');
+  if (/PU_NOT_AUTHORIZED/.test(m)) return 'Tu cuenta no tiene permisos para esta operación.';
+  if (/PU_ACCESORIOS_INCOMPLETE/.test(m)) return 'La publicación no se completó (faltan registros). Se conservó la versión anterior.';
+  if (/PU_ACCESORIOS_ROW_MISMATCH/.test(m)) return 'Supabase ya tiene esas filas con otro contenido: el archivo seleccionado no coincide con la carga interrumpida. Descarta la carga interrumpida o selecciona el mismo archivo.';
+  if (/PU_ACCESORIOS_INVALID_ROWS/.test(m)) return 'Supabase rechazó registros del archivo. Se conservó la versión anterior.';
+  if (/PU_ACCESORIOS_INVALID_UPLOAD/.test(m)) return 'Los datos de la carga no son válidos (nombre del archivo, registros o encabezados).';
+  if (/PU_ACCESORIOS_UPLOAD_NOT_FOUND/.test(m)) return 'La carga en curso ya no está disponible. Se conservó la versión anterior.';
+  if (/PU_ACCESORIOS_INVALID_QUERY/.test(m)) return 'La búsqueda no es válida. Revisa el texto (máximo 200 caracteres).';
+  if (c === 'PGRST202' || c === 'PGRST205' || c === '42P01' || c === '42883' || /Could not find the (function|table)/i.test(m))
+    return 'Identificar accesorios instalados no está instalado en Supabase. Ejecuta la migración 20261213_catalogo_accesorios.sql.';
+  if (c === '42501' || /permission denied/i.test(m)) return 'Sin permiso para consultar la información. Inicia sesión con una cuenta autorizada.';
+  if (c === '57014' || /statement timeout|canceling statement/i.test(m)) return 'Supabase tardó demasiado en responder. Inténtalo de nuevo.';
+  if (/fetch|network|Failed/i.test(m)) return 'No se pudo conectar con Supabase. Verifica tu conexión e inténtalo de nuevo.';
+  return 'Error: ' + (m || 'desconocido') + '.';
+}
+function acMetaFrom(r){
+  if (!r) return null;
+  return { loteId:r.lote_id, file:r.archivo, records:Number(r.registros) || 0, clientes:Number(r.clientes) || 0,
+           habilitada:Number(r.pos_habilitada) || 0, deshabilitada:Number(r.pos_deshabilitada) || 0,
+           headers:r.encabezados || [], publishedAt:r.publicado_en, publishedBy:r.publicado_por || '' };
+}
+async function acInfo(){
+  var r = await authClient().rpc(AC.rpc.info);
+  if (r.error) throw r.error;
+  return acMetaFrom(Array.isArray(r.data) ? r.data[0] : r.data);
+}
+
+// ══ Módulo de consulta ══
+var _ac = { q:'', campo:'todos', accesorio:'todos', estado:'todos', aplic:'todos', posicion:'todos', page:1, seq:0, timer:null, data:null, meta:null, exporting:false };
+function acFillSelect(id, opts){
+  var el = document.getElementById(id);
+  if (el && !el.options.length) opts.forEach(function(o){ var x = document.createElement('option'); x.value = o[0]; x.textContent = o[1]; el.appendChild(x); });
+}
+function acInit(){
+  acFillSelect('acCampo', AC.campos);
+  acFillSelect('acAccesorio', [['todos','Todos los accesorios']].concat(AC.accesorios.map(function(a){ return [a[0], a[2] + (a[3] ? ' · ' + a[3] : '')]; })));
+  acFillSelect('acEstado', AC.estados);
+  acFillSelect('acAplic', AC.aplicabilidades);
+  acFillSelect('acPosicion', AC.posiciones);
+}
+function acShow(which, msg){
+  var dash = document.getElementById('acDash'), nb = document.getElementById('acNoData'), eb = document.getElementById('acErrBox');
+  if (dash) dash.style.display = which === 'dash' ? '' : 'none';
+  if (nb) nb.style.display = which === 'empty' ? '' : 'none';
+  if (eb) { eb.style.display = which === 'error' ? 'flex' : 'none'; var em = document.getElementById('acErrMsg'); if (em) em.textContent = msg || ''; }
+}
+async function acOpen(){
+  acInit();
+  var info = document.getElementById('acFileInfo');
+  if (info) info.textContent = 'Consultando la versión publicada...';
+  try { _ac.meta = await acInfo(); }
+  catch (e) { console.error('[Accesorios] Info:', e); _ac.meta = null; if (info) info.textContent = '—'; acShow('error', acErrorText(e)); return; }
+  if (!_ac.meta) { if (info) info.textContent = 'Sin versión publicada'; acShow('empty'); return; }
+  if (info) info.textContent = _ac.meta.file + ' · ' + rnFmtN(_ac.meta.records) + ' registros · publicada ' + imeiFmtDate(_ac.meta.publishedAt) + ' por ' + (_ac.meta.publishedBy || '—');
+  acShow('dash');
+  acSearch(true);
+}
+function acOnInput(){ clearTimeout(_ac.timer); _ac.timer = setTimeout(function(){ acSearch(true); }, AC.debounceMs); }
+function acGoPage(p){ _ac.page = p; acSearch(false); var top = document.getElementById('acDash'); if (top && top.scrollIntoView) top.scrollIntoView({ block:'start' }); }
+function acReadFilters(){
+  var v = function(id, d){ var e = document.getElementById(id); return e ? (e.value || d) : d; };
+  _ac.q = v('acSearch', '').slice(0, 200); _ac.campo = v('acCampo', 'todos'); _ac.accesorio = v('acAccesorio', 'todos');
+  _ac.estado = v('acEstado', 'todos'); _ac.aplic = v('acAplic', 'todos'); _ac.posicion = v('acPosicion', 'todos');
+}
+function acParams(){
+  return { p_texto:_ac.q, p_campo:_ac.campo, p_accesorio:_ac.accesorio, p_estado:_ac.estado, p_aplicabilidad:_ac.aplic, p_posicion:_ac.posicion };
+}
+async function acSearch(resetPage){
+  clearTimeout(_ac.timer);
+  acReadFilters();
+  if (resetPage) _ac.page = 1;
+  var seq = ++_ac.seq, stats = document.getElementById('acStats');
+  if (stats) stats.textContent = 'Buscando...';
+  var p = acParams(); p.p_pagina = _ac.page; p.p_por_pagina = AC.pageSize;
+  var r;
+  try { r = await authClient().rpc(AC.rpc.search, p); } catch (e) { r = { error:e }; }
+  if (seq !== _ac.seq) return;                         // respuesta de una búsqueda anterior
+  if (r.error) { console.error('[Accesorios] Búsqueda:', r.error); if (stats) stats.textContent = ''; acShow('error', acErrorText(r.error)); return; }
+  var d = r.data || {};
+  if (!d.publicado) { _ac.meta = null; acShow('empty'); return; }
+  acShow('dash');
+  _ac.data = d;
+  acRenderResults();
+}
+function acBadge(par){
+  var ap = par && par[0] || 'sin_informacion', inst = par && par[1] || 'por_clasificar';
+  return '<span class="ac-b ' + inst + '">' + rnEsc(AC.instLabel[inst] || inst) + '</span><span class="ac-apl">' + rnEsc(AC.aplLabel[ap] || ap) + '</span>';
+}
+function acVal(c, i, hl){
+  var v = c[i];
+  if (v == null || !String(v).trim()) return '<span class="eq-none">—</span>';
+  return hl ? rnHl(v, _ac.q) : rnEsc(v);
+}
+function acCard(rec, n){
+  var c = rec.campos || [], cls = rec.clases || [], hit = {}, qOn = !!rnNorm(_ac.q), H = AC_CORE_CFG.headers;
+  (rec.coincide || []).forEach(function(i){ hit[i] = 1; });
+  var pos = String(c[4] || '').trim().toLowerCase(), posK = pos === 'true' ? 'habilitada' : pos === 'false' ? 'deshabilitada' : 'sin_dato';
+  var f = function(label, i){ return '<div class="eq-f"><div class="eq-f-h">' + label + '</div><div class="eq-f-v' + (c[i] && String(c[i]).trim() ? '' : ' eq-none') + '">' + acVal(c, i, qOn && hit[i]) + '</div></div>'; };
+  var nameHtml = c[1] && String(c[1]).trim() ? acVal(c, 1, qOn && hit[1]) : 'Cliente sin nombre';
+  var h = '<article class="eq-res ac-res" data-fila="' + rnEsc(rec.fila) + '">' +
+    '<div class="eq-res-n">Resultado ' + rnFmtN(n) + '</div>' +
+    '<div class="eq-client' + (c[1] && String(c[1]).trim() ? '' : ' eq-none') + '">' + nameHtml + '</div>' +
+    '<div class="eq-grid">' + f('ID cliente', 0) + f('Económico', 2) + f('ID Asset', 3) +
+      '<div class="eq-f"><div class="eq-f-h">Estado de posición</div><div class="eq-f-v"><span class="ac-pos ' + posK + '">' + AC.posLabel[posK] + '</span></div></div></div>';
+  if (qOn && rec.coincide && rec.coincide.length) {
+    var nm = { 0:'ID cliente', 1:'Cliente', 2:'Económico', 3:'ID Asset' };
+    h += '<div class="rn-match">Coincidencia en: ' + rec.coincide.map(function(i){ return '<b>' + nm[i] + '</b>'; }).join(', ') + '</div>';
+  }
+  var byGroup = { Sensores:{}, Complementos:{} }, k = 0;
+  AC.accesorios.forEach(function(a){ var g = byGroup[a[1]]; (g[a[2]] = g[a[2]] || []).push({ v:a[3], par:cls[a[4] - 5], idx:a[4] }); });
+  ['Sensores', 'Complementos'].forEach(function(gn){
+    h += '<div class="eq-div"></div><div class="ac-grp">' + gn + '</div><div class="ac-tab">';
+    Object.keys(byGroup[gn]).forEach(function(acc){
+      h += '<div class="ac-row"><div class="ac-name">' + rnEsc(acc) + '</div><div class="ac-vals">' + byGroup[gn][acc].map(function(x){
+        return '<div class="ac-cell" title="' + rnEsc(H[x.idx] + ': ' + (c[x.idx] || '(vacío)')) + '">' + (x.v ? '<span class="ac-v">' + x.v + '</span>' : '') + acBadge(x.par) + '</div>';
+      }).join('') + '</div></div>';
+      k++;
+    });
+    h += '</div>';
+  });
+  h += '<details class="rn-sec ac-orig"><summary>Valores originales del Excel <small>(17 campos)</small></summary><dl>' +
+    H.map(function(name, i){ return '<dt>' + rnEsc((_ac.meta && _ac.meta.headers[i]) || name) + '</dt><dd>' + acVal(c, i, false) + '</dd>'; }).join('') + '</dl></details>';
+  return h + '</article>';
+}
+function acRenderResults(){
+  var d = _ac.data || {}, box = document.getElementById('acResults'), stats = document.getElementById('acStats');
+  var kp = [['Total de registros', d.total], ['Clientes identificados', d.clientes], ['Unidades con posición habilitada', d.pos_habilitada], ['Unidades con posición deshabilitada', d.pos_deshabilitada]];
+  var kb = document.getElementById('acKpis');
+  if (kb) kb.innerHTML = kp.map(function(x, i){ return '<div class="ac-kpi k' + i + '"><b>' + rnFmtN(x[1]) + '</b><span>' + x[0] + '</span></div>'; }).join('') +
+    (Number(d.pos_sin_dato) ? '<div class="ac-kpi-note">' + rnFmtN(d.pos_sin_dato) + (Number(d.pos_sin_dato) === 1 ? ' registro' : ' registros') + ' sin dato de posición (position_enabled vacío o distinto de true/false).</div>' : '');
+  var rows = d.registros || [], total = Number(d.total) || 0, pages = Math.max(1, Math.ceil(total / AC.pageSize));
+  if (_ac.page > pages && total) { _ac.page = pages; acSearch(false); return; }
+  var from = total ? (_ac.page - 1) * AC.pageSize + 1 : 0, to = Math.min(total, _ac.page * AC.pageSize);
+  if (stats) stats.textContent = total ? 'Mostrando ' + rnFmtN(from) + '–' + rnFmtN(to) + ' de ' + rnFmtN(total) : '';
+  var exp = document.getElementById('acExportBtn'); if (exp) exp.disabled = !total || _ac.exporting;
+  box.innerHTML = rows.length ? rows.map(function(rec, k){ return acCard(rec, from + k); }).join('')
+    : '<div class="eq-noresults">No se encontraron registros con esa búsqueda y esos filtros.</div>';
+  var pag = document.getElementById('acPagination'); if (!pag) return;
+  if (total <= AC.pageSize) { pag.innerHTML = ''; pag.style.display = 'none'; return; }
+  pag.style.display = '';
+  var p = _ac.page, list = [], addp = function(n){ if (list.indexOf(n) < 0 && n >= 1 && n <= pages) list.push(n); };
+  addp(1); for (var q = p - 2; q <= p + 2; q++) addp(q); addp(pages); list.sort(function(a, b){ return a - b; });
+  var btns = '<button class="imei-page-btn" ' + (p <= 1 ? 'disabled' : '') + ' onclick="acGoPage(' + (p - 1) + ')">‹</button>', last = 0;
+  list.forEach(function(n){
+    if (n - last > 1) btns += '<span class="imei-page-info">…</span>';
+    btns += '<button class="imei-page-btn' + (n === p ? ' active' : '') + '" onclick="acGoPage(' + n + ')">' + rnFmtN(n) + '</button>'; last = n;
+  });
+  btns += '<button class="imei-page-btn" ' + (p >= pages ? 'disabled' : '') + ' onclick="acGoPage(' + (p + 1) + ')">›</button>';
+  pag.innerHTML = '<span class="imei-page-info">Página ' + rnFmtN(p) + ' de ' + rnFmtN(pages) + ' · 20 por página</span><div class="imei-page-btns">' + btns + '</div>';
+}
+
+// ── Exportación a Excel: todos los registros que cumplen los filtros activos, por bloques ──
+function acExportMsg(t, kind){ var el = document.getElementById('acExportMsg'); if (!el) return; el.textContent = t || ''; el.className = 'ac-export-msg' + (t ? ' show ' + (kind || 'info') : ''); }
+function acLabelOf(list, v){ var x = list.filter(function(o){ return o[0] === v; })[0]; return x ? x[1] : v; }
+async function acExport(){
+  if (_ac.exporting || !_ac.data || !Number(_ac.data.total)) return;
+  _ac.exporting = true;
+  var btn = document.getElementById('acExportBtn'); if (btn) btn.disabled = true;
+  var params = acParams(), esperado = Number(_ac.data.total), meta = _ac.meta || {}, t0 = performance.now();
+  var filtros = { q:_ac.q, campo:_ac.campo, accesorio:_ac.accesorio, estado:_ac.estado, aplic:_ac.aplic, posicion:_ac.posicion };
+  var H = AC_CORE_CFG.headers, hdrs = (meta.headers && meta.headers.length === 17) ? meta.headers : H;
+  var resultados = [['Fila del archivo', 'ID cliente', 'Nombre del cliente', 'Económico', 'ID Asset', 'Estado de posición']
+    .concat([].concat.apply([], AC.accesorios.map(function(a){ var n = a[2] + (a[3] ? ' · ' + a[3] : ''); return [n + ' – Instalación', n + ' – Aplicabilidad']; })))];
+  var detalle = [['Fila del archivo'].concat(hdrs)];
+  try {
+    var d = 0, lote = null, cnt = 0;
+    while (true) {
+      var p = Object.assign({}, params, { p_despues_de:d, p_limite:AC.exportChunk }), r = null;
+      for (var t = 0; ; t++) {
+        try { r = await authClient().rpc(AC.rpc.exportar, p); } catch (ne) { r = { error:ne }; }
+        if (!r.error || !rnIsRetryable(r.error) || t >= 3) break;
+        acExportMsg('Reintentando la descarga del bloque (' + (t + 1) + ')...', 'info'); await rnSleep(AC.upload.delaysMs[t]);
+      }
+      if (r.error) throw r.error;
+      var x = r.data || {};
+      if (!x.publicado) throw { message:'La versión publicada ya no está disponible.' };
+      if (lote && x.lote_id !== lote) throw { message:'La versión publicada cambió durante la exportación. Vuelve a exportar.' };
+      lote = x.lote_id;
+      var regs = x.registros || [];
+      if (!regs.length) break;
+      regs.forEach(function(rec){
+        var c = rec.campos, cl = rec.clases || [], pos = String(c[4] || '').trim().toLowerCase();
+        var row = [rec.fila, c[0], c[1], c[2], c[3], AC.posLabel[pos === 'true' ? 'habilitada' : pos === 'false' ? 'deshabilitada' : 'sin_dato']];
+        AC.accesorios.forEach(function(a){ var par = cl[a[4] - 5] || []; row.push(AC.instLabel[par[1]] || par[1] || '', AC.aplLabel[par[0]] || par[0] || ''); });
+        resultados.push(row);
+        detalle.push([rec.fila].concat(c));
+      });
+      cnt += regs.length; d = Number(x.ultima_fila);
+      acExportMsg('Descargando registros: ' + rnFmtN(cnt) + ' / ' + rnFmtN(esperado) + ' (' + (cnt / esperado * 100).toFixed(0) + ' %)', 'info');
+      if (regs.length < AC.exportChunk) break;
+    }
+    if (cnt !== esperado) throw { message:'Se obtuvieron ' + rnFmtN(cnt) + ' registros y la búsqueda indica ' + rnFmtN(esperado) + '. La versión pudo cambiar; vuelve a exportar.' };
+    var ahora = new Date();
+    var resumen = [['Reporte', 'Identificar accesorios instalados'],
+      ['Fecha de exportación', ahora.toLocaleString('es-MX')],
+      ['Registros exportados', cnt],
+      ['Archivo publicado', meta.file || '—'],
+      ['Publicado', (meta.publishedAt ? imeiFmtDate(meta.publishedAt) : '—') + (meta.publishedBy ? ' · ' + meta.publishedBy : '')],
+      ['Filtro · Texto', filtros.q || '(sin texto)'],
+      ['Filtro · Buscar en', acLabelOf(AC.campos, filtros.campo)],
+      ['Filtro · Accesorio', filtros.accesorio === 'todos' ? 'Todos los accesorios' : acLabelOf(AC.accesorios.map(function(a){ return [a[0], a[2] + (a[3] ? ' · ' + a[3] : '')]; }), filtros.accesorio)],
+      ['Filtro · Estado de instalación', acLabelOf(AC.estados, filtros.estado)],
+      ['Filtro · Aplicabilidad', acLabelOf(AC.aplicabilidades, filtros.aplic)],
+      ['Filtro · Posición', acLabelOf(AC.posiciones, filtros.posicion)],
+      ['Hojas', 'Resultados: etiquetas comprensibles. Detalle técnico: valores originales del Excel (17 campos).'],
+      ['Nota', 'Clasificación de estados provisional: se basa en la descripción final de cada valor (Instalado, No instalado, Desinstalado, No aplica); «NOT FOUND SENSOR/ADDON» = Sin información / Sin identificar; vacíos o desconocidos = Sin información / Por clasificar. Los códigos (S1, S2, E2, E3, E4…) y el status no se interpretan.']];
+    acExportMsg('Generando el archivo Excel con ' + rnFmtN(cnt) + ' registros...', 'info');
+    var data = { resultados:resultados, detalle:detalle, resumen:resumen }, buf;
+    try { buf = await acWorkerRun('xlsx', { data:data }); }
+    catch (we) { if (!(we && we.fallback)) throw we; await rnSleep(0); buf = acXlsxBuild(data); }
+    var name = 'Accesorios_instalados_' + ahora.getFullYear() + rnPad(ahora.getMonth() + 1) + rnPad(ahora.getDate()) + '_' + rnPad(ahora.getHours()) + rnPad(ahora.getMinutes()) + '.xlsx';
+    var blob = new Blob([buf], { type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    window.__acLastExport = { name:name, size:blob.size, registros:cnt, filtros:filtros };
+    var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click();
+    setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+    acExportMsg('Excel descargado: ' + name + ' · ' + rnFmtN(cnt) + ' registros · ' + rnFmtN(Math.round((performance.now() - t0) / 1000)) + ' s.', 'ok');
+  } catch (e) {
+    console.error('[Accesorios] Exportación:', e);
+    acExportMsg('No se generó el Excel. ' + acErrorText(e), 'err');
+  } finally {
+    _ac.exporting = false; if (btn) btn.disabled = !(_ac.data && Number(_ac.data.total));
+  }
+}
+
+// ══ Panel de Administrador: tarjeta «Identificar Accesorios» (carga reanudable) ══
+var _acSel = null, _acSelSeq = 0, _acBusy = false, _acPend = null, _acDiag = [];
+function acAdminMsg(text, kind){ var el = document.getElementById('acAdminMsg'); if (!el) return; el.textContent = text || ''; el.className = 'imei-admin-msg' + (text ? ' show ' + (kind || 'info') : ''); }
+function acPick(){ if (_acBusy) return; var i = document.getElementById('acInput'); if (i) i.click(); }
+function acSelValid(s){ return !!(s && s.status === 'done' && !s.errors.length && s.count > 0); }
+async function acFileSelected(event){
+  var file = event.target.files[0]; event.target.value = '';
+  if (!file || _acBusy) return;
+  acAdminMsg('');
+  var seq = ++_acSelSeq;
+  _acSel = { name:file.name, status:'validating', count:0, packed:[], errors:[], warnings:[] };
+  acRenderAdmin();
+  var sel = { name:file.name, status:'done', count:0, packed:[], errors:[], warnings:[], headers:[], skipped:0 };
+  var ext = file.name.split('.').pop().toLowerCase();
+  if (ext !== 'xlsx' && ext !== 'xls') sel.errors.push('Formato no compatible. Usa .xlsx o .xls.');
+  else {
+    try {
+      if (typeof XLSX === 'undefined') throw new Error('Librería XLSX no disponible.');
+      var r = await acValidateFile(await file.arrayBuffer());
+      Object.keys(r).forEach(function(k){ sel[k] = r[k]; });
+      sel.status = 'done';
+    } catch (e) { console.error('[Accesorios] Validación:', e); sel.errors = ['No se pudo leer o validar el archivo: ' + (e && e.message || e) + '.']; }
+  }
+  if (seq !== _acSelSeq) return;
+  _acSel = sel;
+  acRenderAdmin();
+}
+function acClearSelection(){ if (_acBusy) return; _acSelSeq++; _acSel = null; acAdminMsg(''); acRenderAdmin(); }
+function acPendMatches(p, s){ return !!(p && s && acSelValid(s) && p.huella && s.huella && p.huella === s.huella && p.file === s.name && p.records === s.count); }
+function acRenderAdmin(){
+  var s = _acSel, name = document.getElementById('acSelName'), state = document.getElementById('acSelState'),
+      recs = document.getElementById('acSelRecs'), box = document.getElementById('acSummaryAdmin'),
+      btn = document.getElementById('acPublishBtn'), clr = document.getElementById('acClearBtn');
+  if (btn) { btn.disabled = !acSelValid(s) || _acBusy; btn.textContent = acPendMatches(_acPend, s) ? '⇪ Reanudar publicación' : '⇪ Publicar versión'; }
+  if (clr) clr.style.display = s && !_acBusy ? '' : 'none';
+  acRenderPending();
+  if (!name) return;
+  if (!s) {
+    name.textContent = 'Sin archivo seleccionado'; recs.textContent = '—'; state.className = 'eq-state pending'; state.textContent = 'Pendiente';
+    if (box) { box.innerHTML = ''; box.style.display = 'none'; }
+    return;
+  }
+  name.textContent = s.name;
+  if (s.status === 'validating') { recs.textContent = 'Leyendo y validando...'; state.className = 'eq-state pending'; state.textContent = 'Validando...'; }
+  else { recs.textContent = rnFmtN(s.count) + ' registros'; var ok = acSelValid(s); state.className = 'eq-state ' + (ok ? 'ok' : 'err'); state.textContent = ok ? 'Válido' : 'No válido'; }
+  if (!box) return;
+  var html = '', head = 'Archivo (' + rnEsc(s.name) + '): ';
+  try {
+    if (s.status === 'validating') html += '<li class="pend">' + head + 'Validando...</li>';
+    else {
+      var ok2 = acSelValid(s);
+      html += '<li class="' + (ok2 ? 'ok' : 'err') + '">' + head + (ok2 ? 'Válido' : 'No válido') + ' · ' + rnFmtN(s.count) + ' registros' + (s.skipped ? ' · ' + rnFmtN(s.skipped) + ' filas vacías omitidas' : '') + '.</li>';
+      if (!s.errors.length) {
+        html += '<li class="info">Encabezados: los 17 campos esperados.</li>';
+        html += '<li class="info">Clientes identificados: ' + rnFmtN(s.clientes) + '.</li>';
+        html += '<li class="info">Posición: ' + rnFmtN((s.posicion || {}).habilitada || 0) + ' habilitada · ' + rnFmtN((s.posicion || {}).deshabilitada || 0) + ' deshabilitada.</li>';
+      }
+      s.errors.forEach(function(e){ html += '<li class="err">Error: ' + rnEsc(e) + '</li>'; });
+      s.warnings.forEach(function(w){ html += '<li class="warn">Advertencia: ' + rnEsc(w) + '</li>'; });
+      if (!ok2) html += '<li class="err">Corrige el archivo para poder publicar.</li>';
+    }
+  } catch (e) { html += '<li class="err">No se pudo generar el resumen de validación: ' + rnEsc(e && e.message || e) + '</li>'; }
+  box.innerHTML = '<div class="eq-sum-title">Resumen de validación</div><ul>' + html + '</ul>';
+  box.style.display = '';
+}
+function acDiagAdd(kind, text){
+  _acDiag.push({ t:new Date(), kind:kind, text:text }); if (_acDiag.length > 15) _acDiag.shift();
+  (kind === 'err' ? console.error : kind === 'warn' ? console.warn : console.info)('[Accesorios] ' + text);
+  var box = document.getElementById('acDiagBox'), ul = document.getElementById('acDiag'); if (!box || !ul) return;
+  box.style.display = _acDiag.length ? '' : 'none';
+  ul.innerHTML = _acDiag.map(function(d){ return '<li class="' + d.kind + '"><span>' + d.t.toLocaleTimeString('es-MX', { hour:'2-digit', minute:'2-digit', second:'2-digit' }) + '</span> ' + rnEsc(d.text) + '</li>'; }).join('');
+  ul.scrollTop = ul.scrollHeight;
+}
+function acDiagReset(){ _acDiag = []; var box = document.getElementById('acDiagBox'); if (box) { box.style.display = 'none'; document.getElementById('acDiag').innerHTML = ''; } }
+function acRenderPending(){
+  var box = document.getElementById('acPendBox'), dis = document.getElementById('acDiscardBtn'), p = _acPend; if (!box) return;
+  if (!p || _acBusy) { box.style.display = 'none'; box.innerHTML = ''; if (dis) dis.style.display = p && !_acBusy ? '' : 'none'; return; }
+  var pct = p.records ? (p.cargados / p.records * 100) : 0, match = acPendMatches(p, _acSel);
+  var how = !p.huella ? 'No se puede reanudar (sin huella del archivo); al publicar se reemplazará.'
+    : match ? 'El archivo seleccionado coincide: pulsa «Reanudar publicación» para continuar desde el registro ' + rnFmtN(p.pendiente || p.records) + ' sin volver a enviar los guardados.'
+    : 'Para reanudarla, selecciona el mismo archivo («' + p.file + '») y pulsa «Reanudar publicación». Si publicas otro archivo, esta carga se reemplazará.';
+  box.innerHTML = '<div class="rn-pend-t">Carga interrumpida en Supabase (se puede reanudar)</div>' +
+    '<div>«' + rnEsc(p.file) + '» · <b>' + rnFmtN(p.cargados) + ' de ' + rnFmtN(p.records) + '</b> registros guardados (' + pct.toFixed(1) + ' %) · última actividad ' + imeiFmtDate(p.updatedAt) + '</div>' +
+    '<div class="rn-pend-h">' + rnEsc(how) + ' La versión publicada no cambia hasta completar la carga.</div>';
+  box.style.display = ''; if (dis) dis.style.display = '';
+}
+function acRenderPublished(meta, failed){
+  var st = document.getElementById('maestroStatus-acc'), mt = document.getElementById('maestroMeta-acc'), del = document.getElementById('maestroDelBtn-acc');
+  if (!st) return;
+  if (failed) {
+    st.className = 'maestro-status err'; st.innerHTML = '<span class="maestro-status-dot"></span>No se pudo consultar la versión publicada';
+    mt.innerHTML = '<div class="maestro-meta-item" style="grid-column:1/-1"><strong>' + rnEsc(acErrorText(failed)) + '</strong></div>';
+    if (del) del.style.display = 'none'; return;
+  }
+  if (!meta) { st.className = 'maestro-status empty'; st.innerHTML = '<span class="maestro-status-dot"></span>Sin versión publicada'; mt.innerHTML = ''; if (del) del.style.display = 'none'; return; }
+  st.className = 'maestro-status ok'; st.innerHTML = '<span class="maestro-status-dot"></span>Versión publicada';
+  mt.innerHTML =
+    '<div class="maestro-meta-item"><strong>' + rnEsc(meta.file) + '</strong>Archivo</div>' +
+    '<div class="maestro-meta-item"><strong>' + rnFmtN(meta.records) + '</strong>Registros</div>' +
+    '<div class="maestro-meta-item"><strong>' + rnFmtN(meta.clientes) + '</strong>Clientes</div>' +
+    '<div class="maestro-meta-item"><strong>' + imeiFmtDate(meta.publishedAt) + '</strong>Publicación</div>' +
+    '<div class="maestro-meta-item"><strong>' + rnEsc(meta.publishedBy || '—') + '</strong>Usuario</div>';
+  if (del) del.style.display = '';
+}
+function acAvanceFrom(r){
+  if (!r) return null;
+  return { loteId:r.lote_id, file:r.archivo, records:Number(r.registros) || 0, huella:r.huella || null, createdAt:r.creado_en, updatedAt:r.actualizado_en,
+           cargados:Number(r.cargados) || 0, pendiente:r.primera_pendiente == null ? null : Number(r.primera_pendiente), completo:!!r.completo };
+}
+async function acAvance(loteId){
+  var r = await authClient().rpc(AC.rpc.progress, { p_lote_id:loteId || null });
+  if (r.error) throw r.error;
+  return acAvanceFrom(Array.isArray(r.data) ? r.data[0] : r.data);
+}
+async function acAdminRefresh(){
+  var meta = null, failed = null;
+  try { meta = await acInfo(); } catch (e) { console.error('[Accesorios] Info:', e); failed = e; }
+  acRenderPublished(meta, failed);
+  if (!failed) { try { _acPend = await acAvance(null); } catch (e) { _acPend = null; console.warn('[Accesorios] Avance:', e); } }
+  acRenderAdmin();
+  return { meta:meta, failed:failed };
+}
+function acInterrupted(err, next){ var e = new Error((err && err.message) || 'interrumpida'); e.acInterrupted = true; e.cause = err; e.code = err && err.code; e.next = next; return e; }
+// Envía desde «from» en bloques adaptativos (200 → mínimo 5 ante tiempos de espera); tras cada error
+// espera de forma progresiva, consulta el avance real y continúa desde el primer registro pendiente.
+async function acSend(loteId, s, from, onProgress){
+  var cfg = AC.upload, CH = AC_CORE_CFG.chunk, total = s.count, size = cfg.maxChunk, okStreak = 0, fails = 0, k = from, envio = 0, cache = { i:-1, b:null };
+  var row = function(n){ var bi = Math.floor((n - 1) / CH); if (cache.i !== bi) { cache.b = JSON.parse(s.packed[bi]); cache.i = bi; } return { n:n, c:cache.b[(n - 1) - bi * CH] }; };
+  while (k <= total) {
+    var hasta = Math.min(total, k + size - 1), chunk = [];
+    for (var n = k; n <= hasta; n++) chunk.push(row(n));
+    envio++;
+    var t0 = performance.now(), a;
+    try { a = await authClient().rpc(AC.rpc.append, { p_lote_id:loteId, p_registros:chunk }); } catch (ne) { a = { error:ne }; }
+    var ms = Math.round(performance.now() - t0);
+    if (!a.error) {
+      k = hasta + 1; fails = 0;
+      if (++okStreak >= cfg.growAfter && size < cfg.maxChunk) { size = Math.min(cfg.maxChunk, size * 2); okStreak = 0; }
+      if (onProgress) onProgress(k - 1, envio, size);
+      continue;
+    }
+    var er = a.error; okStreak = 0; fails++;
+    var desc = 'Envío ' + envio + ' · registros ' + rnFmtN(k) + '–' + rnFmtN(hasta) + ' (' + chunk.length + ') · ' + rnFmtN(ms) + ' ms · código ' + (er.code || 'sin código') + ' · ' + (er.message || er);
+    if (!rnIsRetryable(er)) { acDiagAdd('err', desc + ' · no se reintenta (error de datos o permisos).'); throw acInterrupted(er, k); }
+    if (fails > cfg.maxRetries) { acDiagAdd('err', desc + ' · se agotaron los ' + cfg.maxRetries + ' reintentos.'); throw acInterrupted(er, k); }
+    if (rnIsTimeout(er) && size > cfg.minChunk) size = Math.max(cfg.minChunk, Math.floor(size / 2));
+    var wait = cfg.delaysMs[Math.min(fails - 1, cfg.delaysMs.length - 1)];
+    acDiagAdd('warn', desc + ' · reintento ' + fails + ' de ' + cfg.maxRetries + ' en ' + (wait >= 1000 ? (wait / 1000) + ' s' : wait + ' ms') + ' con bloques de ' + size + '.');
+    if (onProgress) onProgress(k - 1, envio, size, 'Reintentando');
+    await rnSleep(wait);
+    try {
+      var av = await acAvance(loteId);
+      if (!av) throw acInterrupted({ message:'PU_ACCESORIOS_UPLOAD_NOT_FOUND', code:'P0002' }, k);
+      var pnd = av.pendiente == null ? total + 1 : av.pendiente;
+      if (pnd !== k) acDiagAdd('info', 'Avance consultado en Supabase: ' + rnFmtN(av.cargados) + ' registros guardados; se continúa desde el registro ' + rnFmtN(Math.min(pnd, total)) + '.');
+      k = pnd;
+    } catch (ae) {
+      if (ae && ae.acInterrupted) throw ae;
+      acDiagAdd('warn', 'No se pudo consultar el avance (' + ((ae && ae.code) || 'sin código') + '); se reenvía desde el registro ' + rnFmtN(k) + ' sin duplicar.');
+    }
+  }
+}
+async function acFinish(loteId){
+  var av = null;
+  for (var t = 0; ; t++) { try { av = await acAvance(loteId); break; } catch (e) { if (!rnIsRetryable(e) || t >= 3) throw e; await rnSleep(AC.upload.delaysMs[t]); } }
+  if (!av) { var inf = await acInfo(); if (inf && inf.loteId === loteId) return { meta:inf }; throw { message:'PU_ACCESORIOS_UPLOAD_NOT_FOUND', code:'P0002' }; }
+  if (!av.completo) { if (av.pendiente != null) return { resend:av.pendiente }; throw { message:'PU_ACCESORIOS_INCOMPLETE', code:'22023' }; }
+  for (var a = 1; ; a++) {
+    var t0 = performance.now(), r1;
+    try { r1 = await authClient().rpc(AC.rpc.publish, { p_lote_id:loteId }); } catch (ne) { r1 = { error:ne }; }
+    if (!r1.error) return { meta:acMetaFrom(Array.isArray(r1.data) ? r1.data[0] : r1.data) };
+    var er = r1.error, ms = Math.round(performance.now() - t0), chk = null;
+    try { chk = await acInfo(); } catch (_) {}
+    if (chk && chk.loteId === loteId) { acDiagAdd('info', 'La publicación se confirmó al consultar Supabase (la respuesta original se perdió).'); return { meta:chk }; }
+    var desc = 'Publicación (intento ' + a + ') · ' + rnFmtN(ms) + ' ms · código ' + (er.code || 'sin código') + ' · ' + (er.message || er);
+    if (!rnIsRetryable(er) || a > 4) { acDiagAdd('err', desc + ' · la versión anterior se conserva.'); throw acInterrupted(er, null); }
+    acDiagAdd('warn', desc + ' · reintento en ' + (AC.upload.delaysMs[a - 1] / 1000) + ' s.');
+    await rnSleep(AC.upload.delaysMs[a - 1]);
+  }
+}
+async function acPublish(){
+  var s = _acSel;
+  if (_acBusy || !acSelValid(s)) return;
+  var pend = null;
+  try { pend = await acAvance(null); } catch (e) { if (!rnIsRetryable(e)) { acAdminMsg('No se puede publicar. ' + acErrorText(e), 'err'); return; } }
+  _acPend = pend;
+  var resume = acPendMatches(pend, s), base = '«' + s.name + '» con ' + rnFmtN(s.count) + ' registros (' + rnFmtN(s.clientes) + ' clientes)';
+  var ok = resume
+    ? await umConfirm('Reanudar publicación', 'Hay una carga interrumpida de ' + base + ' con ' + rnFmtN(pend.cargados) + ' registros ya guardados en Supabase. Se continuará desde el registro ' + rnFmtN(pend.pendiente || s.count) + ' sin volver a enviar los guardados. La versión vigente no cambia hasta completar la carga.', 'Reanudar')
+    : await umConfirm('Publicar nueva versión', 'Se publicará ' + base + '. Sustituirá la versión vigente para todos los usuarios cuando la carga esté completa.' +
+        (pend ? ' Se reemplazará la carga interrumpida de «' + pend.file + '» (' + rnFmtN(pend.cargados) + ' de ' + rnFmtN(pend.records) + ' registros).' : '') +
+        (s.huella ? '' : ' Este navegador no puede calcular la huella del archivo: si la carga se interrumpe, no se podrá reanudar.'), 'Publicar');
+  if (!ok) return;
+  _acBusy = true; acDiagReset(); acRenderAdmin(); acAdminMsg('');
+  var loteId = null, from = 1, total = s.count, t0 = performance.now();
+  var progress = function(done, envio, size, extra){
+    var txt = 'Publicando: ' + rnFmtN(done) + ' / ' + rnFmtN(total) + ' registros (' + (done / total * 100).toFixed(1) + ' %) · envío ' + rnFmtN(envio) + ' · bloques de ' + size + (extra ? ' · ' + extra : '');
+    acAdminMsg(txt, 'info'); setToast(true, txt);
+  };
+  try {
+    if (resume) {
+      loteId = pend.loteId; from = pend.pendiente == null ? total + 1 : pend.pendiente;
+      acDiagAdd('info', 'Reanudando: ' + rnFmtN(pend.cargados) + ' de ' + rnFmtN(total) + ' registros ya guardados; se continúa desde el registro ' + rnFmtN(Math.min(from, total)) + '.');
+    } else {
+      var r0 = await authClient().rpc(AC.rpc.begin, { p_archivo:s.name, p_registros:total, p_encabezados:s.headers, p_huella:s.huella || null });
+      if (r0.error) throw r0.error;
+      loteId = Array.isArray(r0.data) ? r0.data[0] : r0.data;
+      acDiagAdd('info', 'Carga iniciada: ' + rnFmtN(total) + ' registros en bloques de hasta ' + AC.upload.maxChunk + '.');
+    }
+    var meta = null;
+    for (var pass = 0; pass < 3 && !meta; pass++) {
+      if (from <= total) await acSend(loteId, s, from, progress);
+      var fin = await acFinish(loteId);
+      if (fin.meta) meta = fin.meta; else from = fin.resend;
+    }
+    if (!meta) throw acInterrupted({ message:'PU_ACCESORIOS_INCOMPLETE', code:'22023' }, from);
+    acDiagAdd('info', 'Versión publicada: ' + rnFmtN(meta.records) + ' registros (' + rnFmtN(meta.clientes) + ' clientes) en ' + rnFmtN(Math.round((performance.now() - t0) / 1000)) + ' s.');
+    // Datos de accesorios guardados solo en este navegador (versión anterior del módulo): se eliminan
+    // únicamente cuando Supabase confirma la versión publicada.
+    try { var chk = await acInfo(); if (chk && chk.loteId === meta.loteId) { var db = await adminDbReady(); await db.data_acc.clear(); await db.maestros.delete('acc'); } }
+    catch (ce) { console.warn('[Accesorios] Sin limpieza local:', ce); }
+    _acSel = null; _acPend = null;
+    await logAudit('acc', s.name, s.count, 'ok', null);
+    await adminLoadState();
+    acAdminMsg('Versión publicada: ' + s.name + ' (' + rnFmtN(s.count) + ' registros).', 'ok');
+    setToast(true, '✓ Versión publicada correctamente.'); setTimeout(function(){ setToast(false); }, 4000);
+  } catch (e) {
+    var cause = (e && e.cause) || e;
+    console.error('[Accesorios] Publicación: código de Supabase ' + ((cause && cause.code) || 'sin código') + ' · ' + ((cause && cause.message) || cause), cause);
+    setToast(false);
+    var msg = acErrorText(cause);
+    await logAudit('acc', s.name, 0, 'error', msg);
+    await adminLoadState();
+    var p = _acPend && _acPend.loteId === loteId ? _acPend : null;
+    if (p) acAdminMsg('La carga se interrumpió: ' + msg + ' Se conservan ' + rnFmtN(p.cargados) + ' de ' + rnFmtN(p.records) + ' registros guardados en Supabase y la versión publicada no cambió. Puedes reanudarla: con el mismo archivo seleccionado, pulsa «Reanudar publicación».', 'err');
+    else acAdminMsg('No se publicó la nueva versión. ' + msg + ' La versión publicada no cambió.', 'err');
+  } finally {
+    _acBusy = false; acRenderAdmin();
+  }
+}
+async function acDiscardPending(){
+  var p = _acPend; if (!p || _acBusy) return;
+  var ok = await umConfirm('Descartar carga interrumpida', 'Se descartará la carga interrumpida de «' + p.file + '» (' + rnFmtN(p.cargados) + ' de ' + rnFmtN(p.records) + ' registros guardados). La versión publicada no cambia.', 'Descartar');
+  if (!ok) return;
+  try {
+    var r = await authClient().rpc(AC.rpc.discard, { p_lote_id:p.loteId }); if (r.error) throw r.error;
+    acDiagAdd('info', 'Carga interrumpida descartada manualmente.');
+    await adminLoadState(); acAdminMsg('Carga interrumpida descartada.', 'ok');
+  } catch (e) { console.error('[Accesorios] Descartar:', e); acAdminMsg('No se descartó la carga. ' + acErrorText(e), 'err'); }
+}
+async function acAdminDelete(){
+  var ok = await umConfirm('Eliminar versión publicada', 'Se eliminará la versión publicada de Identificar accesorios instalados. Los usuarios no podrán consultar accesorios hasta que se publique una nueva.', 'Eliminar');
+  if (!ok) return;
+  try {
+    var r = await authClient().rpc(AC.rpc.remove); if (r.error) throw r.error;
+    await logAudit('acc', '—', Number(r.data) || 0, 'eliminado', null);
+    await adminLoadState(); acAdminMsg('Versión eliminada.', 'ok');
+  } catch (e) { console.error('[Accesorios] Eliminación:', e); acAdminMsg('No se eliminó la versión. ' + acErrorText(e), 'err'); }
+}
+
 
 // ══════════════════════════════════════════════════════════════════
 // ACCESO CON GOOGLE (Supabase Auth + public.app_users)
