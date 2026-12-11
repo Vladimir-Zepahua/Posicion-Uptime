@@ -240,14 +240,16 @@ with sync_playwright() as p:
     admin(pg); sel(pg, 'tecnico', F1); sel(pg, 'unidades', F2); pg.wait_for_function("!/Analizando/.test(eqSummary.textContent)", timeout=60000)
     pg.click('#eqPublishBtn'); confirm(pg); pg.wait_for_function("!_eqBusy", timeout=60000); pg.wait_for_timeout(300)
     st = store(pg)
-    chk('publicación atómica: si los datos derivados fallan no se publica y la versión anterior sigue publicada', st['file'] == 'anterior_t.xlsx' and st['n'] == 1 and 'versión anterior' in pg.evaluate("document.getElementById('imeiAdminMsg').textContent"), (st, pg.evaluate("document.getElementById('imeiAdminMsg').textContent")))
+    c0 = pg.evaluate("__sbCalls.filter(c=>c.fn==='rpc'&&/equipos_descartar/.test(c.name)).length")
+    chk('publicación atómica: si los datos derivados son rechazados no se publica, la versión anterior sigue publicada y el lote se conserva (sin descarte automático)',
+        st['file'] == 'anterior_t.xlsx' and st['n'] == 2 and c0 == 0 and 'versión publicada no cambió' in pg.evaluate("document.getElementById('imeiAdminMsg').textContent"), (st, c0))
     b.close()
     # b) publicación correcta: base + datos derivados verificados + publicación
     b, pg, errs = page(p, ADM, equipos=PREV, eqServidor=True)
     admin(pg); sel(pg, 'tecnico', F1); sel(pg, 'unidades', F2); pg.wait_for_function("!/Analizando/.test(eqSummary.textContent)", timeout=60000)
     pg.click('#eqPublishBtn'); confirm(pg); pg.wait_for_function("!_eqBusy", timeout=60000); pg.wait_for_timeout(400)
     seq = pg.evaluate("__sbCalls.filter(c=>c.fn==='rpc'&&/equipos_/.test(c.name)).map(c=>c.name.replace('posicion_uptime_equipos_',''))")
-    i0 = seq.index('iniciar'); core = [x for x in seq[i0:seq.index('publicar') + 1] if x not in ('derivados_avance',)]
+    i0 = seq.index('iniciar'); core = [x for x in seq[i0:seq.index('publicar') + 1] if x not in ('derivados_avance', 'avance')]
     chk('publicación: base → datos derivados (iniciar, agregar, finalizar) → publicar', core[:3] == ['iniciar', 'agregar', 'agregar'] and core[-2:] == ['derivados_finalizar', 'publicar'] and 'derivados_agregar' in core, core)
     st = store(pg)
     chk('versión nueva publicada con datos derivados verificados', st['file'] == 'ux_t.xlsx' and st['listos'] and st['trabajo']['estado'] == 'completado', st)
@@ -277,6 +279,101 @@ with sync_playwright() as p:
     pg.evaluate("homeReturn()"); open_mod(pg, 'imei')
     chk('tras la preparación, la misma versión se consulta en el servidor', pg.evaluate("_eqMode") == 'servidor' and pg.evaluate("_eqMeta.techFile") == 'tecnico_volumen.xlsx')
     chk('preparación: sin errores de JavaScript', not errs, errs)
+    b.close()
+
+    # ── 7d. Publicación de una nueva versión interrumpida (57014 en los datos derivados) y recuperación
+    #        desde el panel en una sesión nueva, SIN volver a seleccionar los Excel ──
+    def eqcalls(pg, n0=0): return pg.evaluate(f"__sbCalls.slice({n0}).filter(c=>c.fn==='rpc'&&/equipos_/.test(c.name)).map(c=>[c.name.replace('posicion_uptime_equipos_',''),c.params])")
+    def prep(pg): return pg.evaluate("""(()=>{const s=window.__eqMem||JSON.parse(localStorage.getItem('sb-mock-equipos'));const l=s.lotes.find(x=>x.estado==='preparacion');
+        const pub=s.lotes.find(x=>x.estado==='publicado');const d=l&&s.der&&s.der[l.id];
+        return {pub:pub&&pub.archivo_tecnico,lote:l&&l.id,huella:l&&l.huella,t:l?s.tecnico[l.id].length:null,u:l?s.unidades[l.id].length:null,
+          dt:d?Object.keys(d.tecnico).length:0,du:d?Object.keys(d.unidades).length:0,trabajo:d&&d.trabajo}})()""")
+    b, pg, errs = page(p, ADM, equipos=PREV, eqServidor=True,
+                       eqFail={'rpc': 'derivados_agregar', 'call': 2, 'times': 100000, 'code': '57014', 'message': 'canceling statement due to statement timeout'})
+    admin(pg); pg.evaluate("EQ.upload.delaysMs=[10,10,10,10,10,10]; EQ.derived.maxRecords=10")
+    sel(pg, 'tecnico', F1); sel(pg, 'unidades', F2); pg.wait_for_function("!/Analizando/.test(eqSummary.textContent)", timeout=60000)
+    pg.click('#eqPublishBtn'); confirm(pg); pg.wait_for_function("!_eqBusy", timeout=120000); pg.wait_for_timeout(400)
+    st = prep(pg); c1 = eqcalls(pg)
+    chk('interrupción: la versión anterior sigue publicada', st['pub'] == 'anterior_t.xlsx', st)
+    chk('interrupción: el lote nuevo, sus 40 + 50 registros originales, los 10 datos derivados confirmados y el trabajo permanecen en Supabase',
+        st['lote'] and st['t'] == 40 and st['u'] == 50 and st['dt'] + st['du'] == 10 and st['trabajo']['procesados'] == 10 and
+        st['trabajo']['estado'] == 'error' and st['trabajo']['error_codigo'] == 'ENVIO_INTERRUMPIDO' and len(st['huella'] or '') == 64, st)
+    chk('interrupción: no se descartó el lote automáticamente', not [x for x in c1 if x[0] == 'descartar'])
+    chk('interrupción: tras cada 57014 se consultó el avance real antes de reintentar', sum(1 for x in c1 if x[0] == 'derivados_avance') >= 7, [x[0] for x in c1][-12:])
+    chk('interrupción: mensaje claro y panel con la publicación interrumpida', 'se conserva en Supabase' in pg.evaluate("document.getElementById('imeiAdminMsg').textContent") and
+        pg.evaluate("getComputedStyle(eqPendBox).display") != 'none' and 'Reanudar publicación' in pg.evaluate("eqPendBox.textContent") and 'No se necesitan los Excel' in pg.evaluate("eqPendBox.textContent"), pg.evaluate("eqPendBox.textContent"))
+    lote1 = st['lote']
+    # Sesión nueva: recarga de la página (sin archivos seleccionados)
+    pg.reload(); pg.wait_for_timeout(700); pg.wait_for_function("window.authState && authState.ready", timeout=8000)
+    pg.evaluate("window.__SB_MOCK__.eqFail=null"); admin(pg); pg.evaluate("EQ.upload.delaysMs=[10,10,10,10,10,10]; EQ.derived.maxRecords=10")
+    chk('sesión nueva: sin archivos seleccionados y con la publicación interrumpida recuperada desde Supabase',
+        pg.evaluate("!_eqSel.tecnico && !_eqSel.unidades") and pg.evaluate("_eqPend && _eqPend.lote_id") == lote1 and pg.evaluate("getComputedStyle(eqPendBox).display") != 'none')
+    n0 = len(pg.evaluate("__sbCalls"))
+    pg.click('#eqResumeBtn'); t = confirm(pg); pg.wait_for_function("!_eqBusy", timeout=120000); pg.wait_for_timeout(400)
+    c2 = eqcalls(pg, n0); st = prep(pg)
+    der_sent = [(x[1]['p_tipo'], x[1]['p_registros'][0]['n'], len(x[1]['p_registros'])) for x in c2 if x[0] == 'derivados_agregar']
+    chk('reanudación: confirmación sin pedir los Excel', t[0] == 'Reanudar publicación' and 'no se necesitan los Excel' in t[1], t)
+    chk('reanudación: no se reenvían registros originales; se leen del lote en Supabase', not [x for x in c2 if x[0] == 'agregar'] and [x for x in c2 if x[0] == 'registros'], [x[0] for x in c2])
+    chk('reanudación: solo los datos derivados pendientes (equipos desde el 11; 80 registros en total)', der_sent[0] == ('tecnico', 11, 10) and sum(x[2] for x in der_sent) == 80, der_sent)
+    pub = pg.evaluate("(()=>{const s=window.__eqMem;const l=s.lotes.find(x=>x.estado==='publicado');const d=s.der[l.id];return [l.id,l.archivo_tecnico,d.listos,d.trabajo.estado,d.trabajo.procesados,s.lotes.length]})()")
+    chk('reanudación: verificación y publicación completas; la nueva versión queda publicada (mismo lote)', pub == [lote1, 'ux_t.xlsx', True, 'completado', 90, 1], pub)
+    chk('reanudación: el panel ya no muestra publicación interrumpida', pg.evaluate("getComputedStyle(eqPendBox).display") == 'none' and 'Versión publicada' in pg.evaluate("document.getElementById('imeiAdminMsg').textContent"))
+    chk('recuperación: sin errores de JavaScript', not errs, errs)
+    b.close()
+
+    # ── 7e. Escritura confirmada pero respuesta perdida (originales, datos derivados y publicación) ──
+    b, pg, errs = page(p, ADM, equipos=PREV, eqServidor=True,
+                       eqLost=[{'rpc': 'agregar', 'call': 1}, {'rpc': 'derivados_agregar', 'call': 2}, {'rpc': 'publicar', 'call': 1}])
+    admin(pg); pg.evaluate("EQ.upload.delaysMs=[10,10,10,10,10,10]; EQ.derived.maxRecords=10")
+    sel(pg, 'tecnico', F1); sel(pg, 'unidades', F2); pg.wait_for_function("!/Analizando/.test(eqSummary.textContent)", timeout=60000)
+    n0 = len(pg.evaluate("__sbCalls"))
+    pg.click('#eqPublishBtn'); confirm(pg); pg.wait_for_function("!_eqBusy", timeout=120000); pg.wait_for_timeout(400)
+    c3 = eqcalls(pg, n0); names = [x[0] for x in c3]
+    base_sent = [(x[1]['p_tipo'], x[1]['p_registros'][0]['n']) for x in c3 if x[0] == 'agregar']
+    der_sent = [(x[1]['p_tipo'], x[1]['p_registros'][0]['n']) for x in c3 if x[0] == 'derivados_agregar']
+    i_lost = names.index('derivados_agregar', names.index('derivados_agregar') + 1)
+    chk('respuesta perdida en los originales: se consulta el avance y no se reenvía el bloque ya guardado', base_sent == [('tecnico', 1), ('unidades', 1)] and
+        names[names.index('agregar') + 1] == 'avance', (base_sent, names[:8]))
+    chk('respuesta perdida en los datos derivados: se consulta el avance real antes de continuar, sin reenviar (11 → 21)',
+        der_sent[:3] == [('tecnico', 1), ('tecnico', 11), ('tecnico', 21)] and 'derivados_avance' in names[i_lost + 1:i_lost + 3], (der_sent[:4], names[i_lost:i_lost + 3]))
+    pub = pg.evaluate("(()=>{const s=window.__eqMem;const l=s.lotes.find(x=>x.estado==='publicado');const d=s.der[l.id];return [l.archivo_tecnico,d.listos,d.trabajo.procesados,Object.keys(d.tecnico).length+Object.keys(d.unidades).length,s.tecnico[l.id].length,s.unidades[l.id].length,s.lotes.length]})()")
+    chk('respuesta perdida al publicar: se confirma con la versión publicada real y se informa éxito (sin duplicados)',
+        pub == ['ux_t.xlsx', True, 90, 90, 40, 50, 1] and 'Versión publicada' in pg.evaluate("document.getElementById('imeiAdminMsg').textContent") and names.count('publicar') == 1, (pub, names[-4:]))
+    chk('respuestas perdidas: sin errores de JavaScript', not errs, errs)
+    b.close()
+
+    # ── 7f. Interrupción durante el envío de los registros originales ──
+    b, pg, errs = page(p, ADM, equipos=PREV, eqServidor=True, eqFail={'rpc': 'agregar', 'call': 2, 'times': 100000, 'code': '57014', 'message': 'canceling statement due to statement timeout'})
+    admin(pg); pg.evaluate("EQ.upload.delaysMs=[10,10,10,10,10,10]")
+    sel(pg, 'tecnico', F1); sel(pg, 'unidades', F2); pg.wait_for_function("!/Analizando/.test(eqSummary.textContent)", timeout=60000)
+    pg.click('#eqPublishBtn'); confirm(pg); pg.wait_for_function("!_eqBusy", timeout=120000); pg.wait_for_timeout(400)
+    st = prep(pg)
+    chk('interrupción en los originales: Archivo 1 guardado, Archivo 2 pendiente, versión anterior publicada, lote conservado', st['t'] == 40 and st['u'] == 0 and st['pub'] == 'anterior_t.xlsx', st)
+    pg.reload(); pg.wait_for_timeout(700); pg.wait_for_function("window.authState && authState.ready", timeout=8000)
+    pg.evaluate("window.__SB_MOCK__.eqFail=null"); admin(pg)
+    chk('sesión nueva: el panel indica que faltan originales y que se deben seleccionar los mismos archivos', 'selecciona los mismos archivos' in pg.evaluate("eqPendBox.textContent"))
+    pg.click('#eqResumeBtn'); pg.wait_for_timeout(300)
+    chk('reanudar sin los archivos: no envía nada y lo explica', 'selecciona los mismos archivos' in pg.evaluate("document.getElementById('imeiAdminMsg').textContent").lower() or 'Selecciona los mismos archivos' in pg.evaluate("document.getElementById('imeiAdminMsg').textContent"))
+    sel(pg, 'tecnico', F1); sel(pg, 'unidades', F2); pg.wait_for_function("!/Analizando/.test(eqSummary.textContent)", timeout=60000)
+    n0 = len(pg.evaluate("__sbCalls"))
+    pg.click('#eqPublishBtn'); t = confirm(pg); pg.wait_for_function("!_eqBusy", timeout=120000); pg.wait_for_timeout(400)
+    c4 = eqcalls(pg, n0); base_sent = [(x[1]['p_tipo'], x[1]['p_registros'][0]['n']) for x in c4 if x[0] == 'agregar']
+    chk('mismos archivos: se ofrece reanudar y solo se envía el Archivo 2 pendiente', t[0] == 'Reanudar publicación' and base_sent == [('unidades', 1)] and not [x for x in c4 if x[0] == 'iniciar'], (t[0], base_sent))
+    pub = pg.evaluate("(()=>{const s=window.__eqMem;const l=s.lotes.find(x=>x.estado==='publicado');return [l.archivo_tecnico,s.tecnico[l.id].length,s.unidades[l.id].length,s.der[l.id].listos,s.lotes.length]})()")
+    chk('publicación completada tras reanudar los originales', pub == ['ux_t.xlsx', 40, 50, True, 1], pub)
+    b.close()
+
+    # ── 7g. Descarte solo por acción explícita ──
+    b, pg, errs = page(p, ADM, equipos=PREV, eqServidor=True, eqFail={'rpc': 'derivados_agregar', 'call': 1, 'times': 100000, 'code': '57014'})
+    admin(pg); pg.evaluate("EQ.upload.delaysMs=[5,5,5,5,5,5]")
+    sel(pg, 'tecnico', F1); sel(pg, 'unidades', F2); pg.wait_for_function("!/Analizando/.test(eqSummary.textContent)", timeout=60000)
+    pg.click('#eqPublishBtn'); confirm(pg); pg.wait_for_function("!_eqBusy", timeout=120000); pg.wait_for_timeout(300)
+    pg.click('#eqDiscardBtn'); t = confirm(pg, False)
+    chk('descartar pide confirmación; al cancelar el lote se conserva', t[0] == 'Descartar publicación interrumpida' and prep(pg)['lote'] is not None, t)
+    pg.click('#eqDiscardBtn'); confirm(pg, True); pg.wait_for_timeout(500)
+    st = prep(pg)
+    chk('descartar (confirmado): se elimina el lote interrumpido; la versión publicada no cambia', st['lote'] is None and st['pub'] == 'anterior_t.xlsx' and
+        pg.evaluate("getComputedStyle(eqPendBox).display") == 'none', st)
     b.close()
 
     # ── 8. Roles ──

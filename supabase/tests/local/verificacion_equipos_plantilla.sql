@@ -59,14 +59,17 @@ begin
   foreach f in array array['public.posicion_uptime_equipos_buscar(text,text,integer,integer,integer)',
       'public.posicion_uptime_equipos_derivados_iniciar(uuid)', 'public.posicion_uptime_equipos_derivados_agregar(uuid,text,jsonb)',
       'public.posicion_uptime_equipos_derivados_avance(uuid)', 'public.posicion_uptime_equipos_derivados_error(uuid,text)',
-      'public.posicion_uptime_equipos_derivados_finalizar(uuid)', 'public.posicion_uptime_equipos_publicar(uuid)'] loop
+      'public.posicion_uptime_equipos_derivados_finalizar(uuid)', 'public.posicion_uptime_equipos_publicar(uuid)',
+      'public.posicion_uptime_equipos_iniciar(text,integer,text,integer,text)', 'public.posicion_uptime_equipos_agregar(uuid,text,jsonb)',
+      'public.posicion_uptime_equipos_avance(uuid)', 'public.posicion_uptime_equipos_registros(uuid,text,integer,integer)'] loop
     if not (select p.prosecdef and p.proconfig @> array['search_path=""'] from pg_proc p where p.oid = f::regprocedure) then
       raise exception 'FALLO E1: % sin SECURITY DEFINER o sin search_path vacío', f; end if;
     if has_function_privilege('anon', f, 'execute') or not has_function_privilege('authenticated', f, 'execute')
        or exists (select 1 from pg_proc p, aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a where p.oid = f::regprocedure and a.grantee = 0) then
       raise exception 'FALLO E1: permisos EXECUTE incorrectos en %', f; end if;
   end loop;
-  foreach f in array array['public.posicion_uptime_equipos_lote_preparable(uuid)', 'public.posicion_uptime_equipos_lote_eliminado()'] loop
+  foreach f in array array['public.posicion_uptime_equipos_lote_preparable(uuid)', 'public.posicion_uptime_equipos_lote_eliminado()',
+      'public.posicion_uptime_equipos_pendiente(uuid,text,integer)'] loop
     if has_function_privilege('anon', f, 'execute') or has_function_privilege('authenticated', f, 'execute') then
       raise exception 'FALLO E1: la función auxiliar % es ejecutable por clientes', f; end if;
   end loop;
@@ -82,9 +85,27 @@ set local role authenticated;
 do $$
 declare v uuid; r jsonb; n integer; ok boolean; c jsonb; got jsonb; pg integer; res jsonb; k integer := 0; half integer;
 begin
-  v := public.posicion_uptime_equipos_iniciar('verificacion_t.xlsx', {{NT}}, 'verificacion_u.xlsx', {{NU}});
-  perform public.posicion_uptime_equipos_agregar(v, 'tecnico', pg_temp.base_t());
-  perform public.posicion_uptime_equipos_agregar(v, 'unidades', pg_temp.base_u());
+  v := public.posicion_uptime_equipos_iniciar('verificacion_t.xlsx', {{NT}}, 'verificacion_u.xlsx', {{NU}}, repeat('ab', 32));
+  -- Registros originales: carga idempotente y reanudable (publicación interrumpida)
+  n := public.posicion_uptime_equipos_agregar(v, 'tecnico', pg_temp.base_t());
+  if n <> {{NT}} then raise exception 'FALLO E2: se guardaron % de % equipos', n, {{NT}}; end if;
+  n := public.posicion_uptime_equipos_agregar(v, 'unidades', pg_temp.tramo(pg_temp.base_u(), 1, {{NU}} / 2));
+  r := public.posicion_uptime_equipos_avance(null);
+  if r ->> 'lote_id' <> v::text or r ->> 'huella' <> repeat('ab', 32) or r ->> 'pendiente_tecnico' is not null
+     or (r ->> 'pendiente_unidades')::integer <> {{NU}} / 2 + 1 or (r ->> 'unidades')::integer <> {{NU}} / 2 then
+    raise exception 'FALLO E2: avance de la publicación interrumpida incorrecto %', r; end if;
+  n := public.posicion_uptime_equipos_agregar(v, 'tecnico', pg_temp.base_t());
+  if n <> 0 then raise exception 'FALLO E2: el reenvío de registros originales duplicó % filas', n; end if;
+  begin perform public.posicion_uptime_equipos_agregar(v, 'tecnico', jsonb_build_array(jsonb_set(pg_temp.base_t() -> 0, '{modelo}', '"OTRO MODELO"')));
+        raise exception 'FALLO E2: aceptó otro contenido para un registro original ya guardado'; exception when others then if sqlerrm not like 'PU_EQUIPOS_ROW_MISMATCH%' then raise; end if; end;
+  n := public.posicion_uptime_equipos_agregar(v, 'unidades', pg_temp.base_u());
+  if n <> {{NU}} - {{NU}} / 2 then raise exception 'FALLO E2: la reanudación de originales insertó % (esperado %)', n, {{NU}} - {{NU}} / 2; end if;
+  r := public.posicion_uptime_equipos_avance(v);
+  if r ->> 'pendiente_tecnico' is not null or r ->> 'pendiente_unidades' is not null or (r ->> 'unidades')::integer <> {{NU}} then
+    raise exception 'FALLO E2: originales incompletos tras reanudar %', r; end if;
+  if jsonb_array_length(public.posicion_uptime_equipos_registros(v, 'unidades', 0, 5000)) <> {{NU}}
+     or (public.posicion_uptime_equipos_registros(v, 'tecnico', 1, 1) -> 0 ->> 'fila')::integer <> 2 then
+    raise exception 'FALLO E2: lectura de registros originales incorrecta'; end if;
   r := public.posicion_uptime_equipos_derivados_iniciar(v);
   if r ->> 'estado' <> 'procesando' then raise exception 'FALLO E2: trabajo no inició (%)', r; end if;
   -- Validación de los datos derivados recibidos
@@ -108,6 +129,15 @@ begin
         raise exception 'FALLO E2: aceptó contenido distinto para una fila ya guardada'; exception when others then if sqlerrm not like 'PU_EQUIPOS_DERIVED_MISMATCH%' then raise; end if; end;
   r := public.posicion_uptime_equipos_derivados_avance(v);
   if (r ->> 'pendiente_unidades')::integer <> half + 1 or r ->> 'pendiente_tecnico' is not null then raise exception 'FALLO E2: avance incorrecto %', r; end if;
+  -- Contador de avance incremental: solo cuentan inserciones reales; nunca supera el total
+  if (r -> 'trabajo' ->> 'procesados')::integer <> {{NT}} + half then raise exception 'FALLO E2: procesados % (esperado %)', r -> 'trabajo' ->> 'procesados', {{NT}} + half; end if;
+  n := public.posicion_uptime_equipos_derivados_agregar(v, 'unidades', pg_temp.tramo(pg_temp.der_u(), half - 1, half + 2));
+  if n <> 2 then raise exception 'FALLO E2: un bloque solapado insertó % (esperado 2)', n; end if;
+  r := public.posicion_uptime_equipos_derivados_avance(v);
+  if (r -> 'trabajo' ->> 'procesados')::integer <> {{NT}} + half + 2 then raise exception 'FALLO E2: el bloque solapado contó % (esperado %)', r -> 'trabajo' ->> 'procesados', {{NT}} + half + 2; end if;
+  half := half + 2;
+  r := public.posicion_uptime_equipos_derivados_iniciar(v);
+  if (r ->> 'procesados')::integer <> {{NT}} + half then raise exception 'FALLO E2: la reanudación alteró el avance %', r; end if;
   -- Publicar con datos derivados incompletos: se rechaza y la versión anterior sigue publicada
   begin perform public.posicion_uptime_equipos_publicar(v); raise exception 'FALLO E2: publicó con datos derivados incompletos';
   exception when others then if sqlerrm not like 'PU_EQUIPOS_DERIVED_INCOMPLETE%' then raise; end if; end;

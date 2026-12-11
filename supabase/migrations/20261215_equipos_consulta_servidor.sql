@@ -29,6 +29,19 @@
 --
 -- Trabajos: posicion_uptime_trabajos registra la preparación (pendiente, procesando, completado,
 -- error), con avance, intentos, inicio, fin y un código de error controlado (sin datos de clientes).
+-- Es un REGISTRO persistente del procesamiento que ejecuta el navegador del Administrador; no es una
+-- cola autónoma (pgmq) ni un consumidor que se ejecute solo en el servidor.
+--
+-- Publicación reanudable (sin descarte automático):
+--   · la carga de los archivos originales es IDEMPOTENTE (reenviar no duplica; un contenido distinto se
+--     rechaza) y el lote guarda la huella SHA-256 de los dos archivos y su última actividad;
+--   · posicion_uptime_equipos_avance devuelve el estado REAL de la publicación en preparación (registros
+--     originales y derivados guardados, primer registro pendiente de cada uno y el trabajo), para reanudar
+--     después de un error o de una respuesta perdida sin reenviar lo ya guardado;
+--   · posicion_uptime_equipos_registros permite leer los registros originales del lote en preparación,
+--     de modo que la preparación se reanuda sin volver a seleccionar los Excel;
+--   · el lote en preparación solo se elimina por una acción explícita (descartar) o al iniciar otra
+--     publicación del mismo Administrador.
 --
 -- Seguridad: tablas nuevas con RLS sin políticas y sin privilegios para anon/authenticated/PUBLIC;
 -- RPC SECURITY DEFINER con search_path vacío; rol validado en el servidor; EXECUTE solo authenticated.
@@ -39,6 +52,14 @@ begin;
 alter table public.posicion_uptime_equipos_lotes add column if not exists derivados_listos boolean not null default false;
 alter table public.posicion_uptime_equipos_lotes add column if not exists total_resultados bigint;
 alter table public.posicion_uptime_equipos_lotes add column if not exists derivados_en timestamptz;
+alter table public.posicion_uptime_equipos_lotes add column if not exists huella text;
+alter table public.posicion_uptime_equipos_lotes add column if not exists actualizado_en timestamptz;
+do $$ begin
+  if not exists (select 1 from pg_constraint where conname = 'posicion_uptime_equipos_lotes_huella_check') then
+    alter table public.posicion_uptime_equipos_lotes
+      add constraint posicion_uptime_equipos_lotes_huella_check check (huella is null or huella ~ '^[0-9a-f]{64}$');
+  end if;
+end $$;
 
 -- ── 2. Datos derivados ──────────────────────────────────────────────────────
 create table if not exists public.posicion_uptime_equipos_der_tecnico (
@@ -170,15 +191,21 @@ begin
   end if;
   v_l := public.posicion_uptime_equipos_lote_preparable(p_lote_id);
   if v_l.id is null then raise exception 'PU_EQUIPOS_UPLOAD_NOT_FOUND' using errcode = 'P0002'; end if;
-  insert into public.posicion_uptime_trabajos (tipo, lote_id, estado, total, creado_por, iniciado_en)
-  values ('equipos_derivados', v_l.id, 'procesando', v_l.registros_tecnico + v_l.registros_unidades, auth.uid(), now())
+  -- Al iniciar o reanudar, el avance se toma de los datos realmente guardados (una sola vez); después,
+  -- cada bloque lo incrementa con las filas que inserta.
+  insert into public.posicion_uptime_trabajos (tipo, lote_id, estado, total, procesados, creado_por, iniciado_en)
+  values ('equipos_derivados', v_l.id, 'procesando', v_l.registros_tecnico + v_l.registros_unidades,
+          (select count(*) from public.posicion_uptime_equipos_der_tecnico d where d.lote_id = v_l.id)
+          + (select count(*) from public.posicion_uptime_equipos_der_unidades d where d.lote_id = v_l.id), auth.uid(), now())
   on conflict (tipo, lote_id) do update
-     set estado = case when public.posicion_uptime_trabajos.estado = 'completado' then 'completado' else 'procesando' end,
+     set procesados = excluded.procesados,
+         estado = case when public.posicion_uptime_trabajos.estado = 'completado' then 'completado' else 'procesando' end,
          intentos = public.posicion_uptime_trabajos.intentos + case when public.posicion_uptime_trabajos.estado = 'error' then 1 else 0 end,
          iniciado_en = coalesce(public.posicion_uptime_trabajos.iniciado_en, now()),
          actualizado_en = now(), error_codigo = null
   returning * into v_t;
   return jsonb_build_object('trabajo_id', v_t.id, 'estado', v_t.estado, 'intentos', v_t.intentos,
+    'total', v_t.total, 'procesados', v_t.procesados,
     'tecnico', (select count(*) from public.posicion_uptime_equipos_der_tecnico d where d.lote_id = v_l.id),
     'unidades', (select count(*) from public.posicion_uptime_equipos_der_unidades d where d.lote_id = v_l.id),
     'registros_tecnico', v_l.registros_tecnico, 'registros_unidades', v_l.registros_unidades,
@@ -271,11 +298,13 @@ begin
       raise exception 'PU_EQUIPOS_DERIVED_MISMATCH' using errcode = '22023';
     end if;
   end if;
+  -- Avance: solo las filas realmente insertadas en este bloque (GET DIAGNOSTICS); un reenvío de filas
+  -- ya guardadas inserta 0 y no lo incrementa. En la misma transacción que la escritura; nunca supera el total.
   update public.posicion_uptime_trabajos t
-     set procesados = (select count(*) from public.posicion_uptime_equipos_der_tecnico d where d.lote_id = v_l.id)
-                    + (select count(*) from public.posicion_uptime_equipos_der_unidades d where d.lote_id = v_l.id),
+     set procesados = least(t.total, t.procesados + v_count),
          estado = 'procesando', actualizado_en = now()
    where t.tipo = 'equipos_derivados' and t.lote_id = v_l.id;
+  update public.posicion_uptime_equipos_lotes l set actualizado_en = now() where l.id = v_l.id and l.estado = 'preparacion';
   return v_count;
 end;
 $$;
@@ -414,6 +443,234 @@ begin
 end;
 $$;
 
+
+-- ── 4b. Archivos originales: carga reanudable ───────────────────────────────
+-- Inicio con huella (SHA-256 de los dos archivos, para reanudar solo con los mismos datos). Reemplaza las
+-- publicaciones en preparación de este Administrador (el panel lo confirma antes) y elimina las de otros
+-- Administradores con más de 24 h sin actividad. La variante anterior (sin huella) se conserva.
+create or replace function public.posicion_uptime_equipos_iniciar(
+  p_archivo_tecnico text, p_registros_tecnico integer,
+  p_archivo_unidades text, p_registros_unidades integer, p_huella text)
+returns uuid
+language plpgsql
+volatile
+security definer
+set search_path to ''
+as $$
+declare
+  v_uid   uuid := auth.uid();
+  v_email text;
+  v_f1    text := btrim(coalesce(p_archivo_tecnico, ''));
+  v_f2    text := btrim(coalesce(p_archivo_unidades, ''));
+  v_id    uuid;
+begin
+  if coalesce(public.posicion_uptime_current_role(), '') not in ('superadmin', 'admin') then
+    raise exception 'PU_NOT_AUTHORIZED' using errcode = '42501';
+  end if;
+  if length(v_f1) not between 1 and 255 or length(v_f2) not between 1 and 255
+     or p_registros_tecnico is null or p_registros_tecnico not between 1 and 200000
+     or p_registros_unidades is null or p_registros_unidades not between 1 and 200000
+     or (p_huella is not null and p_huella !~ '^[0-9a-f]{64}$') then
+    raise exception 'PU_EQUIPOS_INVALID_UPLOAD' using errcode = '22023';
+  end if;
+  select u.email into v_email from public.app_users u where u.auth_user_id = v_uid;
+  delete from public.posicion_uptime_equipos_lotes l
+   where l.estado = 'preparacion'
+     and (l.cargado_por = v_uid or coalesce(l.actualizado_en, l.creado_en) < now() - interval '24 hours');
+  insert into public.posicion_uptime_equipos_lotes
+         (estado, archivo_tecnico, registros_tecnico, archivo_unidades, registros_unidades, cargado_por, cargado_por_email,
+          huella, actualizado_en)
+  values ('preparacion', v_f1, p_registros_tecnico, v_f2, p_registros_unidades, v_uid, v_email, p_huella, now())
+  returning id into v_id;
+  return v_id;
+end;
+$$;
+
+-- Escritura IDEMPOTENTE de los registros originales: una fila ya guardada con el mismo contenido se omite
+-- (reenviar tras un tiempo de espera o una respuesta perdida no duplica); con otro contenido se rechaza
+-- (PU_EQUIPOS_ROW_MISMATCH) sin cambiar nada. Devuelve las filas realmente insertadas.
+create or replace function public.posicion_uptime_equipos_agregar(p_lote_id uuid, p_tipo text, p_registros jsonb)
+returns integer
+language plpgsql
+volatile
+security definer
+set search_path to ''
+as $$
+declare
+  v_n1 integer; v_n2 integer; v_max integer; v_count integer;
+begin
+  if coalesce(public.posicion_uptime_current_role(), '') not in ('superadmin', 'admin') then
+    raise exception 'PU_NOT_AUTHORIZED' using errcode = '42501';
+  end if;
+  -- El bloqueo del lote serializa los envíos (por ejemplo, un reenvío tras una respuesta perdida).
+  select l.registros_tecnico, l.registros_unidades into v_n1, v_n2
+    from public.posicion_uptime_equipos_lotes l
+   where l.id = p_lote_id and l.estado = 'preparacion' and l.cargado_por = auth.uid()
+   for update;
+  if not found then
+    raise exception 'PU_EQUIPOS_UPLOAD_NOT_FOUND' using errcode = 'P0002';
+  end if;
+  if p_tipo is null or p_tipo not in ('tecnico', 'unidades')
+     or p_registros is null or jsonb_typeof(p_registros) <> 'array'
+     or jsonb_array_length(p_registros) not between 1 and 2000
+     or exists (select 1 from jsonb_array_elements(p_registros) e
+                 where jsonb_typeof(e) <> 'object' or jsonb_typeof(e -> 'n') <> 'number') then
+    raise exception 'PU_EQUIPOS_INVALID_ROWS' using errcode = '22023';
+  end if;
+  begin
+    if p_tipo = 'tecnico' then
+      v_max := v_n1;
+      insert into public.posicion_uptime_equipos_tecnico (lote_id, fila, serie, imei, modelo, telefono, iccid)
+      select p_lote_id, (e ->> 'n')::integer,
+             coalesce(e ->> 'serie', ''), coalesce(e ->> 'imei', ''), coalesce(e ->> 'modelo', ''),
+             coalesce(e ->> 'telefono', ''), coalesce(e ->> 'iccid', '')
+        from jsonb_array_elements(p_registros) as e
+      on conflict (lote_id, fila) do nothing;
+    else
+      v_max := v_n2;
+      insert into public.posicion_uptime_equipos_unidades
+             (lote_id, fila, economico, cliente, dispositivo_rastreo, producto, placas, vin, telefono, serie_satelital, imei_camara)
+      select p_lote_id, (e ->> 'n')::integer,
+             coalesce(e ->> 'economico', ''), coalesce(e ->> 'cliente', ''), coalesce(e ->> 'dispositivo_rastreo', ''),
+             coalesce(e ->> 'producto', ''), coalesce(e ->> 'placas', ''), coalesce(e ->> 'vin', ''),
+             coalesce(e ->> 'telefono', ''), coalesce(e ->> 'serie_satelital', ''), coalesce(e ->> 'imei_camara', '')
+        from jsonb_array_elements(p_registros) as e
+      on conflict (lote_id, fila) do nothing;
+    end if;
+    get diagnostics v_count = row_count;
+  exception
+    when check_violation or not_null_violation
+      or invalid_text_representation or numeric_value_out_of_range then
+      raise exception 'PU_EQUIPOS_INVALID_ROWS' using errcode = '22023';
+  end;
+  if (p_tipo = 'tecnico' and exists (select 1 from public.posicion_uptime_equipos_tecnico t
+                                       where t.lote_id = p_lote_id and t.fila > v_max))
+     or (p_tipo = 'unidades' and exists (select 1 from public.posicion_uptime_equipos_unidades u
+                                       where u.lote_id = p_lote_id and u.fila > v_max)) then
+    raise exception 'PU_EQUIPOS_INVALID_ROWS' using errcode = '22023';
+  end if;
+  -- Idempotencia segura: si alguna fila ya existía, cada fila enviada debe coincidir con la guardada.
+  if v_count < jsonb_array_length(p_registros) and (
+       (p_tipo = 'tecnico' and exists (
+          select 1 from jsonb_array_elements(p_registros) e
+            join public.posicion_uptime_equipos_tecnico t on t.lote_id = p_lote_id and t.fila = (e ->> 'n')::integer
+           where (t.serie, t.imei, t.modelo, t.telefono, t.iccid) is distinct from
+                 (coalesce(e ->> 'serie', ''), coalesce(e ->> 'imei', ''), coalesce(e ->> 'modelo', ''),
+                  coalesce(e ->> 'telefono', ''), coalesce(e ->> 'iccid', ''))))
+    or (p_tipo = 'unidades' and exists (
+          select 1 from jsonb_array_elements(p_registros) e
+            join public.posicion_uptime_equipos_unidades u on u.lote_id = p_lote_id and u.fila = (e ->> 'n')::integer
+           where (u.economico, u.cliente, u.dispositivo_rastreo, u.producto, u.placas, u.vin, u.telefono, u.serie_satelital, u.imei_camara)
+                 is distinct from
+                 (coalesce(e ->> 'economico', ''), coalesce(e ->> 'cliente', ''), coalesce(e ->> 'dispositivo_rastreo', ''),
+                  coalesce(e ->> 'producto', ''), coalesce(e ->> 'placas', ''), coalesce(e ->> 'vin', ''),
+                  coalesce(e ->> 'telefono', ''), coalesce(e ->> 'serie_satelital', ''), coalesce(e ->> 'imei_camara', ''))))) then
+    raise exception 'PU_EQUIPOS_ROW_MISMATCH' using errcode = '22023';
+  end if;
+  update public.posicion_uptime_equipos_lotes l set actualizado_en = now() where l.id = p_lote_id;
+  return v_count;
+end;
+$$;
+
+-- Primera fila pendiente (1..n) de una tabla del lote; NULL si está completa.
+create or replace function public.posicion_uptime_equipos_pendiente(p_lote uuid, p_tabla text, p_n integer)
+returns integer
+language plpgsql
+stable
+set search_path to ''
+as $$
+declare v_c integer; v_m integer; v_p integer;
+begin
+  if p_tabla not in ('posicion_uptime_equipos_tecnico', 'posicion_uptime_equipos_unidades',
+                     'posicion_uptime_equipos_der_tecnico', 'posicion_uptime_equipos_der_unidades') then
+    raise exception 'PU_EQUIPOS_INVALID_QUERY' using errcode = '22023';
+  end if;
+  execute format('select count(*), coalesce(max(fila), 0) from public.%I where lote_id = $1', p_tabla) into v_c, v_m using p_lote;
+  if v_c = v_m then return case when v_m >= p_n then null else v_m + 1 end; end if;
+  execute format('select min(g) from generate_series(1, $2) g where not exists (select 1 from public.%I x where x.lote_id = $1 and x.fila = g)', p_tabla)
+    into v_p using p_lote, p_n;
+  return v_p;
+end;
+$$;
+
+-- Estado REAL de la publicación en preparación del Administrador (la más reciente o la indicada):
+-- registros originales y derivados guardados, primer pendiente de cada uno y el trabajo.
+create or replace function public.posicion_uptime_equipos_avance(p_lote_id uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path to ''
+as $$
+declare
+  v_l public.posicion_uptime_equipos_lotes;
+  v_t public.posicion_uptime_trabajos;
+begin
+  if coalesce(public.posicion_uptime_current_role(), '') not in ('superadmin', 'admin') then
+    raise exception 'PU_NOT_AUTHORIZED' using errcode = '42501';
+  end if;
+  select * into v_l from public.posicion_uptime_equipos_lotes l
+   where l.estado = 'preparacion' and l.cargado_por = auth.uid() and (p_lote_id is null or l.id = p_lote_id)
+   order by coalesce(l.actualizado_en, l.creado_en) desc limit 1;
+  if v_l.id is null then return null; end if;
+  select * into v_t from public.posicion_uptime_trabajos t where t.tipo = 'equipos_derivados' and t.lote_id = v_l.id;
+  return jsonb_build_object(
+    'lote_id', v_l.id, 'archivo_tecnico', v_l.archivo_tecnico, 'archivo_unidades', v_l.archivo_unidades,
+    'registros_tecnico', v_l.registros_tecnico, 'registros_unidades', v_l.registros_unidades, 'huella', v_l.huella,
+    'creado_en', v_l.creado_en, 'actualizado_en', coalesce(v_l.actualizado_en, v_l.creado_en),
+    'tecnico', (select count(*) from public.posicion_uptime_equipos_tecnico t where t.lote_id = v_l.id),
+    'unidades', (select count(*) from public.posicion_uptime_equipos_unidades u where u.lote_id = v_l.id),
+    'pendiente_tecnico', public.posicion_uptime_equipos_pendiente(v_l.id, 'posicion_uptime_equipos_tecnico', v_l.registros_tecnico),
+    'pendiente_unidades', public.posicion_uptime_equipos_pendiente(v_l.id, 'posicion_uptime_equipos_unidades', v_l.registros_unidades),
+    'der_tecnico', (select count(*) from public.posicion_uptime_equipos_der_tecnico d where d.lote_id = v_l.id),
+    'der_unidades', (select count(*) from public.posicion_uptime_equipos_der_unidades d where d.lote_id = v_l.id),
+    'der_pendiente_tecnico', public.posicion_uptime_equipos_pendiente(v_l.id, 'posicion_uptime_equipos_der_tecnico', v_l.registros_tecnico),
+    'der_pendiente_unidades', public.posicion_uptime_equipos_pendiente(v_l.id, 'posicion_uptime_equipos_der_unidades', v_l.registros_unidades),
+    'listos', v_l.derivados_listos,
+    'trabajo', case when v_t.id is null then null else jsonb_build_object(
+       'id', v_t.id, 'estado', v_t.estado, 'total', v_t.total, 'procesados', v_t.procesados, 'intentos', v_t.intentos,
+       'iniciado_en', v_t.iniciado_en, 'actualizado_en', v_t.actualizado_en, 'finalizado_en', v_t.finalizado_en,
+       'error_codigo', v_t.error_codigo,
+       'interrumpido', v_t.estado = 'procesando' and v_t.actualizado_en < now() - interval '10 minutes') end);
+end;
+$$;
+
+-- Lectura por páginas (llave fila) de los registros originales del lote en preparación propio o del
+-- publicado, para preparar los datos derivados sin volver a seleccionar los Excel. Solo Administradores.
+create or replace function public.posicion_uptime_equipos_registros(p_lote_id uuid, p_tipo text, p_despues_de integer, p_limite integer)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path to ''
+as $$
+declare v_l public.posicion_uptime_equipos_lotes; v_r jsonb;
+begin
+  if coalesce(public.posicion_uptime_current_role(), '') not in ('superadmin', 'admin') then
+    raise exception 'PU_NOT_AUTHORIZED' using errcode = '42501';
+  end if;
+  if p_tipo is null or p_tipo not in ('tecnico', 'unidades') or p_despues_de is null or p_despues_de < 0
+     or p_limite is null or p_limite not between 1 and 5000 then
+    raise exception 'PU_EQUIPOS_INVALID_QUERY' using errcode = '22023';
+  end if;
+  v_l := public.posicion_uptime_equipos_lote_preparable(p_lote_id);
+  if v_l.id is null then raise exception 'PU_EQUIPOS_UPLOAD_NOT_FOUND' using errcode = 'P0002'; end if;
+  if p_tipo = 'tecnico' then
+    select coalesce(jsonb_agg(jsonb_build_object('fila', t.fila, 'serie', t.serie, 'imei', t.imei, 'modelo', t.modelo,
+             'telefono', t.telefono, 'iccid', t.iccid) order by t.fila), '[]') into v_r
+      from (select * from public.posicion_uptime_equipos_tecnico t where t.lote_id = v_l.id and t.fila > p_despues_de
+             order by t.fila limit p_limite) t;
+  else
+    select coalesce(jsonb_agg(jsonb_build_object('fila', u.fila, 'economico', u.economico, 'cliente', u.cliente,
+             'dispositivo_rastreo', u.dispositivo_rastreo, 'producto', u.producto, 'placas', u.placas, 'vin', u.vin,
+             'telefono', u.telefono, 'serie_satelital', u.serie_satelital, 'imei_camara', u.imei_camara) order by u.fila), '[]') into v_r
+      from (select * from public.posicion_uptime_equipos_unidades u where u.lote_id = v_l.id and u.fila > p_despues_de
+             order by u.fila limit p_limite) u;
+  end if;
+  return v_r;
+end;
+$$;
+
 -- ── 5. Publicación: atómica también respecto a los datos derivados ──────────
 -- Si el lote tiene datos derivados, deben estar verificados (derivados_listos); si no tiene
 -- ninguno (página anterior), se publica como antes y se consulta en el modo compatible.
@@ -441,7 +698,9 @@ begin
   if not found then
     raise exception 'PU_EQUIPOS_UPLOAD_NOT_FOUND' using errcode = 'P0002';
   end if;
-  if (select count(*) from public.posicion_uptime_equipos_tecnico t where t.lote_id = p_lote_id) <> v_n1
+  if public.posicion_uptime_equipos_pendiente(p_lote_id, 'posicion_uptime_equipos_tecnico', v_n1) is not null
+     or public.posicion_uptime_equipos_pendiente(p_lote_id, 'posicion_uptime_equipos_unidades', v_n2) is not null
+     or (select count(*) from public.posicion_uptime_equipos_tecnico t where t.lote_id = p_lote_id) <> v_n1
      or (select count(*) from public.posicion_uptime_equipos_unidades u where u.lote_id = p_lote_id) <> v_n2 then
     raise exception 'PU_EQUIPOS_INCOMPLETE' using errcode = '22023';
   end if;
@@ -683,6 +942,11 @@ revoke all on function public.posicion_uptime_equipos_derivados_error(uuid, text
 revoke all on function public.posicion_uptime_equipos_derivados_finalizar(uuid) from public, anon;
 revoke all on function public.posicion_uptime_equipos_publicar(uuid) from public, anon;
 revoke all on function public.posicion_uptime_equipos_buscar(text, text, integer, integer, integer) from public, anon;
+revoke all on function public.posicion_uptime_equipos_pendiente(uuid, text, integer) from public, anon, authenticated;
+revoke all on function public.posicion_uptime_equipos_iniciar(text, integer, text, integer, text) from public, anon;
+revoke all on function public.posicion_uptime_equipos_agregar(uuid, text, jsonb) from public, anon;
+revoke all on function public.posicion_uptime_equipos_avance(uuid) from public, anon;
+revoke all on function public.posicion_uptime_equipos_registros(uuid, text, integer, integer) from public, anon;
 grant execute on function public.posicion_uptime_equipos_derivados_iniciar(uuid) to authenticated;
 grant execute on function public.posicion_uptime_equipos_derivados_agregar(uuid, text, jsonb) to authenticated;
 grant execute on function public.posicion_uptime_equipos_derivados_avance(uuid) to authenticated;
@@ -690,5 +954,9 @@ grant execute on function public.posicion_uptime_equipos_derivados_error(uuid, t
 grant execute on function public.posicion_uptime_equipos_derivados_finalizar(uuid) to authenticated;
 grant execute on function public.posicion_uptime_equipos_publicar(uuid) to authenticated;
 grant execute on function public.posicion_uptime_equipos_buscar(text, text, integer, integer, integer) to authenticated;
+grant execute on function public.posicion_uptime_equipos_iniciar(text, integer, text, integer, text) to authenticated;
+grant execute on function public.posicion_uptime_equipos_agregar(uuid, text, jsonb) to authenticated;
+grant execute on function public.posicion_uptime_equipos_avance(uuid) to authenticated;
+grant execute on function public.posicion_uptime_equipos_registros(uuid, text, integer, integer) to authenticated;
 
 commit;

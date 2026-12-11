@@ -2568,6 +2568,7 @@ td{padding:10px 16px}
         </div>
       </div>
       <div class="imei-admin-msg" id="eqSrvState" role="status" style="display:none"></div>
+      <div class="rn-pend" id="eqPendBox" style="display:none"></div>
       <div class="eq-summary" id="eqSummary" style="display:none"></div>
       <div class="imei-admin-msg" id="imeiAdminMsg" role="status" aria-live="polite"></div>
       <div class="maestro-actions">
@@ -6920,7 +6921,10 @@ var EQ = {
          discard:'posicion_uptime_equipos_descartar', remove:'posicion_uptime_equipos_eliminar',
          search:'posicion_uptime_equipos_buscar', dInit:'posicion_uptime_equipos_derivados_iniciar',
          dAppend:'posicion_uptime_equipos_derivados_agregar', dProgress:'posicion_uptime_equipos_derivados_avance',
-         dError:'posicion_uptime_equipos_derivados_error', dFinish:'posicion_uptime_equipos_derivados_finalizar' },
+         dError:'posicion_uptime_equipos_derivados_error', dFinish:'posicion_uptime_equipos_derivados_finalizar',
+         progress:'posicion_uptime_equipos_avance', rows:'posicion_uptime_equipos_registros' },
+  // Publicación reanudable: reintentos con espera progresiva; tras cada error se consulta el avance real.
+  upload: { retries:6, delaysMs:[1000, 2000, 4000, 8000, 15000, 30000] },
   // Envío de datos derivados: bloques de hasta 1,000 registros y 300,000 relaciones (límite del servidor).
   derived: { maxRecords:1000, maxRel:300000, retries:5, delaysMs:[1000, 2000, 4000, 8000, 15000] },
   pageSize: 1000, chunkSize: 1000, maxRecords: 200000, maxLen: 500, cardsPerPage: 20, fetchConcurrency: 6,
@@ -7179,9 +7183,20 @@ function eqCoreFactory(CFG){
       total: pairT.length
     };
   }
+  // Huella SHA-256 del par de archivos (valores de los campos en orden): permite reanudar una
+  // publicación interrumpida solo con exactamente los mismos datos.
+  function huella(tech, units){
+    var cr = (typeof crypto !== 'undefined' && crypto.subtle) ? crypto : null;
+    if (!cr || typeof TextEncoder === 'undefined') return Promise.resolve(null);
+    var pick = function(rows, kind){ return rows.map(function(r){ return CFG.files[kind].fields.map(function(f){ return r[f.k] == null ? '' : String(r[f.k]); }); }); };
+    var txt = JSON.stringify([pick(tech, 'tecnico'), pick(units, 'unidades')]);
+    return cr.subtle.digest('SHA-256', new TextEncoder().encode(txt)).then(function(d){
+      return Array.prototype.map.call(new Uint8Array(d), function(b){ return (b < 16 ? '0' : '') + b.toString(16); }).join('');
+    }).catch(function(){ return null; });
+  }
   return { norm:norm, normPhone:normPhone, normBy:normBy, normHeader:normHeader, cellText:cellText,
            parseSheet:parseSheet, duplicates:duplicates, validate:validate, keysOf:keysOf, relate:relate,
-           sortKey:sortKey, ranks:ranks, searchText:searchText, derive:derive };
+           sortKey:sortKey, ranks:ranks, searchText:searchText, derive:derive, huella:huella };
 }
 var EQC = eqCoreFactory(EQ_CORE_CFG);
 
@@ -7197,6 +7212,7 @@ function eqWorkerGet(){
       'if(d.op==="validate"){if(!XLSX_OK){try{importScripts(d.xlsxUrl);XLSX_OK=true;}catch(ie){postMessage({id:d.id,ok:false,fallback:true,error:String(ie&&ie.message||ie)});return;}}' +
       'postMessage({id:d.id,ok:true,res:C.validate(d.buf,d.kind)});}' +
       'else if(d.op==="relate"){var r=C.relate(d.tk,d.uk,d.nT,d.nU,d.countOnly);postMessage({id:d.id,ok:true,res:r},r.pairT?[r.pairT.buffer,r.pairU.buffer]:[]);}' +
+      'else if(d.op==="huella"){C.huella(d.t,d.u).then(function(h){postMessage({id:d.id,ok:true,res:h});});}' +
       'else if(d.op==="derive"){var rl=C.relate(C.keysOf("tecnico",d.t),C.keysOf("unidades",d.u),d.t.length,d.u.length);postMessage({id:d.id,ok:true,res:C.derive(d.t,d.u,rl.pairT,rl.pairU)});}' +
       '}catch(err){postMessage({id:d.id,ok:false,error:String(err&&err.message||err)});}};';
     var w = new Worker(URL.createObjectURL(new Blob([src], { type:'text/javascript' })));
@@ -7218,6 +7234,7 @@ function eqXlsxUrl(){ return cdnXlsxWorkerUrl(); }
 async function eqRunMain(op, p){
   await eqYield();                      // deja pintar el estado «Validando…» antes del trabajo
   if (op === 'validate') return EQC.validate(p.buf, p.kind);
+  if (op === 'huella') return EQC.huella(p.t, p.u);
   if (op === 'derive') {
     var rl = EQC.relate(EQC.keysOf('tecnico', p.t), EQC.keysOf('unidades', p.u), p.t.length, p.u.length);
     return EQC.derive(p.t, p.u, rl.pairT, rl.pairU);
@@ -7252,11 +7269,13 @@ function eqErrorText(err){
   if (/PU_NOT_AUTHORIZED/.test(m)) return 'Tu cuenta no tiene permisos para esta operación.';
   if (/PU_EQUIPOS_INCOMPLETE/.test(m)) return 'La publicación no se completó (faltan registros de alguno de los archivos). Se conservó la versión anterior.';
   if (/PU_EQUIPOS_INVALID_ROWS/.test(m)) return 'Supabase rechazó registros de los archivos. Se conservó la versión anterior.';
+  if (/PU_EQUIPOS_ROW_MISMATCH/.test(m)) return 'Supabase ya tiene esos registros con otro contenido: los archivos no coinciden con la publicación interrumpida. Descártala o selecciona los mismos archivos.';
+  if (/EQ_NEED_FILES/.test(m)) return 'Selecciona los mismos archivos para enviar los registros originales pendientes.';
   if (/PU_EQUIPOS_INVALID_UPLOAD/.test(m)) return 'Los datos de la carga no son válidos (nombres de archivo o cantidad de registros).';
   if (/PU_EQUIPOS_UPLOAD_NOT_FOUND/.test(m)) return 'La carga en curso ya no está disponible. Se conservó la versión anterior.';
   if (/EQ_INCONSISTENT/.test(m)) return 'La información cambió mientras se consultaba. Vuelve a intentarlo.';
   if (/PU_EQUIPOS_DERIVED_/.test(m)) return 'Los datos de consulta no pasaron la verificación del servidor (' + m.replace(/^.*PU_EQUIPOS_DERIVED_/, '') + '). No se publicó nada y la versión anterior sigue vigente.';
-  if (/PU_EQUIPOS_INVALID_DERIVED|PU_EQUIPOS_DERIVED_MISMATCH/.test(m)) return 'Supabase rechazó los datos de consulta preparados. La versión anterior sigue vigente.';
+  if (/PU_EQUIPOS_INVALID_DERIVED|PU_EQUIPOS_DERIVED_MISMATCH/.test(m)) return 'Supabase rechazó los datos de consulta preparados.';
   if (/PU_EQUIPOS_INVALID_QUERY/.test(m)) return 'La búsqueda no es válida (máximo 200 caracteres).';
   if (/Array buffer allocation|Invalid typed array length|out of memory|RangeError/i.test(m))
     return 'Este navegador no tiene memoria suficiente para preparar todas las relaciones del catálogo. Cierra otras pestañas o usa un equipo con más memoria.';
@@ -7341,6 +7360,8 @@ async function imeiAdminRefresh(){
     catch (_) {}
   }
   eqRenderDerived(av);
+  try { _eqPend = await eqAvance(null); } catch (e) { _eqPend = null; console.warn('[Equipos] Avance:', e); }
+  eqRenderPending();
   eqRenderSlots();
   return { meta: meta ? { records: meta.techRecords + meta.unitsRecords, files: 2, updatedAt: meta.publishedAt } : null, error: failed };
 }
@@ -7501,17 +7522,6 @@ function eqRenderSummary(){
   box.style.display = '';
 }
 
-async function eqUploadRows(loteId, kind, rows, base, total){
-  var sb = authClient();
-  for (var i = 0; i < rows.length; i += EQ.chunkSize) {
-    var chunk = rows.slice(i, i + EQ.chunkSize).map(function(o, k){
-      var r = { n: i + k + 1 }; EQ.files[kind].fields.forEach(function(f){ r[f.k] = o[f.k]; }); return r;
-    });
-    var a = await sb.rpc(EQ.rpc.append, { p_lote_id: loteId, p_tipo: kind, p_registros: chunk });
-    if (a.error) throw a.error;
-    setToast(true, 'Publicando en Supabase... ' + (base + i + chunk.length).toLocaleString('es-MX') + ' / ' + total.toLocaleString('es-MX'));
-  }
-}
 
 // ── Datos derivados para la consulta en el servidor (migración 20261215) ──
 // Se calculan en un Web Worker con el mismo código que relaciona, ordena y busca, se envían por
@@ -7539,29 +7549,46 @@ async function eqDerivedRpc(name, params){
     await qrySleep(cfg.delaysMs[Math.min(t, cfg.delaysMs.length - 1)]);
   }
 }
-// Envía (o reanuda) los datos derivados de un lote y los verifica. Devuelve {skipped:true} si la
-// migración 20261215 no está instalada (la versión se consultará en el modo compatible).
+// Envía (o reanuda) los datos derivados de un lote y los verifica. Ante un error transitorio NO se
+// reenvía a ciegas: se espera y se consulta el avance real en Supabase (la escritura pudo confirmarse
+// aunque se perdiera la respuesta) y se continúa desde el primer registro pendiente. Devuelve
+// {skipped:true} si la migración 20261215 no está instalada (la versión se consultará en el modo compatible).
 async function eqSendDerived(loteId, der, onProgress){
   var r0 = await eqDerivedRpc(EQ.rpc.dInit, { p_lote_id:loteId });
   if (r0.error) { if (eqIsMissingFn(r0.error)) return { skipped:true }; throw r0.error; }
-  var av = await eqDerivedRpc(EQ.rpc.dProgress, { p_lote_id:loteId });
-  if (av.error) throw av.error;
-  av = av.data || {};
-  var total = der.tecnico.length + der.unidades.length, done = (Number(av.tecnico) || 0) + (Number(av.unidades) || 0);
-  if (onProgress) onProgress(done, total);
+  var total = der.tecnico.length + der.unidades.length;
+  var leer = async function(){
+    var av = await eqDerivedRpc(EQ.rpc.dProgress, { p_lote_id:loteId });
+    if (av.error) throw av.error;
+    av = av.data || {};
+    if (onProgress) onProgress((Number(av.tecnico) || 0) + (Number(av.unidades) || 0), total);
+    return av;
+  };
+  var av = await leer();
   if (!av.listos) {
-    var kinds = [['tecnico', av.pendiente_tecnico], ['unidades', av.pendiente_unidades]];
+    var kinds = ['tecnico', 'unidades'];
     for (var q = 0; q < kinds.length; q++) {
-      var kind = kinds[q][0], from = kinds[q][1];
-      if (from == null) continue;                          // ese archivo ya está completo
-      var blocks = eqDerivedBlocks(der[kind], from);
-      for (var b = 0; b < blocks.length; b++) {
-        var ra = await eqDerivedRpc(EQ.rpc.dAppend, { p_lote_id:loteId, p_tipo:kind, p_registros:blocks[b] });
-        if (ra.error) {
+      var kind = kinds[q], fails = 0;
+      var from = av['pendiente_' + kind];
+      while (from != null) {
+        var block = eqDerivedBlocks(der[kind], from)[0];
+        if (!block || !block.length) break;
+        var ra;
+        try { ra = await authClient().rpc(EQ.rpc.dAppend, { p_lote_id:loteId, p_tipo:kind, p_registros:block }); } catch (ne) { ra = { error:ne }; }
+        if (!ra.error) {
+          fails = 0;
+          from = block[block.length - 1].n + 1 > der[kind].length ? null : block[block.length - 1].n + 1;
+          if (onProgress) onProgress(null, total, block.length);
+          continue;
+        }
+        if (!qryIsTransient(ra.error) || ++fails > EQ.upload.retries) {
           try { await authClient().rpc(EQ.rpc.dError, { p_lote_id:loteId, p_codigo:qryIsTransient(ra.error) ? 'ENVIO_INTERRUMPIDO' : 'ENVIO_RECHAZADO' }); } catch (_) {}
           throw ra.error;
         }
-        done += blocks[b].length; if (onProgress) onProgress(Math.min(done, total), total);
+        console.warn('[Equipos] Datos derivados: envío desde el registro ' + block[0].n + ' de ' + kind + ' · código ' + (qryCode(ra.error) || 'sin código') + ' · se consulta el avance real (intento ' + fails + ').');
+        await qrySleep(EQ.upload.delaysMs[Math.min(fails - 1, EQ.upload.delaysMs.length - 1)]);
+        av = await leer();                                    // estado real antes de reenviar
+        from = av['pendiente_' + kind];
       }
     }
   }
@@ -7588,8 +7615,10 @@ async function eqPrepareServer(){
     var strip = function(rows, kind){ return rows.map(function(o){ var x = {}; EQ.files[kind].fields.forEach(function(f){ x[f.k] = o[f.k]; }); return x; }); };
     imeiAdminMsg('Preparando consulta en el servidor: calculando relaciones, orden y búsqueda…', 'info');
     var der = await eqRun('derive', { t:strip(tech, 'tecnico'), u:strip(units, 'unidades') });
-    var res = await eqSendDerived(m.loteId, der, function(n, t){
-      imeiAdminMsg('Preparando consulta en el servidor: ' + n.toLocaleString('es-MX') + ' / ' + t.toLocaleString('es-MX') + ' registros enviados.', 'info');
+    var done = 0;
+    var res = await eqSendDerived(m.loteId, der, function(n, t, add){
+      done = n != null ? n : done + (add || 0);
+      imeiAdminMsg('Preparando consulta en el servidor: ' + Math.min(done, t).toLocaleString('es-MX') + ' / ' + t.toLocaleString('es-MX') + ' registros enviados.', 'info');
     });
     if (res.skipped) { imeiAdminMsg('La migración 20261215_equipos_consulta_servidor.sql no está instalada en Supabase: la consulta sigue en el modo compatible.', 'err'); return; }
     await logAudit('imei', m.techFile + ' + ' + m.unitsFile, res.total, 'consulta en servidor', null);
@@ -7620,60 +7649,229 @@ function eqRenderDerived(av){
   if (btn) { btn.style.display = av.listos ? 'none' : ''; btn.disabled = _eqBusy || _eqPrepBusy; }
 }
 
+// ── Publicación reanudable de una nueva versión (Archivo 1 + Archivo 2) ──
+// La versión anterior sigue publicada hasta que la nueva supera todas las validaciones. Un error
+// (tiempo de espera, red, interrupción) NUNCA descarta el lote: quedan en Supabase los registros
+// originales ya guardados, los datos derivados confirmados y el trabajo, y se reanuda desde el panel.
+var _eqPend = null, _eqNoResume = false;   // _eqNoResume: migración 20261215 no instalada (sin reanudación)
+async function eqAvance(loteId){
+  var r;
+  try { r = await authClient().rpc(EQ.rpc.progress, { p_lote_id:loteId || null }); } catch (ne) { r = { error:ne }; }
+  if (r.error) { if (eqIsMissingFn(r.error)) { _eqNoResume = true; return null; } throw r.error; }
+  _eqNoResume = false;
+  return r.data || null;
+}
+async function eqAvanceRetry(loteId){
+  for (var t = 0; ; t++) {
+    try { return await eqAvance(loteId); }
+    catch (e) { if (!qryIsTransient(e) || t >= EQ.upload.retries) throw e; await qrySleep(EQ.upload.delaysMs[Math.min(t, EQ.upload.delaysMs.length - 1)]); }
+  }
+}
+// Registros originales: bloques idempotentes desde el primer pendiente; tras un error transitorio se
+// consulta el avance real antes de reenviar.
+async function eqSendBase(loteId, kind, rows, from, onProgress){
+  var fails = 0, i = (from || 1) - 1;
+  while (i < rows.length) {
+    var chunk = rows.slice(i, i + EQ.chunkSize).map(function(o, k){
+      var r = { n: i + k + 1 }; EQ.files[kind].fields.forEach(function(f){ r[f.k] = o[f.k]; }); return r;
+    });
+    var a;
+    try { a = await authClient().rpc(EQ.rpc.append, { p_lote_id:loteId, p_tipo:kind, p_registros:chunk }); } catch (ne) { a = { error:ne }; }
+    if (!a.error) { fails = 0; i += chunk.length; if (onProgress) onProgress(kind, i); continue; }
+    if (!qryIsTransient(a.error) || ++fails > EQ.upload.retries) throw a.error;
+    console.warn('[Equipos] Registros originales (' + kind + ') desde el ' + (i + 1) + ' · código ' + (qryCode(a.error) || 'sin código') + ' · se consulta el avance real (intento ' + fails + ').');
+    await qrySleep(EQ.upload.delaysMs[Math.min(fails - 1, EQ.upload.delaysMs.length - 1)]);
+    var av = await eqAvanceRetry(loteId);
+    if (!av) throw a.error;                                  // sin migración 20261215: no se puede reanudar
+    if (av.lote_id !== loteId) throw { message:'PU_EQUIPOS_UPLOAD_NOT_FOUND', code:'P0002' };
+    var p = av['pendiente_' + kind]; i = p == null ? rows.length : p - 1;
+  }
+}
+// Registros originales ya guardados en el lote (sin volver a seleccionar los Excel).
+async function eqReadLote(loteId, kind, n, onProgress){
+  var out = [], after = 0;
+  while (out.length < n) {
+    var r;
+    for (var t = 0; ; t++) {
+      try { r = await authClient().rpc(EQ.rpc.rows, { p_lote_id:loteId, p_tipo:kind, p_despues_de:after, p_limite:5000 }); } catch (ne) { r = { error:ne }; }
+      if (!r.error || !qryIsTransient(r.error) || t >= EQ.upload.retries) break;
+      await qrySleep(EQ.upload.delaysMs[Math.min(t, EQ.upload.delaysMs.length - 1)]);
+    }
+    if (r.error) throw r.error;
+    var page = r.data || [];
+    if (!page.length) break;
+    page.forEach(function(x){ var o = {}; EQ.files[kind].fields.forEach(function(f){ o[f.k] = x[f.k] == null ? '' : String(x[f.k]); }); out.push(o); });
+    after = page[page.length - 1].fila;
+    if (onProgress) onProgress(out.length, n);
+  }
+  if (out.length !== n) throw new Error('EQ_INCONSISTENT');
+  return out;
+}
+// Completa una publicación (nueva o interrumpida): registros pendientes, datos derivados pendientes,
+// verificación y publicación. src = {tech, units} si los Excel están seleccionados; si no, los registros
+// se leen del lote (requiere que los originales estén completos).
+async function eqRunPublication(loteId, src, toast){
+  var av = await eqAvanceRetry(loteId);
+  if (!av) {
+    // Migración 20261215 no instalada: carga completa sin reanudación (comportamiento anterior).
+    if (!src) throw new Error('EQ_NEED_FILES');
+    av = { lote_id:loteId, registros_tecnico:src.tech.length, registros_unidades:src.units.length, pendiente_tecnico:1, pendiente_unidades:1 };
+  }
+  if (av.lote_id !== loteId) throw { message:'PU_EQUIPOS_UPLOAD_NOT_FOUND', code:'P0002' };
+  var nT = av.registros_tecnico, nU = av.registros_unidades, tot = nT + nU;
+  if (av.pendiente_tecnico != null || av.pendiente_unidades != null) {
+    if (!src) throw new Error('EQ_NEED_FILES');
+    var base = { tecnico:0, unidades:nT };
+    var pr = function(kind, done){ toast('Publicando registros originales: ' + (base[kind] + done).toLocaleString('es-MX') + ' / ' + tot.toLocaleString('es-MX')); };
+    if (av.pendiente_tecnico != null) await eqSendBase(loteId, 'tecnico', src.tech, av.pendiente_tecnico, pr);
+    if (av.pendiente_unidades != null) await eqSendBase(loteId, 'unidades', src.units, av.pendiente_unidades, pr);
+  }
+  var t = src && src.tech, u = src && src.units;
+  if (!src) {
+    toast('Leyendo los registros guardados en Supabase…');
+    t = await eqReadLote(loteId, 'tecnico', nT); u = await eqReadLote(loteId, 'unidades', nU);
+  }
+  toast('Preparando la consulta en el servidor: calculando relaciones, orden y búsqueda…');
+  var der = await eqRun('derive', { t:t, u:u }), done = null;
+  var dres = await eqSendDerived(loteId, der, function(n, tt, add){
+    done = n != null ? n : (done || 0) + (add || 0);
+    toast('Preparando la consulta en el servidor: ' + Math.min(done, tt).toLocaleString('es-MX') + ' / ' + tt.toLocaleString('es-MX') + ' registros.');
+  });
+  if (dres.skipped) console.warn('[Equipos] Migración 20261215 no instalada: la versión se consultará en el modo compatible.');
+  toast('Publicando la nueva versión…');
+  var r1;
+  try { r1 = await authClient().rpc(EQ.rpc.publish, { p_lote_id:loteId }); } catch (ne) { r1 = { error:ne }; }
+  if (r1.error) {
+    // Respuesta ambigua: se consulta qué versión quedó publicada antes de informar un error.
+    var chk = null; try { chk = await eqInfo(); } catch (_) {}
+    if (chk && chk.loteId === loteId) return chk;
+    throw r1.error;
+  }
+  return eqMetaFrom(Array.isArray(r1.data) ? r1.data[0] : r1.data);
+}
+function eqPendMatches(p, a, b, h){
+  return !!(p && a && b && h && p.huella === h && p.archivo_tecnico === a.name && p.archivo_unidades === b.name &&
+            p.registros_tecnico === a.rows.length && p.registros_unidades === b.rows.length);
+}
 async function eqPublish(){
   var a = _eqSel.tecnico, b = _eqSel.unidades;
   if (_eqBusy || _eqPrepBusy || !eqReadyToPublish()) return;
-  var ok = await umConfirm('Publicar nueva versión',
-    'Se publicarán juntos «' + a.name + '» (' + a.rows.length.toLocaleString('es-MX') + ' registros) y «' + b.name + '» (' +
-    b.rows.length.toLocaleString('es-MX') + ' registros). Sustituirán la versión vigente para todos los usuarios.', 'Publicar');
+  var h = null, pend = null;
+  try { h = await eqRun('huella', { t:a.rows, u:b.rows }); } catch (_) {}
+  try { pend = await eqAvanceRetry(null); } catch (e) { imeiAdminMsg('No se puede publicar: ' + eqErrorText(e), 'err'); return; }
+  var resume = eqPendMatches(pend, a, b, h);
+  var base = '«' + a.name + '» (' + a.rows.length.toLocaleString('es-MX') + ' registros) y «' + b.name + '» (' + b.rows.length.toLocaleString('es-MX') + ' registros)';
+  var ok = resume
+    ? await umConfirm('Reanudar publicación', 'Hay una publicación interrumpida de ' + base + '. Se continuará desde lo pendiente, sin volver a enviar lo ya guardado en Supabase. La versión vigente no cambia hasta completar la verificación.', 'Reanudar')
+    : await umConfirm('Publicar nueva versión', 'Se publicarán juntos ' + base + '. Sustituirán la versión vigente para todos los usuarios cuando la carga y su verificación estén completas.' +
+        (pend ? ' Se reemplazará la publicación interrumpida de «' + pend.archivo_tecnico + '» y «' + pend.archivo_unidades + '».' : ''), 'Publicar');
   if (!ok) return;
-  _eqBusy = true; eqRenderSummary(); imeiAdminMsg('');
-  var sb = authClient(), loteId = null, total = a.rows.length + b.rows.length;
-  var label = a.name + ' + ' + b.name;
+  _eqBusy = true; eqRenderSummary(); eqRenderPending(); imeiAdminMsg('');
+  var label = a.name + ' + ' + b.name, total = a.rows.length + b.rows.length, loteId = resume ? pend.lote_id : null;
+  var toast = function(t){ setToast(true, t); };
   try {
-    var r0 = await sb.rpc(EQ.rpc.begin, { p_archivo_tecnico: a.name, p_registros_tecnico: a.rows.length,
-                                          p_archivo_unidades: b.name, p_registros_unidades: b.rows.length });
-    if (r0.error) throw r0.error;
-    loteId = Array.isArray(r0.data) ? r0.data[0] : r0.data;
-    await eqUploadRows(loteId, 'tecnico', a.rows, 0, total);
-    await eqUploadRows(loteId, 'unidades', b.rows, a.rows.length, total);
-    // Datos derivados para la consulta en el servidor: deben quedar completos y verificados ANTES de
-    // publicar; si fallan, no se publica nada y la versión anterior sigue vigente.
-    setToast(true, 'Preparando la consulta en el servidor: calculando relaciones, orden y búsqueda…');
-    var der = await eqRun('derive', { t:a.rows, u:b.rows });
-    var dres = await eqSendDerived(loteId, der, function(n, t){
-      setToast(true, 'Preparando la consulta en el servidor: ' + n.toLocaleString('es-MX') + ' / ' + t.toLocaleString('es-MX') + ' registros.');
-    });
-    if (dres.skipped) console.warn('[Equipos] Migración 20261215 no instalada: la versión se consultará en el modo compatible.');
-    var r1 = await sb.rpc(EQ.rpc.publish, { p_lote_id: loteId });
-    if (r1.error) throw r1.error;
-    loteId = null;   // publicado: ya no se descarta
-    var meta = eqMetaFrom(Array.isArray(r1.data) ? r1.data[0] : r1.data);
-    // Catálogo IMEI heredado en este navegador: se limpia solo si Supabase confirma la versión publicada.
+    if (!loteId) {
+      var r0, args = { p_archivo_tecnico:a.name, p_registros_tecnico:a.rows.length, p_archivo_unidades:b.name, p_registros_unidades:b.rows.length };
+      if (!_eqNoResume) args.p_huella = h;            // sin la migración 20261215: inicio sin huella (firma anterior)
+      try { r0 = await authClient().rpc(EQ.rpc.begin, args); } catch (ne) { r0 = { error:ne }; }
+      if (r0.error) {
+        // Respuesta ambigua al iniciar: si el lote se creó, se continúa con él.
+        var chk0 = null; try { chk0 = await eqAvanceRetry(null); } catch (_) {}
+        if (!(chk0 && eqPendMatches(chk0, a, b, h))) throw r0.error;
+        loteId = chk0.lote_id;
+      } else loteId = Array.isArray(r0.data) ? r0.data[0] : r0.data;
+    }
+    var meta = await eqRunPublication(loteId, { tech:a.rows, units:b.rows }, toast);
     try {
       var chk = await eqInfo();
-      if (chk && meta && chk.loteId === meta.loteId) {
-        var db = await adminDbReady(); await db.data_imei.clear(); await db.maestros.delete('imei');
-      }
+      if (chk && meta && chk.loteId === meta.loteId) { var db = await adminDbReady(); await db.data_imei.clear(); await db.maestros.delete('imei'); }
     } catch (ce) { console.warn('[Equipos] Sin limpieza local:', ce); }
     _eqSel = { tecnico:null, unidades:null }; _eqRel = null; _eqRelSeq++;
     await logAudit('imei', label, total, 'ok', null);
     await adminLoadState();
     imeiAdminMsg('Versión publicada: ' + a.name + ' (' + a.rows.length.toLocaleString('es-MX') + ' registros) y ' + b.name + ' (' +
       b.rows.length.toLocaleString('es-MX') + ' registros).', 'ok');
-    setToast(true, '✓ Versión publicada correctamente.');
-    setTimeout(function(){ setToast(false); }, 4000);
+    setToast(true, '✓ Versión publicada correctamente.'); setTimeout(function(){ setToast(false); }, 4000);
   } catch (e) {
     console.error('[Equipos] Publicación:', e);
-    if (loteId) { try { await sb.rpc(EQ.rpc.discard, { p_lote_id: loteId }); } catch (_) {} }
+    setToast(false);
     var msg = eqErrorText(e);
     await logAudit('imei', label, 0, 'error', msg);
     await adminLoadState();
-    imeiAdminMsg('No se publicó la nueva versión: ' + msg, 'err');
-    setToast(false);
+    imeiAdminMsg('No se publicó la nueva versión: ' + msg + ' La versión publicada no cambió. ' + (_eqNoResume
+      ? 'Vuelve a publicar cuando se resuelva; la carga incompleta se reemplaza al iniciar la siguiente.'
+      : 'Lo ya guardado se conserva en Supabase: puedes continuar con «Reanudar publicación» o descartarlo.'), 'err');
   } finally {
-    _eqBusy = false; eqRenderSlots();
+    _eqBusy = false; eqRenderSlots(); eqRenderPending();
   }
+}
+// Reanudación desde el panel (no requiere volver a seleccionar los Excel si los originales están completos).
+async function eqResumePending(){
+  var p = _eqPend;
+  if (!p || _eqBusy || _eqPrepBusy) return;
+  var a = _eqSel.tecnico, b = _eqSel.unidades, src = null;
+  if (a && b && a.rows && b.rows) {
+    var h = null; try { h = await eqRun('huella', { t:a.rows, u:b.rows }); } catch (_) {}
+    if (eqPendMatches(p, a, b, h)) src = { tech:a.rows, units:b.rows };
+  }
+  var falta = p.pendiente_tecnico != null || p.pendiente_unidades != null;
+  if (falta && !src) {
+    imeiAdminMsg('Faltan registros originales por enviar (' + ((p.tecnico || 0) + (p.unidades || 0)).toLocaleString('es-MX') + ' de ' +
+      (p.registros_tecnico + p.registros_unidades).toLocaleString('es-MX') + ' guardados): selecciona los mismos archivos («' + p.archivo_tecnico + '» y «' +
+      p.archivo_unidades + '») para continuar. Lo ya guardado no se vuelve a enviar.', 'err');
+    return;
+  }
+  var ok = await umConfirm('Reanudar publicación', 'Se continuará la publicación interrumpida de «' + p.archivo_tecnico + '» y «' + p.archivo_unidades +
+    '» desde lo pendiente' + (src ? '' : ' (los registros originales ya están en Supabase: no se necesitan los Excel)') +
+    '. La versión vigente no cambia hasta completar la verificación.', 'Reanudar');
+  if (!ok) return;
+  _eqBusy = true; eqRenderSlots(); eqRenderPending(); imeiAdminMsg('');
+  var label = p.archivo_tecnico + ' + ' + p.archivo_unidades;
+  try {
+    var meta = await eqRunPublication(p.lote_id, src, function(t){ setToast(true, t); });
+    if (src) { _eqSel = { tecnico:null, unidades:null }; _eqRel = null; _eqRelSeq++; }
+    await logAudit('imei', label, p.registros_tecnico + p.registros_unidades, 'ok', null);
+    await adminLoadState();
+    imeiAdminMsg('Versión publicada: ' + meta.techFile + ' y ' + meta.unitsFile + '.', 'ok');
+    setToast(true, '✓ Versión publicada correctamente.'); setTimeout(function(){ setToast(false); }, 4000);
+  } catch (e) {
+    console.error('[Equipos] Reanudación:', e);
+    setToast(false);
+    await adminLoadState();
+    imeiAdminMsg((/EQ_NEED_FILES/.test(e && e.message) ? 'Selecciona los mismos archivos para enviar los registros originales pendientes.'
+      : 'La reanudación se interrumpió: ' + eqErrorText(e) + ' Lo ya guardado se conserva; puedes volver a reanudarla.'), 'err');
+  } finally { _eqBusy = false; eqRenderSlots(); eqRenderPending(); }
+}
+async function eqDiscardPending(){
+  var p = _eqPend; if (!p || _eqBusy || _eqPrepBusy) return;
+  var ok = await umConfirm('Descartar publicación interrumpida', 'Se eliminará de Supabase la publicación interrumpida de «' + p.archivo_tecnico +
+    '» y «' + p.archivo_unidades + '» (registros y datos de consulta ya guardados). La versión publicada no cambia.', 'Descartar');
+  if (!ok) return;
+  try {
+    var r = await authClient().rpc(EQ.rpc.discard, { p_lote_id:p.lote_id }); if (r.error) throw r.error;
+    await logAudit('imei', p.archivo_tecnico + ' + ' + p.archivo_unidades, 0, 'eliminado', 'Publicación interrumpida descartada');
+    await adminLoadState(); imeiAdminMsg('Publicación interrumpida descartada.', 'ok');
+  } catch (e) { console.error('[Equipos] Descartar:', e); imeiAdminMsg('No se descartó: ' + eqErrorText(e), 'err'); }
+}
+function eqRenderPending(){
+  var box = document.getElementById('eqPendBox'), p = _eqPend; if (!box) return;
+  if (!p) { box.style.display = 'none'; box.innerHTML = ''; return; }
+  var f = function(n){ return Number(n || 0).toLocaleString('es-MX'); };
+  var t = p.trabajo, totD = p.registros_tecnico + p.registros_unidades;
+  var deriv = t ? ('Datos de consulta: ' + f((p.der_tecnico || 0) + (p.der_unidades || 0)) + ' de ' + f(totD) + ' · trabajo ' +
+                   ({ pendiente:'pendiente', procesando:(t.interrumpido ? 'interrumpido' : 'en proceso'), completado:'completado', error:'con error' }[t.estado] || t.estado) +
+                   (t.error_codigo ? ' (' + t.error_codigo + ')' : '') + ' · ' + (t.intentos || 0) + (t.intentos === 1 ? ' reintento' : ' reintentos'))
+                : 'Datos de consulta: pendientes';
+  var dis = (_eqBusy || _eqPrepBusy) ? ' disabled' : '';
+  box.innerHTML = '<div class="rn-pend-t">Publicación interrumpida en Supabase (se puede reanudar)</div>' +
+    '<div>«' + escHtml(p.archivo_tecnico) + '» y «' + escHtml(p.archivo_unidades) + '» · última actividad ' + imeiFmtDate(p.actualizado_en) + '</div>' +
+    '<div>Registros originales: Archivo 1 ' + f(p.tecnico) + ' de ' + f(p.registros_tecnico) + ' · Archivo 2 ' + f(p.unidades) + ' de ' + f(p.registros_unidades) + '</div>' +
+    '<div>' + deriv + '</div>' +
+    '<div class="rn-pend-h">La versión publicada no cambia hasta completar la carga y su verificación.' +
+    ((p.pendiente_tecnico != null || p.pendiente_unidades != null) ? ' Para enviar los registros originales pendientes selecciona los mismos archivos.' : ' No se necesitan los Excel para reanudar.') + '</div>' +
+    '<div class="maestro-actions" style="margin-top:8px"><button class="btn-maestro primary" id="eqResumeBtn" onclick="eqResumePending()"' + dis + '>⟳ Reanudar publicación</button>' +
+    '<button class="btn-maestro ghost" id="eqDiscardBtn" onclick="eqDiscardPending()"' + dis + '>Descartar publicación interrumpida</button></div>';
+  box.style.display = '';
 }
 
 async function imeiAdminDelete(){

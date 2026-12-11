@@ -280,7 +280,7 @@ with sync_playwright() as p:
     chk('confirmación con ambos archivos y registros; cancelar no publica',t[0]=='Publicar nueva versión' and '«eq_tecnico_ok.xlsx» (4 registros)' in t[1] and '«eq_unidades_ok.xlsx» (4 registros)' in t[1] and pub(store(pg))[0]['archivo_tecnico']=='tecnico_sintetico.xlsx' and 'iniciar' not in rpcs(pg),t)
     publish(pg)
     st=store(pg); l,tt,uu=pub(st); cl=rpcs(pg)
-    seq=[x for x in cl[cl.index('iniciar'):cl.index('publicar')+1] if not x.startswith('derivados_')]
+    seq=[x for x in cl[cl.index('iniciar'):cl.index('publicar')+1] if not x.startswith('derivados_') and x!='avance']
     chk('publicación: iniciar → agregar técnico → agregar unidades → (datos derivados) → publicar (un solo lote)',seq==['iniciar','agregar','agregar','publicar'] and [x['estado'] for x in st['lotes']]==['publicado'],cl)
     chk('publicación: lote con ambos archivos y metadatos',l['archivo_tecnico']=='eq_tecnico_ok.xlsx' and l['archivo_unidades']=='eq_unidades_ok.xlsx' and l['registros_tecnico']==4 and l['registros_unidades']==4 and l['cargado_por_email']==ADM['email'],l)
     chk('valores como texto: números largos sin notación científica, ceros iniciales e ICCID de 20 dígitos',[tt[0]['serie'],tt[0]['imei'],tt[0]['telefono'],tt[0]['iccid'],tt[1]['serie'],tt[1]['iccid']]==['000777','352094081234567','5512345678','89521400612345678901','00045','8952140061234567890F'],tt[:2])
@@ -411,7 +411,8 @@ with sync_playwright() as p:
         select_file(pg,'tecnico',F1_BIG); select_file(pg,'unidades',F2_BIG); publish(pg)
         st=store(pg); m=amsg(pg); cl=rpcs(pg)
         chk(f'falla {label}: no se publica, mensaje y lote anterior íntegro',m and m[0]=='err' and m[1].startswith('No se publicó la nueva versión') and pub(st)==before and len(pub(st)[1])==6 and len(pub(st)[2])==8,(m,len(pub(st)[1])))
-        chk(f'falla {label}: el lote en preparación se descarta',[x['estado'] for x in st['lotes']]==['publicado'] and (fail[0]=='iniciar' or 'descartar' in cl),(cl[-4:],[x['estado'] for x in st['lotes']]))
+        # PR #28: ningún fallo descarta automáticamente la carga (puede haberse confirmado aunque se perdiera la respuesta).
+        chk(f'falla {label}: la carga en preparación se conserva (sin descarte automático)',[x['estado'] for x in st['lotes']]==(['publicado'] if fail[0]=='iniciar' else ['publicado','preparacion']) and 'descartar' not in cl,(cl[-4:],[x['estado'] for x in st['lotes']]))
         chk(f'falla {label}: auditoría registra el error',audit(pg)[0][3]=='Error')
         b.close()
     b,pg,errs,cons=page(p,ADM,equipos=SEED); open_admin(pg)

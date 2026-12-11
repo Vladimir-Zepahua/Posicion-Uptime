@@ -2,12 +2,14 @@
 Escenarios (los mismos de tests/equipos_volumen_test.py):
   real    · 93,895 equipos × 80,003 unidades, valores de relleno («0», «N/A») en un tercio;
   masivo  · 2,000 equipos × 1,100 unidades con un IMEI compartido: 2,200,000 relaciones legítimas.
-Para cada uno: datos derivados con el código de index.html, envío de una muestra por la RPC real
-(bloques de hasta 1,000 registros), carga del resto con COPY, verificación (derivados_finalizar),
+Para cada uno: registros originales y datos derivados (código de index.html) enviados COMPLETOS por las
+RPC reales, comprobación del avance (reenvío exacto, bloque solapado, interrupción y reanudación:
+procesados = registros realmente insertados ≤ total), verificación (derivados_finalizar), publicación,
 y tiempos (mejor de 3) de búsquedas, órdenes y páginas profundas con statement_timeout = 8 s, como en
 Supabase. Con --planes imprime los planes (EXPLAIN ANALYZE, BUFFERS) de las consultas principales.
 Uso: PGHOST=/tmp PGPORT=54329 PGUSER=postgres python3 supabase/tests/local/equipos_rendimiento_local.py [base] [real|masivo|todos] [--planes]"""
-import sys, os, json, random, subprocess, tempfile, time, io, psycopg2
+import sys, os, json, random, subprocess, tempfile, time, io, hashlib, psycopg2
+RESULT = {'fallos': []}
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.abspath(os.path.join(HERE, '..', '..', '..'))
 DB = sys.argv[1] if len(sys.argv) > 1 else 'pu_perf'
 WHICH = sys.argv[2] if len(sys.argv) > 2 else 'todos'
@@ -54,18 +56,39 @@ def run(cur, adm, name, tech, units):
     res = json.load(open(os.path.join(out, 'resumen.json')))
     print(f'── {name}: {len(tech):,} equipos × {len(units):,} unidades → {res["total"]:,} resultados (derivados en Node: {time.time() - t0:.1f} s)')
     cur.execute("reset role; delete from public.posicion_uptime_equipos_lotes")
-    cur.execute("""insert into public.posicion_uptime_equipos_lotes (estado, archivo_tecnico, registros_tecnico, archivo_unidades,
-                   registros_unidades, cargado_por, cargado_por_email) values ('preparacion', 't.xlsx', %s, 'u.xlsx', %s, %s, 'perf@tecnomotum.com') returning id""",
-                (len(tech), len(units), adm))
-    lote = cur.fetchone()[0]
-    copy(cur, 'public.posicion_uptime_equipos_tecnico', ['lote_id', 'fila'] + TF, ([lote, i + 1] + r for i, r in enumerate(tech)))
-    copy(cur, 'public.posicion_uptime_equipos_unidades', ['lote_id', 'fila'] + UF, ([lote, j + 1] + r for j, r in enumerate(units)))
     rowsT = [l for l in open(os.path.join(out, 'tecnico.ndjson')) if l.strip()]
     rowsU = [l for l in open(os.path.join(out, 'unidades.ndjson')) if l.strip()]
-    # Muestra por la RPC real (como el navegador): bloques de hasta 1,000 registros y 300,000 relaciones.
-    cur.execute("select set_config('request.jwt.claims', %s, false); set role authenticated; set statement_timeout = '8s'", (json.dumps({'sub': str(adm), 'role': 'authenticated'}),))
-    cur.execute("select public.posicion_uptime_equipos_derivados_iniciar(%s)", (lote,))
-    times = []; sentT = 0; sentU = 0
+    auth = lambda: cur.execute("select set_config('request.jwt.claims', %s, false); set role authenticated; set statement_timeout = '8s'", (json.dumps({'sub': str(adm), 'role': 'authenticated'}),))
+    q1 = lambda sql, args=(): (cur.execute(sql, args), cur.fetchone()[0])[1]
+    fallos = []
+    def ok(nombre, cond, info=''):
+        print(f'   {"OK   " if cond else "FALLO"} {nombre}' + (f' · {info}' if info and not cond else ''))
+        if not cond: fallos.append(nombre)
+    trabajo = lambda: (cur.execute("reset role"), cur.execute("select total, procesados, estado from public.posicion_uptime_trabajos where tipo = 'equipos_derivados' and lote_id = %s", (lote,)), cur.fetchone(), auth())[2]
+    # 1) Registros originales por la RPC real (idempotente), como el navegador: bloques de 1,000.
+    auth()
+    huella = hashlib.sha256(f'{name}:{len(tech)}:{len(units)}'.encode()).hexdigest()
+    lote = q1("select public.posicion_uptime_equipos_iniciar('t.xlsx', %s, 'u.xlsx', %s, %s)", (len(tech), len(units), huella))
+    tb = time.time(); nb = 0; agregados = 0
+    for kind, rows, cols in (('tecnico', tech, TF), ('unidades', units, UF)):
+        for i in range(0, len(rows), 1000):
+            blk = [dict(zip(cols, r), n=i + k + 1) for k, r in enumerate(rows[i:i + 1000])]
+            agregados += q1("select public.posicion_uptime_equipos_agregar(%s, %s, %s::jsonb)", (lote, kind, json.dumps(blk))); nb += 1
+    print(f'   registros originales por RPC: {nb} bloques en {time.time() - tb:.1f} s')
+    ok('originales: cada registro se insertó una vez', agregados == len(tech) + len(units), agregados)
+    blk = [dict(zip(TF, r), n=k + 1) for k, r in enumerate(tech[:1000])]
+    ok('originales: reenviar un bloque ya guardado no inserta nada', q1("select public.posicion_uptime_equipos_agregar(%s, 'tecnico', %s::jsonb)", (lote, json.dumps(blk))) == 0)
+    blk[0]['modelo'] = 'OTRO'
+    try:
+        cur.execute("select public.posicion_uptime_equipos_agregar(%s, 'tecnico', %s::jsonb)", (lote, json.dumps(blk))); ok('originales: un registro con otro contenido se rechaza', False)
+    except psycopg2.Error as e:
+        ok('originales: un registro con otro contenido se rechaza (PU_EQUIPOS_ROW_MISMATCH)', 'PU_EQUIPOS_ROW_MISMATCH' in str(e)); auth()
+    av = q1("select public.posicion_uptime_equipos_avance(null)")
+    ok('avance: originales completos y sin pendientes; huella guardada', av['lote_id'] == str(lote) and av['tecnico'] == len(tech) and av['unidades'] == len(units) and
+       av['pendiente_tecnico'] is None and av['pendiente_unidades'] is None and av['huella'] == huella, {k: av[k] for k in ('tecnico', 'unidades', 'pendiente_tecnico', 'pendiente_unidades')})
+    # 2) Datos derivados: TODOS por la RPC real (bloques de hasta 1,000 registros y 300,000 relaciones).
+    q1("select public.posicion_uptime_equipos_derivados_iniciar(%s)", (lote,))
+    total = len(rowsT) + len(rowsU)
     def blocks(rows):
         i = 0
         while i < len(rows):
@@ -75,30 +98,42 @@ def run(cur, adm, name, tech, units):
                 if j > i and rel + k > 300000: break
                 rel += k; j += 1
             yield rows[i:j]; i = j
+    send = lambda kind, b: q1("select public.posicion_uptime_equipos_derivados_agregar(%s, %s, %s::jsonb)", (lote, kind, '[' + ','.join(b) + ']'))
+    times = []; sumados = 0; cortado = False; reenvio = solape = None
     for kind, rows in (('tecnico', rowsT), ('unidades', rowsU)):
-        for b in blocks(rows):
-            if len(times) >= 30 and len(rows) > 5000: break
-            t1 = time.time(); cur.execute("select public.posicion_uptime_equipos_derivados_agregar(%s, %s, %s::jsonb)", (lote, kind, '[' + ','.join(b) + ']')); times.append(time.time() - t1)
-            if kind == 'tecnico': sentT += len(b)
-            else: sentU += len(b)
-    print(f'   envío por RPC: {len(times)} bloques · promedio {sum(times) / len(times) * 1000:.0f} ms · máximo {max(times) * 1000:.0f} ms')
-    cur.execute("reset role; reset statement_timeout")
-    def rest(rows, sent, table, ncols):
-        cols = ['lote_id', 'fila', 'rel', 'n_rel'] + ncols + ['texto']
-        def gen():
-            for l in rows[sent:]:
-                x = json.loads(l)
-                yield [lote, x['n'], '{' + ','.join(map(str, x['rel'])) + '}', len(x['rel'])] + x['r'] + [x['x']]
-        copy(cur, table, cols, gen())
-    rest(rowsT, sentT, 'public.posicion_uptime_equipos_der_tecnico', ['r_serie', 'r_imei', 'r_modelo'])
-    rest(rowsU, sentU, 'public.posicion_uptime_equipos_der_unidades', ['r_cliente', 'r_economico', 'r_placas', 'r_vin', 'r_producto'])
-    cur.execute("analyze public.posicion_uptime_equipos_der_tecnico; analyze public.posicion_uptime_equipos_der_unidades")
-    cur.execute("vacuum (analyze) public.posicion_uptime_equipos_der_tecnico") if False else None
-    cur.execute("select set_config('request.jwt.claims', %s, false); set role authenticated; set statement_timeout = '8s'", (json.dumps({'sub': str(adm), 'role': 'authenticated'}),))
-    t1 = time.time(); cur.execute("select public.posicion_uptime_equipos_derivados_finalizar(%s)", (lote,)); fin = cur.fetchone()[0]
+        bl = list(blocks(rows))
+        for bi, b in enumerate(bl):
+            t1 = time.time(); sumados += send(kind, b); times.append(time.time() - t1)
+            if kind == 'tecnico' and bi == 2 and len(bl) > 4:
+                # Reenvío exacto (respuesta perdida) y bloque que se solapa con lo ya guardado.
+                antes = trabajo()[1]; r0 = send(kind, b); reenvio = (antes, trabajo()[1], r0)
+                nxt = bl[bi + 1]; mix = b[len(b) // 2:] + nxt[:len(nxt) // 2]
+                antes = trabajo()[1]; r1 = send(kind, mix); solape = (antes, trabajo()[1], r1, len(nxt[:len(nxt) // 2]))
+                sumados += r1
+            if kind == 'tecnico' and bi == 4 and not cortado:
+                # Interrupción y reanudación: derivados_iniciar recalcula el avance exacto.
+                cortado = True; antes = trabajo()[1]
+                q1("select public.posicion_uptime_equipos_derivados_error(%s, 'ENVIO_INTERRUMPIDO')", (lote,))
+                q1("select public.posicion_uptime_equipos_derivados_iniciar(%s)", (lote,))
+                ok('reanudación: derivados_iniciar conserva el avance exacto', trabajo()[1] == antes, (antes, trabajo()))
+            if bi == 4 and kind == 'tecnico':
+                tj = trabajo(); ok('avance: procesados nunca supera el total', tj[1] <= tj[0], tj)
+    print(f'   datos derivados por RPC: {len(times)} bloques · promedio {sum(times) / len(times) * 1000:.0f} ms · máximo {max(times) * 1000:.0f} ms')
+    if reenvio:
+        ok('avance: reenviar un bloque ya guardado no incrementa procesados', reenvio[0] == reenvio[1] and reenvio[2] == 0, reenvio)
+        ok('avance: un bloque solapado incrementa solo por los registros nuevos', solape[1] - solape[0] == solape[3] == solape[2], solape)
+    tj = trabajo()
+    ok('avance: procesados = total = registros realmente insertados', tj[0] == tj[1] == total == sumados, (tj, total, sumados))
+    t1 = time.time(); fin = q1("select public.posicion_uptime_equipos_derivados_finalizar(%s)", (lote,))
     print(f'   verificación (finalizar): {time.time() - t1:.2f} s → {fin}')
+    ok('verificación: datos derivados correctos', fin.get('ok') is True, fin)
     t1 = time.time(); cur.execute("select lote_id from public.posicion_uptime_equipos_publicar(%s)", (lote,)); cur.fetchone()
     print(f'   publicación atómica: {(time.time() - t1) * 1000:.0f} ms')
+    ok('avance tras publicar: sin publicación interrumpida', q1("select public.posicion_uptime_equipos_avance(null)") is None)
+    pg = q1("select jsonb_array_length(public.posicion_uptime_equipos_registros(%s, 'unidades', 0, 5000))", (lote,))
+    ok('registros: lectura por páginas de la versión publicada', pg == min(5000, len(units)), pg)
+    cur.execute("reset role; reset statement_timeout; analyze public.posicion_uptime_equipos_der_tecnico; analyze public.posicion_uptime_equipos_der_unidades")
+    RESULT['fallos'] += fallos
     cur.execute("reset role")
     for t in ('der_tecnico', 'der_unidades'):
         cur.execute(f"select pg_size_pretty(pg_total_relation_size('public.posicion_uptime_equipos_{t}')), pg_size_pretty(pg_relation_size('public.posicion_uptime_equipos_{t}'))")
@@ -143,6 +178,8 @@ def main():
     if WHICH in ('real', 'todos'): run(cur, adm, 'real', list(tech_rows(93895, True)), list(unit_rows(80003, 93895, True)))
     if WHICH in ('masivo', 'todos'):
         BT, BU = masivo(); run(cur, adm, 'masivo', BT, BU)
+    print('AVANCE E IDEMPOTENCIA: ' + ('TODO CORRECTO' if not RESULT['fallos'] else 'FALLOS: ' + '; '.join(RESULT['fallos'])))
+    sys.exit(1 if RESULT['fallos'] else 0)
 
 if __name__ == '__main__':
     main()

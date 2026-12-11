@@ -18,11 +18,16 @@ rpc(firma) as (values
   ('public.posicion_uptime_equipos_derivados_avance(uuid)'),
   ('public.posicion_uptime_equipos_derivados_error(uuid,text)'),
   ('public.posicion_uptime_equipos_derivados_finalizar(uuid)'),
-  ('public.posicion_uptime_equipos_publicar(uuid)')),
+  ('public.posicion_uptime_equipos_publicar(uuid)'),
+  ('public.posicion_uptime_equipos_iniciar(text,integer,text,integer,text)'),
+  ('public.posicion_uptime_equipos_agregar(uuid,text,jsonb)'),
+  ('public.posicion_uptime_equipos_avance(uuid)'),
+  ('public.posicion_uptime_equipos_registros(uuid,text,integer,integer)')),
 aux(firma) as (values
   ('public.posicion_uptime_renovaciones_histograma(uuid)'),
   ('public.posicion_uptime_equipos_lote_preparable(uuid)'),
-  ('public.posicion_uptime_equipos_lote_eliminado()')),
+  ('public.posicion_uptime_equipos_lote_eliminado()'),
+  ('public.posicion_uptime_equipos_pendiente(uuid,text,integer)')),
 priv(p) as (values ('SELECT'), ('INSERT'), ('UPDATE'), ('DELETE'), ('TRUNCATE'), ('REFERENCES'), ('TRIGGER')),
 tablas as (select t.nombre, to_regclass(t.nombre) as oid from t),
 funcs as (select f.firma, to_regprocedure(f.firma) as oid from rpc f),
@@ -36,20 +41,22 @@ c(n, comprobacion, esperado, obtenido) as (
   union all select 5, 'Privilegios de authenticated sobre las tablas nuevas', '0', (select count(*) from tablas x cross join priv where x.oid is not null and has_table_privilege('authenticated', x.oid, priv.p))::text
   union all select 6, 'Privilegios de PUBLIC sobre las tablas nuevas', '0',
     (select count(*) from tablas x join pg_class k on k.oid = x.oid, aclexplode(coalesce(k.relacl, '{}'::aclitem[])) a where a.grantee = 0)::text
-  union all select 7, 'Las 11 RPC nuevas o reemplazadas existen', '11', (select count(*) from funcs where oid is not null)::text
-  union all select 8, 'RPC con SECURITY DEFINER', '11', (select count(*) from funcs f join pg_proc p on p.oid = f.oid where p.prosecdef)::text
-  union all select 9, 'RPC con search_path vacío', '11', (select count(*) from funcs f join pg_proc p on p.oid = f.oid where p.proconfig @> array['search_path=""'])::text
+  union all select 7, 'Las 15 RPC nuevas o reemplazadas existen', '15', (select count(*) from funcs where oid is not null)::text
+  union all select 8, 'RPC con SECURITY DEFINER', '15', (select count(*) from funcs f join pg_proc p on p.oid = f.oid where p.prosecdef)::text
+  union all select 9, 'RPC con search_path vacío', '15', (select count(*) from funcs f join pg_proc p on p.oid = f.oid where p.proconfig @> array['search_path=""'])::text
   union all select 10, 'RPC ejecutables por anon', '0', (select count(*) from funcs f where f.oid is not null and has_function_privilege('anon', f.oid, 'EXECUTE'))::text
   union all select 11, 'RPC ejecutables por PUBLIC', '0',
     (select count(*) from funcs f join pg_proc p on p.oid = f.oid where p.proacl is null or exists (select 1 from aclexplode(p.proacl) a where a.grantee = 0 and a.privilege_type = 'EXECUTE'))::text
-  union all select 12, 'RPC ejecutables por authenticated', '11', (select count(*) from funcs f where f.oid is not null and has_function_privilege('authenticated', f.oid, 'EXECUTE'))::text
-  union all select 13, 'Las RPC validan el rol con posicion_uptime_current_role()', '11',
+  union all select 12, 'RPC ejecutables por authenticated', '15', (select count(*) from funcs f where f.oid is not null and has_function_privilege('authenticated', f.oid, 'EXECUTE'))::text
+  union all select 13, 'Las RPC validan el rol con posicion_uptime_current_role()', '15',
     (select count(*) from funcs f join pg_proc p on p.oid = f.oid where p.prosrc like '%posicion_uptime_current_role()%')::text
-  union all select 14, 'Escritura y preparación solo para superadmin/admin (8 RPC)', '8',
+  union all select 14, 'Escritura, preparación y recuperación solo para superadmin/admin (12 RPC)', '12',
     (select count(*) from funcs f join pg_proc p on p.oid = f.oid
       where p.proname in ('posicion_uptime_renovaciones_agregar', 'posicion_uptime_renovaciones_publicar', 'posicion_uptime_equipos_publicar',
                           'posicion_uptime_equipos_derivados_iniciar', 'posicion_uptime_equipos_derivados_agregar', 'posicion_uptime_equipos_derivados_avance',
-                          'posicion_uptime_equipos_derivados_error', 'posicion_uptime_equipos_derivados_finalizar')
+                          'posicion_uptime_equipos_derivados_error', 'posicion_uptime_equipos_derivados_finalizar',
+                          'posicion_uptime_equipos_iniciar', 'posicion_uptime_equipos_agregar', 'posicion_uptime_equipos_avance',
+                          'posicion_uptime_equipos_registros')
         and p.prosrc like '%not in (''superadmin'', ''admin'')%' and p.prosrc not like '%''user''%')::text
   union all select 15, 'Consultas (renovaciones, accesorios, equipos) para superadmin/admin/user', '3',
     (select count(*) from funcs f join pg_proc p on p.oid = f.oid
@@ -59,7 +66,7 @@ c(n, comprobacion, esperado, obtenido) as (
     (select count(*) from auxs x join pg_proc p on p.oid = x.oid
       where has_function_privilege('anon', x.oid, 'EXECUTE') or has_function_privilege('authenticated', x.oid, 'EXECUTE')
          or p.proacl is null or exists (select 1 from aclexplode(p.proacl) a where a.grantee = 0 and a.privilege_type = 'EXECUTE'))::text
-  union all select 17, 'Funciones auxiliares (3) con search_path vacío', '3',
+  union all select 17, 'Funciones auxiliares (4) con search_path vacío', '4',
     (select count(*) from auxs x join pg_proc p on p.oid = x.oid where p.proconfig @> array['search_path=""'])::text
   union all select 18, 'Índices trigram de búsqueda (renovaciones b_todo, texto de equipos ×2)', '3',
     (select count(*) from pg_indexes i where i.indexname in ('posicion_uptime_renovaciones_busqueda_b_todo', 'posicion_uptime_equipos_der_tecnico_texto',

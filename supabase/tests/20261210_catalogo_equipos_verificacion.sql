@@ -203,7 +203,8 @@ do $$ declare l uuid; begin
   exception when others then if sqlerrm <> 'PU_EQUIPOS_INVALID_ROWS' then raise; end if; end;
   begin perform public.posicion_uptime_equipos_agregar(l, 'unidades', '[{"n":1,"cliente":"repetida"}]');
         raise exception 'FALLO E5: aceptó una fila repetida';
-  exception when others then if sqlerrm <> 'PU_EQUIPOS_INVALID_ROWS' then raise; end if; end;
+  -- Con 20261215 la carga es idempotente: una fila repetida con otro contenido se rechaza como PU_EQUIPOS_ROW_MISMATCH.
+  exception when others then if sqlerrm not in ('PU_EQUIPOS_INVALID_ROWS', 'PU_EQUIPOS_ROW_MISMATCH') then raise; end if; end;
   begin perform public.posicion_uptime_equipos_agregar(l, 'unidades', '[{"n":3,"cliente":"fuera"}]');
         raise exception 'FALLO E5: aceptó una fila fuera del total';
   exception when others then if sqlerrm <> 'PU_EQUIPOS_INVALID_ROWS' then raise; end if; end;
