@@ -68,11 +68,11 @@ def to_menu(pg):
 def open_mod(pg):
     to_menu(pg); pg.evaluate("window.__eqSeq0=_eqLoadSeq"); pg.evaluate("homeOpenModule('imei')")
     # espera a que termine ESTA carga (consulta, relaciones y resultados se preparan de forma asíncrona)
-    pg.wait_for_function("""(()=>_eqLoadSeq>window.__eqSeq0 && !/Cargando|Preparando/.test(imeiFInfo.textContent) &&
+    pg.wait_for_function("""(()=>_eqLoadSeq>window.__eqSeq0 && !/Cargando|Preparando/.test(imeiFInfo.textContent) && imeiDash.getAttribute('aria-busy')!=='true' && ![...document.querySelectorAll('#tab-imei .sk')].some(e=>e.offsetParent) &&
         (imeiDash.style.display==='block' || getComputedStyle(imeiNoDataBanner).display!=='none' || getComputedStyle(imeiErrBox).display!=='none'))()""",timeout=120000)
     pg.wait_for_timeout(300)
 def open_admin(pg): to_menu(pg); pg.evaluate("openAdminPanel()"); pg.wait_for_timeout(1500)
-def search(pg,q): pg.fill('#imeiSearch',q); pg.wait_for_timeout(250)
+def search(pg,q): pg.fill('#imeiSearch',q); pg.wait_for_timeout(450)   # espera de escritura unificada de 300 ms
 def cards(pg):
     return pg.evaluate("""[...document.querySelectorAll('#eqResults .eq-res')].map(c=>({n:c.querySelector('.eq-res-n').textContent,
         cli:c.querySelector('.eq-client').textContent, f:[...c.querySelectorAll('.eq-f')].map(f=>[f.querySelector('.eq-f-h').textContent,f.querySelector('.eq-f-v').textContent]),
@@ -280,7 +280,8 @@ with sync_playwright() as p:
     chk('confirmación con ambos archivos y registros; cancelar no publica',t[0]=='Publicar nueva versión' and '«eq_tecnico_ok.xlsx» (4 registros)' in t[1] and '«eq_unidades_ok.xlsx» (4 registros)' in t[1] and pub(store(pg))[0]['archivo_tecnico']=='tecnico_sintetico.xlsx' and 'iniciar' not in rpcs(pg),t)
     publish(pg)
     st=store(pg); l,tt,uu=pub(st); cl=rpcs(pg)
-    chk('publicación: iniciar → agregar técnico → agregar unidades → publicar (un solo lote)',cl[cl.index('iniciar'):cl.index('publicar')+1]==['iniciar','agregar','agregar','publicar'] and [x['estado'] for x in st['lotes']]==['publicado'],cl)
+    seq=[x for x in cl[cl.index('iniciar'):cl.index('publicar')+1] if not x.startswith('derivados_')]
+    chk('publicación: iniciar → agregar técnico → agregar unidades → (datos derivados) → publicar (un solo lote)',seq==['iniciar','agregar','agregar','publicar'] and [x['estado'] for x in st['lotes']]==['publicado'],cl)
     chk('publicación: lote con ambos archivos y metadatos',l['archivo_tecnico']=='eq_tecnico_ok.xlsx' and l['archivo_unidades']=='eq_unidades_ok.xlsx' and l['registros_tecnico']==4 and l['registros_unidades']==4 and l['cargado_por_email']==ADM['email'],l)
     chk('valores como texto: números largos sin notación científica, ceros iniciales e ICCID de 20 dígitos',[tt[0]['serie'],tt[0]['imei'],tt[0]['telefono'],tt[0]['iccid'],tt[1]['serie'],tt[1]['iccid']]==['000777','352094081234567','5512345678','89521400612345678901','00045','8952140061234567890F'],tt[:2])
     chk('campos vacíos se guardan vacíos (sin inferir valores)',tt[2]=={'fila':3,'serie':'ABC-1','imei':'','modelo':'VT-9','telefono':'','iccid':''},tt[2])

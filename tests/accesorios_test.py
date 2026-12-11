@@ -81,7 +81,7 @@ def to_menu(pg):
     if pg.evaluate("document.getElementById('appRoot').classList.contains('show')"): pg.evaluate("homeReturn()")
     else: pg.evaluate("homeGoToMenu()")
     pg.wait_for_timeout(500)
-def idle(pg): pg.wait_for_function("!/Buscando/.test((document.getElementById('acStats')||{}).textContent||'') && !/Consultando/.test(acFileInfo.textContent)",timeout=60000); pg.wait_for_timeout(150)
+def idle(pg): pg.wait_for_function("![...document.querySelectorAll('#tab-acc .sk')].some(e=>e.offsetParent) && (document.getElementById('acDash')||{}).getAttribute('aria-busy')!=='true'",timeout=60000); pg.wait_for_timeout(150)
 def open_mod(pg):
     to_menu(pg); pg.click("button.home-menu-btn:has-text('Identificar accesorios instalados')"); pg.wait_for_timeout(600); idle(pg)
 def open_admin(pg): to_menu(pg); pg.evaluate("openAdminPanel()"); pg.wait_for_timeout(1500)

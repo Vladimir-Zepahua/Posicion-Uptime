@@ -302,13 +302,119 @@
       return b;
     }
     var eqCalls={};
+
+    // ── Consulta en el servidor (emula la migración 20261215_equipos_consulta_servidor.sql) ──
+    // Implementación independiente y por fuerza bruta: lista completa de resultados (equipo con sus
+    // unidades o solo; después unidades sin equipo), filtro por el texto de cada registro y orden
+    // estable por el rango del campo (vacíos al final).
+    function eqLater(v,ms){ return new Promise(function(res){ setTimeout(function(){ res(v); }, ms||0); }); }
+    var EQ_RK={'t.serie':['tecnico',0],'t.imei':['tecnico',1],'t.modelo':['tecnico',2],'u.cliente':['unidades',0],'u.economico':['unidades',1],
+               'u.placas':['unidades',2],'u.vin':['unidades',3],'u.producto':['unidades',4]};
+    function eqDer(st,id){ st.der=st.der||{}; if(!st.der[id]) st.der[id]={tecnico:{},unidades:{},listos:false,trabajo:null}; return st.der[id]; }
+    // Lote sembrado con eqDerivados: datos derivados calculados con el núcleo de la página (window.EQC).
+    function eqSeedDerived(st,l){
+      var C=window.EQC; if (!C) return;
+      var t=st.tecnico[l.id], u=st.unidades[l.id], rl=C.relate(C.keysOf('tecnico',t),C.keysOf('unidades',u),t.length,u.length);
+      var d=C.derive(t,u,rl.pairT,rl.pairU), dv=eqDer(st,l.id);
+      d.tecnico.forEach(function(x){ dv.tecnico[x.n]=x; }); d.unidades.forEach(function(x){ dv.unidades[x.n]=x; });
+      dv.listos=true; dv.total=d.total;
+    }
+    function eqPairs(dv,l){
+      var out=[];
+      for (var t=1;t<=l.registros_tecnico;t++){ var r=dv.tecnico[t].rel; if(!r.length) out.push([t,null]); else r.forEach(function(u){ out.push([t,u]); }); }
+      for (var u=1;u<=l.registros_unidades;u++) if(!dv.unidades[u].rel.length) out.push([null,u]);
+      return out;
+    }
+    function eqSrvRpc(short,p){
+      if (!load()) return err('permission denied for function posicion_uptime_equipos_'+short,'42501');
+      var c=cfg(), st=eqStore(), role=curRole(), uid=load().user.id, admin=role==='admin'||role==='superadmin';
+      var pub=st.lotes.find(function(x){ return x.estado==='publicado'; });
+      if (pub && c.eqDerivados && !eqDer(st,pub.id).listos && !window.__eqSeedDer){ window.__eqSeedDer=true; eqSeedDerived(st,pub); }
+      if (short==='buscar'){
+        if (['superadmin','admin','user'].indexOf(role)<0) return err('PU_NOT_AUTHORIZED','42501');
+        var q=p.p_texto==null?'':String(p.p_texto), rk=EQ_RK[p.p_orden];
+        if (!rk || [1,-1].indexOf(p.p_dir)<0 || !(p.p_pagina>=1) || !(p.p_por_pagina>=1 && p.p_por_pagina<=100) || q.length>200) return err('PU_EQUIPOS_INVALID_QUERY','22023');
+        if (!pub) return eqLater({data:{publicado:false},error:null}, c.eqDelay);
+        var dv=eqDer(st,pub.id); if (!dv.listos) return eqLater({data:{publicado:true,servidor:false},error:null}, c.eqDelay);
+        var all=eqPairs(dv,pub), list=all.map(function(x,i){ return [x[0],x[1],i]; });
+        if (q) list=list.filter(function(x){ return (x[0]&&dv.tecnico[x[0]].x.indexOf(q)>=0)||(x[1]&&dv.unidades[x[1]].x.indexOf(q)>=0); });
+        var key=function(x){ var f=rk[0]==='tecnico'?x[0]:x[1]; if(!f) return null; var v=dv[rk[0]][f].r[rk[1]]; return v==null?null:v; };
+        list.sort(function(a,b){ var ka=key(a), kb=key(b); if(ka===null&&kb!==null) return 1; if(kb===null&&ka!==null) return -1;
+          if (ka!==kb) return (ka-kb)*p.p_dir; return a[2]-b[2]; });
+        var from=(p.p_pagina-1)*p.p_por_pagina, page=list.slice(from,from+p.p_por_pagina);
+        var T=st.tecnico[pub.id], U=st.unidades[pub.id];
+        return eqLater({data:{publicado:true,servidor:true,total_general:all.length,total:list.length,
+          registros:page.map(function(x,k){ return {n:from+k+1,t:x[0]?Object.assign({},T[x[0]-1]):null,u:x[1]?Object.assign({},U[x[1]-1]):null}; })},error:null}, c.eqDelay);
+      }
+      if (!admin) return err('PU_NOT_AUTHORIZED','42501');
+      var l=st.lotes.find(function(x){ return x.id===p.p_lote_id && (x.estado==='publicado' || (x.estado==='preparacion' && x.cargado_por===uid)); });
+      if (short==='derivados_avance'){
+        if (!l) return eqLater({data:null,error:null});
+        var d0=eqDer(st,l.id), nt=Object.keys(d0.tecnico).length, nu=Object.keys(d0.unidades).length;
+        var pend=function(map,n){ for(var i=1;i<=n;i++) if(!map[i]) return i; return null; };
+        var tj=d0.trabajo;
+        return eqLater({data:{lote_id:l.id,estado_lote:l.estado,listos:d0.listos,tecnico:nt,unidades:nu,registros_tecnico:l.registros_tecnico,
+          registros_unidades:l.registros_unidades,pendiente_tecnico:pend(d0.tecnico,l.registros_tecnico),pendiente_unidades:pend(d0.unidades,l.registros_unidades),
+          trabajo:tj?Object.assign({interrumpido:false},tj):null},error:null});
+      }
+      if (!l) return err('PU_EQUIPOS_UPLOAD_NOT_FOUND','P0002');
+      var dv2=eqDer(st,l.id), now=new Date().toISOString();
+      if (short==='derivados_iniciar'){
+        if (!dv2.trabajo) dv2.trabajo={id:'tj-'+l.id,estado:'procesando',total:l.registros_tecnico+l.registros_unidades,procesados:0,intentos:0,iniciado_en:now,actualizado_en:now,finalizado_en:null,error_codigo:null};
+        else if (dv2.trabajo.estado!=='completado'){ if (dv2.trabajo.estado==='error') dv2.trabajo.intentos++; dv2.trabajo.estado='procesando'; dv2.trabajo.error_codigo=null; }
+        eqSave(st); return eqLater({data:{trabajo_id:dv2.trabajo.id,estado:dv2.trabajo.estado,intentos:dv2.trabajo.intentos,listos:dv2.listos},error:null});
+      }
+      if (short==='derivados_agregar'){
+        if (dv2.listos) return err('PU_EQUIPOS_DERIVED_LOCKED','22023');
+        var kind=p.p_tipo, rows=p.p_registros, nr=kind==='tecnico'?3:5, n=kind==='tecnico'?l.registros_tecnico:l.registros_unidades, m=kind==='tecnico'?l.registros_unidades:l.registros_tecnico;
+        if (['tecnico','unidades'].indexOf(kind)<0 || !Array.isArray(rows) || rows.length<1 || rows.length>1000) return err('PU_EQUIPOS_INVALID_DERIVED','22023');
+        var relTot=0, added=0;
+        for (var i=0;i<rows.length;i++){
+          var e=rows[i]; relTot+=(e.rel||[]).length;
+          if (!Number.isInteger(e.n)||e.n<1||e.n>n||!Array.isArray(e.rel)||!Array.isArray(e.r)||e.r.length!==nr||typeof e.x!=='string'||e.x.length>6000||
+              e.rel.some(function(v,k){ return !Number.isInteger(v)||v<1||v>m||(k&&v<=e.rel[k-1]); })) return err('PU_EQUIPOS_INVALID_DERIVED','22023');
+        }
+        if (relTot>300000) return err('PU_EQUIPOS_INVALID_DERIVED','22023');
+        for (i=0;i<rows.length;i++){ var x=rows[i], prev=dv2[kind][x.n];
+          if (prev){ if (JSON.stringify(prev)!==JSON.stringify({n:x.n,rel:x.rel,r:x.r,x:x.x})) return err('PU_EQUIPOS_DERIVED_MISMATCH','22023'); continue; }
+          dv2[kind][x.n]={n:x.n,rel:x.rel.slice(),r:x.r.slice(),x:x.x}; added++; }
+        if (dv2.trabajo){ dv2.trabajo.procesados=Object.keys(dv2.tecnico).length+Object.keys(dv2.unidades).length; dv2.trabajo.estado='procesando'; dv2.trabajo.actualizado_en=now; }
+        eqSave(st); return eqLater({data:added,error:null});
+      }
+      if (short==='derivados_error'){
+        if (dv2.trabajo && dv2.trabajo.estado!=='completado'){ dv2.trabajo.estado='error'; dv2.trabajo.error_codigo=String(p.p_codigo); dv2.trabajo.intentos++; }
+        eqSave(st); return eqLater({data:null,error:null});
+      }
+      if (short==='derivados_finalizar'){
+        if (dv2.listos) return eqLater({data:{ok:true,total_resultados:dv2.total},error:null});
+        var nt2=Object.keys(dv2.tecnico).length, nu2=Object.keys(dv2.unidades).length, cod=null;
+        if (nt2!==l.registros_tecnico || nu2!==l.registros_unidades) cod='DERIVADOS_INCOMPLETOS';
+        else {
+          var a=[], b=[];
+          Object.keys(dv2.tecnico).forEach(function(t){ dv2.tecnico[t].rel.forEach(function(u){ a.push(t+':'+u); }); });
+          Object.keys(dv2.unidades).forEach(function(u){ dv2.unidades[u].rel.forEach(function(t){ b.push(t+':'+u); }); });
+          if (a.sort().join()!==b.sort().join()) cod='RELACIONES_INCONSISTENTES';
+        }
+        if (cod){ if (dv2.trabajo){ dv2.trabajo.estado='error'; dv2.trabajo.error_codigo=cod; dv2.trabajo.intentos++; } eqSave(st); return eqLater({data:{ok:false,codigo:cod},error:null}); }
+        dv2.listos=true; dv2.total=eqPairs(dv2,l).length;
+        if (dv2.trabajo){ dv2.trabajo.estado='completado'; dv2.trabajo.procesados=dv2.trabajo.total; dv2.trabajo.finalizado_en=now; }
+        eqSave(st); return eqLater({data:{ok:true,total_resultados:dv2.total},error:null});
+      }
+      return err('Could not find the function public.posicion_uptime_equipos_'+short,'PGRST202');
+    }
     function eqInfoRow(l){ return {lote_id:l.id,archivo_tecnico:l.archivo_tecnico,registros_tecnico:l.registros_tecnico,
       archivo_unidades:l.archivo_unidades,registros_unidades:l.registros_unidades,publicado_en:l.publicado_en,publicado_por:l.cargado_por_email}; }
     function eqRpc(name,p){
       var c=cfg(), short=name.replace('posicion_uptime_equipos_','');
       eqCalls[short]=(eqCalls[short]||0)+1;
       if (c.eqMissing) return err('Could not find the function public.'+name,'PGRST202');
-      if (c.eqFail && c.eqFail.rpc===short && eqCalls[short]===(c.eqFail.call||1)) return err(c.eqFail.message||'Failed to fetch','');
+      if (c.eqFail && c.eqFail.rpc===short && eqCalls[short]>=(c.eqFail.call||1) && eqCalls[short]<(c.eqFail.call||1)+(c.eqFail.times||1))
+        return eqLater({data:null,error:{message:c.eqFail.message||'Failed to fetch',code:c.eqFail.code||''}}, c.eqFail.delayMs||0);
+      // Migración 20261215 (consulta en el servidor): solo con eqServidor; sin ella, las RPC no existen.
+      if (/^(buscar|derivados_)/.test(short)) {
+        if (!c.eqServidor) return err('Could not find the function public.'+name,'PGRST202');
+        return eqSrvRpc(short,p);
+      }
       if (!load()) return err('permission denied for function '+name,'42501');
       var role=curRole(), uid=load().user.id, st=eqStore(), admin=role==='admin'||role==='superadmin';
       if (short==='info'){
@@ -344,6 +450,8 @@
       if (short==='publicar'){
         if (!l) return err('PU_EQUIPOS_UPLOAD_NOT_FOUND','P0002');
         if (st.tecnico[l.id].length!==l.registros_tecnico || st.unidades[l.id].length!==l.registros_unidades) return err('PU_EQUIPOS_INCOMPLETE','22023');
+        var dv=(st.der||{})[l.id];
+        if (dv && !dv.listos && (Object.keys(dv.tecnico).length || Object.keys(dv.unidades).length)) return err('PU_EQUIPOS_DERIVED_INCOMPLETE','22023');
         st.lotes=st.lotes.filter(function(x){ if(x.estado==='publicado'){ delete st.tecnico[x.id]; delete st.unidades[x.id]; return false; } return true; });
         l.estado='publicado'; l.publicado_en=new Date().toISOString(); eqSave(st);
         return Promise.resolve({data:[eqInfoRow(l)],error:null});
@@ -355,7 +463,7 @@
       }
       if (short==='eliminar'){
         var pub=st.lotes.find(function(x){ return x.estado==='publicado'; }), n2=pub?pub.registros_tecnico+pub.registros_unidades:0;
-        if (pub){ st.lotes=st.lotes.filter(function(x){ return x!==pub; }); delete st.tecnico[pub.id]; delete st.unidades[pub.id]; eqSave(st); }
+        if (pub){ st.lotes=st.lotes.filter(function(x){ return x!==pub; }); delete st.tecnico[pub.id]; delete st.unidades[pub.id]; if (st.der) delete st.der[pub.id]; eqSave(st); }
         return Promise.resolve({data:n2,error:null});
       }
       return err('Could not find the function public.'+name,'PGRST202');

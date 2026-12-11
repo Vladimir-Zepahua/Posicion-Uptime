@@ -58,7 +58,7 @@ def to_menu(pg):
 def open_admin(pg): to_menu(pg); pg.evaluate("openAdminPanel()"); pg.wait_for_timeout(1500)
 def open_mod(pg):
     to_menu(pg); pg.evaluate("window.__eqSeq0=_eqLoadSeq"); pg.evaluate("homeOpenModule('imei')")
-    pg.wait_for_function("""(()=>_eqLoadSeq>window.__eqSeq0 && !/Cargando|Preparando/.test(imeiFInfo.textContent) &&
+    pg.wait_for_function("""(()=>_eqLoadSeq>window.__eqSeq0 && !/Cargando|Preparando/.test(imeiFInfo.textContent) && imeiDash.getAttribute('aria-busy')!=='true' && ![...document.querySelectorAll('#tab-imei .sk')].some(e=>e.offsetParent) &&
         (imeiDash.style.display==='block' || getComputedStyle(imeiNoDataBanner).display!=='none' || getComputedStyle(imeiErrBox).display!=='none'))()""",timeout=300000)
     pg.wait_for_timeout(300)
 def lag_probe(pg):
@@ -163,12 +163,12 @@ with sync_playwright() as p:
     T=[{'serie':'A-1','imei':'1','telefono':'55 1111 2222'},{'serie':'A-2','imei':'2','telefono':'5599990000'},{'serie':'A-3','imei':'3','telefono':''}]
     U=[{'economico':f'U-{i}','cliente':f'Cliente {i%3}','telefono':'(55) 1111-2222'} for i in range(1,41)]+[{'economico':'U-X','cliente':'Otro','dispositivo_rastreo':'A-2','telefono':'5599990000'}]
     b,pg,errs,cons=page(p,USR,equipos={'tech':T,'units':U,'techFile':'t.xlsx','unitsFile':'u.xlsx'}); open_mod(pg)
-    pg.fill('#imeiSearch','A-1'); pg.wait_for_timeout(300)
+    pg.fill('#imeiSearch','A-1'); pg.wait_for_timeout(500)
     cl=pg.evaluate("eqViewItems(0).map(r=>r.u&&r.u.economico)")
     chk('teléfono compartido por 40 unidades: el equipo aparece con cada una por separado',len(cl)==40 and len(set(cl))==40,len(cl))
-    pg.fill('#imeiSearch','U-X'); pg.wait_for_timeout(300)
+    pg.fill('#imeiSearch','U-X'); pg.wait_for_timeout(500)
     chk('relación por dos identificadores (SERIE y Teléfono) con la misma unidad: una sola vez',pg.evaluate("_eqViewLen")==1)
-    pg.fill('#imeiSearch','A-3'); pg.wait_for_timeout(300)
+    pg.fill('#imeiSearch','A-3'); pg.wait_for_timeout(500)
     chk('equipo sin unidad consultable con «—» en los campos del Archivo 2',pg.evaluate("_eqViewLen")==1 and pg.evaluate("document.querySelector('.eq-client').textContent")=='—')
     b.close()
 
@@ -184,7 +184,7 @@ with sync_playwright() as p:
     chk('«N/A» en TELEFONO y Teléfono no relaciona, también con otras mayúsculas o separadores',partners('F-4')==[None] and [None,'R-2'] in rel and [None,'R-5'] in rel,rel)
     chk('«0» en SERIE sí relaciona con «0» en Dispositivo de rastreo principal (el relleno depende del campo)',partners('0')==['R-3'],rel)
     chk('«N/A» en SERIE sí relaciona con Número de serie satelital',partners('N/A')==['R-4'],rel)
-    pg.fill('#imeiSearch','F-1'); pg.wait_for_timeout(300)
+    pg.fill('#imeiSearch','F-1'); pg.wait_for_timeout(500)
     v=pg.evaluate("[...document.querySelectorAll('#eqResults .eq-f')].map(f=>[f.querySelector('.eq-f-h').textContent,f.querySelector('.eq-f-v').textContent])")
     chk('los valores de relleno se muestran tal como vienen en el Excel',dict(v)['IMEI']=='0' and dict(v)['TELEFONO']=='N/A',v)
     b.close()
