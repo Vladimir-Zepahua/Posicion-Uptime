@@ -146,7 +146,11 @@ with sync_playwright() as p:
     if BASE and os.path.exists(BASE):
         b,pg,errs=page(p,ANA,html_path=BASE); pg.evaluate("homeGoToMenu()"); pg.wait_for_timeout(700)
         base=menu_opts(pg); b.close()
-        chk('menú «¿Qué quieres realizar?»: opciones, clases, acciones y visibilidad idénticas a main',cur==base,(cur,base))
+        # Único cambio intencional respecto de main: «Identificar accesorios instalados» habilitado (módulo de accesorios).
+        ACC_ON="Identificar accesorios instalados|home-menu-btn active-option|homeOpenModule('acc')|block"
+        base_adj=[ACC_ON if o.startswith('Identificar accesorios instalados|') else o for o in base]
+        chk('menú «¿Qué quieres realizar?»: opciones, clases, acciones y visibilidad idénticas a main (salvo accesorios habilitado)',cur==base_adj,(cur,base))
+        chk('menú: «Identificar accesorios instalados» habilitado y abre su módulo',ACC_ON in cur and sum(o.startswith('Identificar accesorios instalados|') for o in base)==1,cur)
     else:
         print('SKIP menú idéntico a main (falta la versión de referencia)')
 

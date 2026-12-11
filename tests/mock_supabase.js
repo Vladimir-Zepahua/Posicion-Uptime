@@ -16,6 +16,10 @@
    'agregar'|'publicar'|'descartar'|'eliminar'|'avance', call:n, times?, message?, code?} (fallan las llamadas n..n+times-1 SIN
    guardar nada, como un statement timeout), rnLost:{rpc:'agregar'|'publicar', call:n} (la llamada n se GUARDA pero la respuesta se
    pierde: devuelve un error de red), rnMissing, rnNoResume (sin la migración 20261212), rnDelay (ms de respuesta de buscar).
+   accesorios:{file,publishedBy,publishedAt,headers?,rows:[[17 textos]]} (versión publicada inicial de Identificar accesorios
+   instalados), acSintetico:{n}, acRealUrl (URL de un NDJSON {n,c} con el Excel real, se carga con XHR síncrono),
+   acFail / acLost (como rnFail / rnLost, con los nombres cortos de las RPC de accesorios), acMissing, acDelay.
+   Estado de accesorios en memoria (window.__acMem) y en localStorage (sb-mock-acc) con hasta 20,000 registros.
    Con hasta 20,000 registros el estado se conserva en localStorage entre recargas (sb-mock-renov).
    La sesión se guarda en localStorage para emular la persistencia de Supabase Auth entre recargas.
    La consulta a app_users emula RLS: solo devuelve la fila cuyo auth_user_id es el de la sesión. */
@@ -152,6 +156,7 @@
       if (/^posicion_uptime_imei_/.test(name)) return imeiRpc(name,params||{});
       if (/^posicion_uptime_equipos_/.test(name)) return eqRpc(name,params||{});
       if (/^posicion_uptime_renovaciones_/.test(name)) return rnRpc(name,params||{});
+      if (/^posicion_uptime_accesorios_/.test(name)) return acRpc(name,params||{});
       var c=cfg();
       if (c.rpcError) return err('Failed to fetch','');
       if (c.rpcMissing) return err('Could not find the function public.'+name,'PGRST202');
@@ -489,6 +494,180 @@
         var n3=pub?pub.registros:0;
         if (pub){ st.lotes=st.lotes.filter(function(x){ return x!==pub; }); delete st.reg[pub.id]; rnSave(st); }
         return rnLater({data:n3,error:null});
+      }
+      return err('Could not find the function public.'+name,'PGRST202');
+    }
+    // ── Identificar accesorios instalados (emula la migración 20261213_catalogo_accesorios.sql) ──
+    var acCalls={}, AKEY='sb-mock-acc';
+    var AC_TR_A='ÁÀÄÂÃÉÈËÊÍÌÏÎÓÒÖÔÕÚÙÜÛÑÇáàäâãéèëêíìïîóòöôõúùüûñç', AC_TR_B='AAAAAEEEEIIIIOOOOOUUUUNCaaaaaeeeeiiiiooooouuuunc';
+    function acNorm(x){ var t=String(x==null?'':x).replace(/^[\s]+|[\s]+$/g,''), o=''; for (var i=0;i<t.length;i++){ var k=AC_TR_A.indexOf(t[i]); o+=k>=0?AC_TR_B[k]:t[i]; } return o.toLowerCase(); }
+    function acClasificar(v){
+      v=acNorm(v);
+      if (v==='not found sensor'||v==='not found addon') return ['sin_informacion','sin_identificar'];
+      var d=v.replace(/^.*,/,'').trim().replace(/\s+/g,' ');
+      return d==='no aplica'?['no_aplica','no_aplica']:d==='instalado'?['aplica','instalado']:d==='no instalado'?['aplica','no_instalado']
+        :d==='desinstalado'?['aplica','desinstalado']:['sin_informacion','por_clasificar'];
+    }
+    var AC_ACC={buzzer_md:[5],buzzer_core:[6],voice_kit:[7],paro_md:[8],paro_core:[9],asistencia_md:[10],asistencia_core:[11],panico_md:[12],
+      panico_core:[13],antitamper_md:[14],antitamper_core:[15],satelital:[16],todos:[5,6,7,8,9,10,11,12,13,14,15,16]};
+    var AC_CAMPO={todos:[1,0,2,3],cliente:[1],id_cliente:[0],economico:[2],asset:[3]};
+    function acPos(c){ var v=String(c[4]==null?'':c[4]).trim().toLowerCase(); return v==='true'?'habilitada':v==='false'?'deshabilitada':'sin_dato'; }
+    function acReg(n,c){ return {fila:n,campos:c,b:[acNorm(c[0]),acNorm(c[1]),acNorm(c[2]),acNorm(c[3])]}; }
+    function acSave(st){
+      var n=0; Object.keys(st.reg).forEach(function(k){ n+=st.reg[k].length; });
+      try{ if(n<=20000) localStorage.setItem(AKEY,JSON.stringify({lotes:st.lotes,reg:Object.keys(st.reg).reduce(function(o,k){ o[k]=st.reg[k].map(function(r){ return [r.fila,r.campos]; }); return o; },{})}));
+           else localStorage.removeItem(AKEY); }catch(e){ try{ localStorage.removeItem(AKEY); }catch(_){} }
+    }
+    function acStore(){
+      if (window.__acMem) return window.__acMem;
+      try{ var v=localStorage.getItem(AKEY); if(v){ var o=JSON.parse(v), st0={lotes:o.lotes,reg:{}};
+        Object.keys(o.reg).forEach(function(k){ st0.reg[k]=o.reg[k].map(function(x){ return acReg(x[0],x[1]); }); }); return (window.__acMem=st0); } }catch(e){}
+      var st=window.__acMem={lotes:[],reg:{}}, c=cfg(), seed=c.accesorios, rows=null;
+      if (c.acRealUrl){ var x=new XMLHttpRequest(); x.open('GET',c.acRealUrl,false); x.send();
+        rows=x.responseText.split('\n').filter(Boolean).map(function(l){ return JSON.parse(l).c; }); seed={file:'Reporte de dispositivos por unidad.xlsx',rows:rows}; }
+      else if (c.acSintetico){ rows=[]; var V=['NOT FOUND SENSOR','E2, status:1, Instalado','E2, status:0, No Instalado','S1, status:0, No aplica','status: 0, Desinstalado',''];
+        for (var i=1;i<=c.acSintetico.n;i++){ var a=[String(1000+i%400),'CLIENTE '+(i%400),'ECO-'+(i%5000),String(100000+i),i%37?'true':'false'];
+          for (var k=5;k<=16;k++) a.push(V[(i*k)%V.length]); rows.push(a); }
+        seed={file:'sintetico.xlsx',rows:rows}; }
+      if (seed){
+        var id='al-seed', rs=(seed.rows||[]).map(function(r,k){ return acReg(k+1,r.slice()); });
+        var val={}; rs.forEach(function(r){ for (var q=5;q<=16;q++) val[r.campos[q]]=1; });
+        var cl={}; rs.forEach(function(r){ cl[r.campos[0]]=1; });
+        st.lotes.push({id:id,estado:'publicado',archivo:seed.file||'reporte.xlsx',registros:rs.length,valores:Object.keys(val),
+          encabezados:seed.headers||Array.from({length:17},function(_,k){return 'col_'+(k+1);}),cargado_por:'seed',clientes:Object.keys(cl).length,
+          pos_habilitada:rs.filter(function(r){ return acPos(r.campos)==='habilitada'; }).length,
+          pos_deshabilitada:rs.filter(function(r){ return acPos(r.campos)==='deshabilitada'; }).length,
+          cargado_por_email:seed.publishedBy||'admin@tecnomotum.com',publicado_en:seed.publishedAt||'2026-12-01T16:00:00Z'});
+        st.reg[id]=rs;
+      }
+      return st;
+    }
+    function acInfoRow(l){ return {lote_id:l.id,archivo:l.archivo,registros:l.registros,clientes:l.clientes,pos_habilitada:l.pos_habilitada,
+      pos_deshabilitada:l.pos_deshabilitada,encabezados:l.encabezados,publicado_en:l.publicado_en,publicado_por:l.cargado_por_email}; }
+    function acFiltrar(st,l,p,despues){
+      var ok={campo:AC_CAMPO[p.p_campo],acc:AC_ACC[p.p_accesorio]};
+      if (!ok.campo||!ok.acc||['todos','instalado','no_instalado','desinstalado','no_aplica','sin_identificar'].indexOf(p.p_estado)<0||
+          ['todos','aplica','no_aplica','sin_informacion'].indexOf(p.p_aplicabilidad)<0||['todos','habilitada','deshabilitada','sin_dato'].indexOf(p.p_posicion)<0||
+          String(p.p_texto||'').length>200) return null;
+      var q=acNorm(p.p_texto), vals=null;
+      if (p.p_estado!=='todos'||p.p_aplicabilidad!=='todos'){ vals={}; (l.valores||[]).forEach(function(v){ var c=acClasificar(v);
+        if ((p.p_estado==='todos'||c[1]===p.p_estado||(p.p_estado==='sin_identificar'&&c[1]==='por_clasificar'))&&(p.p_aplicabilidad==='todos'||c[0]===p.p_aplicabilidad)) vals[v]=1; }); }
+      var bi={1:1,0:0,2:2,3:3}, idxB=ok.campo.map(function(i){ return [1,0,2,3].indexOf(i)>=0?{1:1,0:0,2:2,3:3}[i]:i; });
+      return st.reg[l.id].filter(function(r){
+        if (r.fila<=(despues||0)) return false;
+        if (q && !ok.campo.some(function(i){ return r.b[i].indexOf(q)>=0; })) return false;
+        if (vals && !ok.acc.some(function(i){ return vals[r.campos[i]]; })) return false;
+        if (p.p_posicion!=='todos' && acPos(r.campos)!==p.p_posicion) return false;
+        return true;
+      }).sort(function(a,b){ return a.fila-b.fila; });
+    }
+    function acClases(c){ var o=[]; for (var i=5;i<=16;i++) o.push(acClasificar(c[i])); return o; }
+    function acLater(v,ms){ return new Promise(function(res){ setTimeout(function(){ res(v); }, ms||0); }); }
+    function acRpc(name,p){
+      var c=cfg(), short=name.replace('posicion_uptime_accesorios_','');
+      acCalls[short]=(acCalls[short]||0)+1;
+      if (c.acMissing) return err('Could not find the function public.'+name,'PGRST202');
+      if (c.acFail && c.acFail.rpc===short && acCalls[short]>=(c.acFail.call||1) && acCalls[short]<(c.acFail.call||1)+(c.acFail.times||1))
+        return acLater({data:null,error:{message:c.acFail.message||'Failed to fetch',code:c.acFail.code||''}}, c.acFail.delayMs||0);
+      var lost = c.acLost && c.acLost.rpc===short && acCalls[short]===c.acLost.call;
+      if (!load()) return err('permission denied for function '+name,'42501');
+      var role=curRole(), uid=load().user.id, st=acStore(), admin=role==='admin'||role==='superadmin';
+      var pub=st.lotes.find(function(l){ return l.estado==='publicado'; }), reader=['superadmin','admin','user'].indexOf(role)>=0;
+      if (short==='info'){ if (!reader) return err('PU_NOT_AUTHORIZED','42501'); return acLater({data:pub?[acInfoRow(pub)]:[],error:null}); }
+      if (short==='buscar'){
+        if (!reader) return err('PU_NOT_AUTHORIZED','42501');
+        if (!(p.p_pagina>=1&&p.p_pagina<=100000)||!(p.p_por_pagina>=1&&p.p_por_pagina<=100)) return err('PU_ACCESORIOS_INVALID_QUERY','22023');
+        if (!pub) return acLater({data:{publicado:false},error:null}, c.acDelay);
+        var m=acFiltrar(st,pub,p,0); if (!m) return err('PU_ACCESORIOS_INVALID_QUERY','22023');
+        var q=acNorm(p.p_texto), idx=AC_CAMPO[p.p_campo], cl={};
+        m.forEach(function(r){ cl[r.campos[0]]=1; });
+        var from=(p.p_pagina-1)*p.p_por_pagina;
+        return acLater({data:{publicado:true,total:m.length,clientes:Object.keys(cl).length,
+          pos_habilitada:m.filter(function(r){ return acPos(r.campos)==='habilitada'; }).length,
+          pos_deshabilitada:m.filter(function(r){ return acPos(r.campos)==='deshabilitada'; }).length,
+          pos_sin_dato:m.filter(function(r){ return acPos(r.campos)==='sin_dato'; }).length,
+          registros:m.slice(from,from+p.p_por_pagina).map(function(r){ return {fila:r.fila,campos:r.campos.slice(),clases:acClases(r.campos),
+            coincide:q?idx.filter(function(i){ return r.b[i].indexOf(q)>=0; }):[]}; })},error:null}, c.acDelay);
+      }
+      if (short==='exportar'){
+        if (!reader) return err('PU_NOT_AUTHORIZED','42501');
+        if (!(p.p_despues_de>=0)||!(p.p_limite>=1&&p.p_limite<=5000)) return err('PU_ACCESORIOS_INVALID_QUERY','22023');
+        if (!pub) return acLater({data:{publicado:false},error:null});
+        var m2=acFiltrar(st,pub,p,p.p_despues_de); if (!m2) return err('PU_ACCESORIOS_INVALID_QUERY','22023');
+        var pg=m2.slice(0,p.p_limite);
+        return acLater({data:{publicado:true,lote_id:pub.id,registros:pg.map(function(r){ return {fila:r.fila,campos:r.campos.slice(),clases:acClases(r.campos)}; }),
+          ultima_fila:pg.length?pg[pg.length-1].fila:null},error:null}, c.acDelay);
+      }
+      if (!admin) return err('PU_NOT_AUTHORIZED','42501');
+      var me=appTable().find(function(x){ return x.auth_user_id===uid; });
+      if (short==='iniciar'){
+        var f=String(p.p_archivo||'').trim(), n=p.p_registros, h=p.p_encabezados, hu=p.p_huella==null?null:p.p_huella;
+        if (!f||f.length>255||!Number.isInteger(n)||n<1||n>300000||!Array.isArray(h)||h.length!==17||
+            h.some(function(x){ return typeof x!=='string'||x.length>255; })||(hu!==null&&!/^[0-9a-f]{64}$/.test(hu))) return err('PU_ACCESORIOS_INVALID_UPLOAD','22023');
+        var lim=Date.now()-24*3600e3;
+        st.lotes=st.lotes.filter(function(l){ if(l.estado==='preparacion'&&(l.cargado_por===uid||new Date(l.actualizado_en||l.creado_en).getTime()<lim)){ delete st.reg[l.id]; return false; } return true; });
+        var id='al-'+Date.now().toString(36)+Math.random().toString(36).slice(2,8), now=new Date().toISOString();
+        st.lotes.push({id:id,estado:'preparacion',archivo:f,registros:n,encabezados:h.slice(),valores:[],cargado_por:uid,
+          cargado_por_email:me.email,creado_en:now,actualizado_en:now,huella:hu,publicado_en:null});
+        st.reg[id]=[]; acSave(st); return acLater({data:id,error:null});
+      }
+      if (short==='avance'){
+        var cand=st.lotes.filter(function(x){ return x.estado==='preparacion' && x.cargado_por===uid && (p.p_lote_id==null || x.id===p.p_lote_id); })
+          .sort(function(a,b){ return new Date(b.actualizado_en||b.creado_en)-new Date(a.actualizado_en||a.creado_en); });
+        if (!cand.length) return acLater({data:[],error:null});
+        var lt=cand[0], rs=st.reg[lt.id], have=new Set(), mxx=0;
+        rs.forEach(function(r){ have.add(r.fila); if(r.fila>mxx) mxx=r.fila; });
+        var pend=null;
+        if (rs.length===mxx) pend=mxx>=lt.registros?null:mxx+1; else { for (var g=1; g<=lt.registros; g++) if(!have.has(g)){ pend=g; break; } }
+        return acLater({data:[{lote_id:lt.id,archivo:lt.archivo,registros:lt.registros,huella:lt.huella||null,creado_en:lt.creado_en,
+          actualizado_en:lt.actualizado_en||lt.creado_en,cargados:rs.length,primera_pendiente:pend,completo:rs.length===lt.registros&&pend===null}],error:null});
+      }
+      var l=st.lotes.find(function(x){ return x.id===p.p_lote_id && x.estado==='preparacion' && x.cargado_por===uid; });
+      if (short==='agregar'){
+        if (!l) return err('PU_ACCESORIOS_UPLOAD_NOT_FOUND','P0002');
+        var rows2=p.p_registros;
+        if (!Array.isArray(rows2)||rows2.length<1||rows2.length>2000) return err('PU_ACCESORIOS_INVALID_ROWS','22023');
+        var byF=window.__acIdx&&window.__acIdx.id===l.id&&window.__acIdx.n===st.reg[l.id].length?window.__acIdx.m:null;
+        if (!byF){ byF=new Map(); st.reg[l.id].forEach(function(r){ byF.set(r.fila,r); }); }
+        var add=[], seenB=new Map();
+        for (var k=0;k<rows2.length;k++){
+          var e=rows2[k], n2=Number(e.n), cc=e.c;
+          if (!Number.isInteger(n2)||n2<1||!Array.isArray(cc)||cc.length!==17||cc.some(function(v){ return typeof v!=='string'||v.length>2000; })||
+              !cc.some(function(v){ return v.trim(); })) return err('PU_ACCESORIOS_INVALID_ROWS','22023');
+          if (n2>l.registros) return err('PU_ACCESORIOS_INVALID_ROWS','22023');
+          var prev=byF.get(n2)||seenB.get(n2);
+          if (prev){ if (JSON.stringify(prev.campos)!==JSON.stringify(cc)) return err('PU_ACCESORIOS_ROW_MISMATCH','22023'); continue; }
+          var r=acReg(n2,cc.slice()); seenB.set(n2,r); add.push(r);
+        }
+        var vs=new Set(l.valores);
+        add.forEach(function(r){ st.reg[l.id].push(r); byF.set(r.fila,r); for (var q=5;q<=16;q++) vs.add(r.campos[q]); });
+        l.valores=Array.from(vs); window.__acIdx={id:l.id,n:st.reg[l.id].length,m:byF};
+        l.actualizado_en=new Date().toISOString(); acSave(st);
+        if (lost) return acLater({data:null,error:{message:'TypeError: Failed to fetch',code:''}});
+        return acLater({data:add.length,error:null});
+      }
+      if (short==='publicar'){
+        if (!l) return err('PU_ACCESORIOS_UPLOAD_NOT_FOUND','P0002');
+        var rr=st.reg[l.id], mn=Infinity, mx=0; rr.forEach(function(r){ if(r.fila<mn) mn=r.fila; if(r.fila>mx) mx=r.fila; });
+        if (rr.length!==l.registros || mn!==1 || mx!==l.registros) return err('PU_ACCESORIOS_INCOMPLETE','22023');
+        st.lotes=st.lotes.filter(function(x){ if(x.estado==='publicado'){ delete st.reg[x.id]; return false; } return true; });
+        rr.sort(function(a,b){ return a.fila-b.fila; }); window.__acIdx=null;
+        var cl2={}; rr.forEach(function(r){ cl2[r.campos[0]]=1; });
+        l.clientes=Object.keys(cl2).length; l.pos_habilitada=rr.filter(function(r){ return acPos(r.campos)==='habilitada'; }).length;
+        l.pos_deshabilitada=rr.filter(function(r){ return acPos(r.campos)==='deshabilitada'; }).length;
+        l.estado='publicado'; l.publicado_en=new Date().toISOString(); acSave(st);
+        if (lost) return acLater({data:null,error:{message:'TypeError: Failed to fetch',code:''}});
+        return acLater({data:[acInfoRow(l)],error:null});
+      }
+      if (short==='descartar'){
+        if (!l) return acLater({data:false,error:null});
+        st.lotes=st.lotes.filter(function(x){ return x!==l; }); delete st.reg[l.id]; acSave(st);
+        return acLater({data:true,error:null});
+      }
+      if (short==='eliminar'){
+        var n3=pub?pub.registros:0;
+        if (pub){ st.lotes=st.lotes.filter(function(x){ return x!==pub; }); delete st.reg[pub.id]; acSave(st); }
+        return acLater({data:n3,error:null});
       }
       return err('Could not find the function public.'+name,'PGRST202');
     }
