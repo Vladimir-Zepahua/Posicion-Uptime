@@ -51,7 +51,8 @@ with sync_playwright() as p:
     src=open(HTML,encoding='utf-8').read()
     chk('PIN eliminado: sin unitpos_admin_pin, modal, funciones ni textos de PIN',not re.search(r'unitpos_admin_pin|pinModal|adminOpenWithPin|pinConfirm|pinKey|pinSetupMode|pinHash|_adminSession|ADMIN_PIN_KEY|\bPIN\b',src),re.findall(r'.{30}(?:unitpos_admin_pin|pinModal|adminOpenWithPin|\bPIN\b).{30}',src)[:3])
     chk('sin claves secret/service_role en el navegador; solo la clave publicable',not re.search(r'service_role|sb_secret_',src) and 'sb_publishable_RbPaBVcSgRtUrqFcZvlk3A_JIe1ikt1' in src)
-    chk('Supabase JS v2 con versión fija',re.search(r'cdn\.jsdelivr\.net/npm/@supabase/supabase-js@2\.\d+\.\d+/dist/umd/supabase\.js',src) is not None)
+    chk('Supabase JS v2 con versión fija (jsDelivr npm + ruta con versión exacta e integridad)',re.search(r"primario: 'https://cdn\.jsdelivr\.net/npm/'",src) is not None and
+        re.search(r"'@supabase/supabase-js@2\.\d+\.\d+/dist/umd/supabase\.js', *'sha384-[A-Za-z0-9+/=]{64}'",src) is not None)
     # 1) sin sesión
     b,pg,errs,cons=page(p,None); s=st(pg)
     chk('sin sesión: muestra el login con el botón de Google',s['login'] and s['googleBtn'] and not s['welcome'] and not s['menu'] and not s['app'],s)

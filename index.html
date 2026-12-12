@@ -7,12 +7,41 @@
 <meta http-equiv="Expires" content="0">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Análisis de Posicionamiento de Unidades</title>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/dexie/3.2.4/dexie.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js"></script>
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="dns-prefetch" href="https://unpkg.com">
+<script>
+// ── Bibliotecas externas (PR #28) ──
+// Una sola versión explícita de cada biblioteca, con integridad SRI (SHA-384 del archivo publicado en
+// npm) y respaldo: jsDelivr (npm) y, si falla o no supera la integridad, unpkg, que sirve el mismo
+// archivo de npm (misma integridad). Las direcciones con versión son inmutables (caché del CDN).
+// Solo se cargan bibliotecas públicas: ningún archivo ni dato del portal se sirve desde un CDN.
+window.__CDN = {
+  primario: 'https://cdn.jsdelivr.net/npm/', respaldo: 'https://unpkg.com/', fallos: [],
+  libs: [
+    ['XLSX',        'xlsx@0.18.5/dist/xlsx.full.min.js',                  'sha384-vtjasyidUo0kW94K5MXDXntzOJpQgBKXmE7e2Ga4LG0skTTLeBi97eFAXsqewJjw'],
+    ['Chart',       'chart.js@4.4.1/dist/chart.umd.js',                   'sha384-dug+JxfBvklEQdJ4AYuBBAIScUz0bVN73xpy273gcAwHjb3qI0fXmuYNaNfdyYJG'],
+    ['html2canvas', 'html2canvas@1.4.1/dist/html2canvas.min.js',          'sha384-ZZ1pncU3bQe8y31yfZdMFdSpttDoPmOZg2wguVK9almUodir1PghgT0eY7Mrty8H'],
+    ['jspdf',       'jspdf@2.5.1/dist/jspdf.umd.min.js',                  'sha384-JcnsjUPPylna1s1fvi1u12X5qjY5OL56iySh75FdtrwhO/SWXgMjoVqcKyIIWOLk'],
+    ['Dexie',       'dexie@3.2.4/dist/dexie.min.js',                      'sha384-vG8R9Zn5YZHCeXt9gLNp8MnsUCqmIy7HPxhdOdLGa/30/c8uZXFrrN0iKGID/ZvC'],
+    ['supabase',    '@supabase/supabase-js@2.120.0/dist/umd/supabase.js', 'sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV']
+  ],
+  // Bajo demanda (Excel con formato): ExcelJS.
+  exceljs: ['ExcelJS', 'exceljs@4.4.0/dist/exceljs.min.js', 'sha384-Pqp51FUN2/qzfxZxBCtF0stpc9ONI6MYZpVqmo8m20SoaQCzf+arZvACkLkirlPz']
+};
+// En las pruebas automatizadas Supabase se sustituye por una simulación local: solo para esa
+// biblioteca y solo con esa simulación activa, no se exige la integridad del archivo real.
+function __cdnTag(base, l){
+  var sri = (window.__SB_MOCK__ && l[0] === 'supabase') ? '' : ' integrity="' + l[2] + '"';
+  return '<script src="' + base + l[1] + '"' + sri + ' crossorigin="anonymous"><\/script>';
+}
+function __cdnRespaldo(i){
+  var l = __CDN.libs[i]; __CDN.fallos.push(l[1]);
+  document.write(__cdnTag(__CDN.respaldo, l) + '<script>window.' + l[0] + '||__CDN.fallos.push("sin respaldo: ' + l[1] + '")<\/script>');
+}
+__CDN.libs.forEach(function(l, i){
+  document.write(__cdnTag(__CDN.primario, l) + '<script>window.' + l[0] + '||__cdnRespaldo(' + i + ')<\/script>');
+});
+</script>
 <style>
 
   /* ── MONTSERRAT — Fuente Institucional Global ───────────────────── */
@@ -1194,6 +1223,25 @@ td{padding:10px 16px}
   .rn-diag ul { margin:0;padding-left:16px;max-height:220px;overflow:auto; }
   .rn-diag li span { color:var(--mut);font-variant-numeric:tabular-nums; }
   .rn-diag li.err { color:#ff8a96; } .rn-diag li.warn { color:#e0a030; } .rn-diag li.info { color:#8fb8ff; }
+  /* ── Consultas: skeletons, avisos y reintentos (PR #28) ── */
+  .sk { position:relative;overflow:hidden;background:rgba(127,179,255,.10);border-radius:6px;color:transparent!important;user-select:none; }
+  .sk::after { content:'';position:absolute;inset:0;transform:translateX(-100%);
+    background:linear-gradient(90deg,transparent,rgba(255,255,255,.10),transparent);animation:skShimmer 1.4s ease-in-out infinite; }
+  @keyframes skShimmer { 100% { transform:translateX(100%); } }
+  @media (prefers-reduced-motion: reduce) { .sk::after { animation:none;display:none; } }
+  .sk-line { height:10px;margin:6px 0; } .sk-line.lg { height:16px; } .sk-line.w30 { width:30%; } .sk-line.w45 { width:45%; }
+  .sk-line.w60 { width:60%; } .sk-line.w80 { width:80%; } .sk-line.w100 { width:100%; }
+  .sk-card { pointer-events:none; } .sk-card .sk-grid { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:10px; }
+  .sk-kpi { display:inline-block;min-width:110px;height:52px;border-radius:10px;margin:0 8px 8px 0;vertical-align:top; }
+  .sk-pill { display:inline-block;height:28px;width:34px;border-radius:8px;margin:0 3px; }
+  .sk-inline { display:inline-block;height:12px;width:160px;vertical-align:middle;border-radius:5px; }
+  .qry-warn { display:none;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 12px;padding:10px 14px;border-radius:10px;
+    background:rgba(240,160,32,.10);border:1px solid rgba(240,160,32,.35);color:#ffd07a;font-size:12px; }
+  .qry-warn.show { display:flex; } .qry-warn span { flex:1;min-width:200px; }
+  .qry-retry { background:#f0a020;color:#1a1200;border:none;border-radius:8px;padding:7px 14px;font-weight:700;font-size:12px;cursor:pointer;font-family:inherit; }
+  .qry-retry:focus-visible { outline:2px solid #fff;outline-offset:2px; }
+  .sr-only { position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0; }
+  @media (max-width: 760px) { .sk-card .sk-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } .sk-kpi { min-width:42%; } }
   /* ── Identificar accesorios instalados ── */
   .ac-kpis { display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:14px; }
   .ac-kpi { display:flex;flex-direction:column;gap:4px;padding:12px 14px;background:var(--sur2);border:1px solid var(--brd);border-top:3px solid #4a9eff;border-radius:10px; }
@@ -2351,12 +2399,13 @@ td{padding:10px 16px}
       <strong>Panel de Administración → Archivos Maestros</strong>.
     </div>
   </div>
-  <div class="imei-err-box" id="imeiErrBox" style="display:none"><span>⚠️</span><span id="imeiErrMsg"></span></div>
-  <div id="imeiDash" style="display:none">
+  <div class="imei-err-box" id="imeiErrBox" style="display:none" role="alert"><span>⚠️</span><span id="imeiErrMsg"></span><button type="button" class="qry-retry" onclick="eqRetry()">Reintentar consulta</button></div>
+  <div class="sr-only" id="imeiLive" role="status" aria-live="polite"></div>
+  <div id="imeiDash" style="display:none" aria-busy="false">
     <div class="imei-controls eq-controls">
       <div class="imei-search-wrap">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
-        <input class="imei-search" type="text" id="imeiSearch" placeholder="Buscar por SERIE, IMEI, Cliente, # Económico, Placas, VIN..." oninput="imeiFilter()" autocomplete="off">
+        <input class="imei-search" type="text" id="imeiSearch" maxlength="200" placeholder="Buscar por SERIE, IMEI, Cliente, # Económico, Placas, VIN..." oninput="imeiFilter()" autocomplete="off">
       </div>
       <div class="eq-sort">
         <label for="eqSortSel">Ordenar por</label>
@@ -2374,6 +2423,7 @@ td{padding:10px 16px}
       </div>
       <span class="imei-stats" id="imeiStats"></span>
     </div>
+    <div class="qry-warn" id="eqWarn" role="alert"></div>
     <div class="eq-results" id="eqResults"></div>
     <div class="imei-pagination eq-pagination" id="imeiPagination"></div>
   </div>
@@ -2403,8 +2453,9 @@ td{padding:10px 16px}
       <strong>Panel de Administración → Identificar Renovaciones</strong>.
     </div>
   </div>
-  <div class="imei-err-box" id="rnErrBox" style="display:none"><span>⚠️</span><span id="rnErrMsg"></span></div>
-  <div id="rnDash" style="display:none">
+  <div class="imei-err-box" id="rnErrBox" style="display:none" role="alert"><span>⚠️</span><span id="rnErrMsg"></span><button type="button" class="qry-retry" onclick="rnRetry()">Reintentar consulta</button></div>
+  <div class="sr-only" id="rnLive" role="status" aria-live="polite"></div>
+  <div id="rnDash" style="display:none" aria-busy="false">
     <div class="rn-controls">
       <div class="imei-search-wrap">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
@@ -2414,6 +2465,7 @@ td{padding:10px 16px}
       <select id="rnCampo" onchange="rnSearch(true)"></select>
       <span class="imei-stats" id="rnStats"></span>
     </div>
+    <div class="qry-warn" id="rnWarn" role="alert"></div>
     <div class="rn-summary" id="rnSummary"></div>
     <div class="rn-results" id="rnResults"></div>
     <div class="imei-pagination" id="rnPagination" style="display:none"></div>
@@ -2443,8 +2495,9 @@ td{padding:10px 16px}
       <strong>Panel de Administración → Identificar Accesorios</strong>.
     </div>
   </div>
-  <div class="imei-err-box" id="acErrBox" style="display:none"><span>⚠️</span><span id="acErrMsg"></span></div>
-  <div id="acDash" style="display:none">
+  <div class="imei-err-box" id="acErrBox" style="display:none" role="alert"><span>⚠️</span><span id="acErrMsg"></span><button type="button" class="qry-retry" onclick="acRetry()">Reintentar consulta</button></div>
+  <div class="sr-only" id="acLive" role="status" aria-live="polite"></div>
+  <div id="acDash" style="display:none" aria-busy="false">
     <div class="ac-kpis" id="acKpis"></div>
     <div class="rn-controls">
       <div class="imei-search-wrap">
@@ -2463,6 +2516,7 @@ td{padding:10px 16px}
       <button class="btn-maestro primary" id="acExportBtn" onclick="acExport()" disabled>⬇ Descargar Excel</button>
     </div>
     <div class="ac-export-msg" id="acExportMsg" role="status" aria-live="polite"></div>
+    <div class="qry-warn" id="acWarn" role="alert"></div>
     <div class="eq-results" id="acResults"></div>
     <div class="imei-pagination" id="acPagination" style="display:none"></div>
   </div>
@@ -2513,11 +2567,14 @@ td{padding:10px 16px}
           <input type="file" accept=".xlsx,.xls" id="eqInput-unidades" style="display:none" onchange="eqFileSelected(event,'unidades')">
         </div>
       </div>
+      <div class="imei-admin-msg" id="eqSrvState" role="status" style="display:none"></div>
+      <div class="rn-pend" id="eqPendBox" style="display:none"></div>
       <div class="eq-summary" id="eqSummary" style="display:none"></div>
       <div class="imei-admin-msg" id="imeiAdminMsg" role="status" aria-live="polite"></div>
       <div class="maestro-actions">
         <button class="btn-maestro primary" id="eqPublishBtn" onclick="eqPublish()" disabled>⇪ Publicar versión</button>
         <button class="btn-maestro ghost" id="eqClearBtn" onclick="eqClearSelection()" style="display:none">Limpiar selección</button>
+        <button class="btn-maestro" id="eqPrepBtn" onclick="eqPrepareServer()" style="display:none">⚙ Preparar consulta en el servidor</button>
         <button class="btn-maestro danger" id="maestroDelBtn-imei" onclick="maestroDelete('imei')" style="display:none">🗑 Eliminar</button>
       </div>
     </div>
@@ -5126,14 +5183,19 @@ var _exceljsPromise = null;
 function _loadExcelJS() {
   if (window.ExcelJS) return Promise.resolve(window.ExcelJS);
   if (_exceljsPromise) return _exceljsPromise;
-  _exceljsPromise = new Promise(function(resolve, reject){
-    var sc = document.createElement('script');
-    var t = setTimeout(function(){ sc.onload = sc.onerror = null; reject(new Error('timeout')); }, 10000);
-    sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js';
-    sc.onload = function(){ clearTimeout(t); window.ExcelJS ? resolve(window.ExcelJS) : reject(new Error('ExcelJS no disponible')); };
-    sc.onerror = function(){ clearTimeout(t); reject(new Error('No se pudo cargar ExcelJS')); };
-    document.head.appendChild(sc);
-  }).catch(function(e){ _exceljsPromise = null; throw e; });
+  // Versión explícita con integridad (SRI); si el CDN principal falla, el respaldo sirve el mismo archivo.
+  var lib = window.__CDN.exceljs, bases = [window.__CDN.primario, window.__CDN.respaldo];
+  var tryLoad = function(k){
+    return new Promise(function(resolve, reject){
+      var sc = document.createElement('script');
+      var t = setTimeout(function(){ sc.onload = sc.onerror = null; reject(new Error('timeout')); }, 10000);
+      sc.src = bases[k] + lib[1]; sc.integrity = lib[2]; sc.crossOrigin = 'anonymous';
+      sc.onload = function(){ clearTimeout(t); window.ExcelJS ? resolve(window.ExcelJS) : reject(new Error('ExcelJS no disponible')); };
+      sc.onerror = function(){ clearTimeout(t); reject(new Error('No se pudo cargar ExcelJS')); };
+      document.head.appendChild(sc);
+    }).catch(function(e){ if (k + 1 < bases.length) return tryLoad(k + 1); throw e; });
+  };
+  _exceljsPromise = tryLoad(0).catch(function(e){ _exceljsPromise = null; throw e; });
   return _exceljsPromise;
 }
 // Exportación básica (SheetJS): respaldo si ExcelJS no se puede cargar.
@@ -6363,12 +6425,16 @@ function imeiProcess(raw, file){
 // o su unidad contienen el texto. Orden: rango por valor de cada registro + ordenamiento por conteo
 // (estable) de los pares, en caché por campo y dirección.
 var _eqData = null, _eqView = new Int32Array(0), _eqViewLen = 0, _eqOrderCache = {}, _eqFilterTimer = null;
-function eqTotalResults(){ return _eqData ? _eqData.pairT.length : 0; }
+function eqTotalResults(){ return _eqMode === 'servidor' ? (_eqSrv ? _eqSrv.totalGeneral : 0) : (_eqData ? _eqData.pairT.length : 0); }
 function eqPair(k){
   var d = _eqData;
   return { t: d.pairT[k] >= 0 ? d.tech[d.pairT[k]] : null, u: d.pairU[k] >= 0 ? d.units[d.pairU[k]] : null };
 }
 function eqViewItems(from, to){
+  if (_eqMode === 'servidor') {                       // solo la página consultada al servidor
+    var base = (_eqPage - 1) * EQ.cardsPerPage, it = (_eqSrv && _eqSrv.items) || [];
+    return it.slice(Math.max(0, (from || 0) - base), Math.max(0, Math.min(to == null ? base + it.length : to, base + it.length) - base));
+  }
   var out = [], end = Math.min(to == null ? _eqViewLen : to, _eqViewLen);
   for (var i = Math.max(0, from || 0); i < end; i++) out.push(eqPair(_eqView[i]));
   return out;
@@ -6382,9 +6448,9 @@ function eqSortKeyOf(v){
     .replace(/\d+/g, function(d){ d = d.replace(/^0+(?=\d)/, ''); return ('0000' + d.length).slice(-4) + d; });
 }
 function imeiFilter(){
+  // Misma espera de escritura (300 ms) en los tres módulos de consulta.
   if (_eqFilterTimer) { clearTimeout(_eqFilterTimer); _eqFilterTimer = null; }
-  if (eqTotalResults() > 5000) _eqFilterTimer = setTimeout(function(){ _eqFilterTimer = null; eqApplyFilter(); }, 150);
-  else eqApplyFilter();
+  _eqFilterTimer = setTimeout(function(){ _eqFilterTimer = null; eqRefresh(true); }, QRY.debounceMs);
 }
 function eqApplyFilter(){
   var q = (document.getElementById('imeiSearch').value || '').toLowerCase().trim();
@@ -6440,25 +6506,42 @@ function eqSortButton(){
 function imeiSort(key){
   if (key === _eqSortKey) _eqSortDir *= -1; else { _eqSortKey = key; _eqSortDir = 1; }
   var sel = document.getElementById('eqSortSel'); if (sel) sel.value = _eqSortKey;
-  eqApplyFilter();
+  eqRefresh(true);
 }
+// Los cambios de orden responden de inmediato (sin espera de escritura).
 function eqSortChange(){
   var sel = document.getElementById('eqSortSel'); _eqSortKey = sel.value; _eqSortDir = 1;
-  eqApplyFilter();
+  eqRefresh(true);
 }
-function eqSortToggle(){ _eqSortDir *= -1; eqApplyFilter(); }
-function imeiApplySort(){ eqApplyFilter(); }
+function eqSortToggle(){ _eqSortDir *= -1; eqRefresh(true); }
+function imeiApplySort(){ eqRefresh(true); }
+// Modo de consulta: «servidor» (datos derivados en Supabase, migración 20261215) o «local» (modo
+// compatible: lectura completa en el navegador, para una versión publicada sin datos derivados).
+var _eqMode = 'local', _eqSrv = null, _eqSrvSeq = 0, _eqLast = null;
+function eqRefresh(resetPage){
+  if (_eqFilterTimer) { clearTimeout(_eqFilterTimer); _eqFilterTimer = null; }
+  if (_eqMode === 'servidor') eqSrvSearch(resetPage); else eqApplyFilter();
+}
 
 // ── Render: una tarjeta por resultado + paginación ─────────────────
 function imeiRender(){
+  if (_eqMode === 'servidor') {
+    var sv = _eqSrv || { items:[], total:0, totalGeneral:0, q:'' };
+    return eqRenderView(sv.items, (_eqPage - 1) * EQ.cardsPerPage, sv.total, sv.totalGeneral, sv.q);
+  }
   var total = _eqViewLen, size = EQ.cardsPerPage;
   var pages = Math.max(1, Math.ceil(total / size));
   _eqPage = Math.min(_eqPage, pages);
   var start = (_eqPage - 1) * size, slice = eqViewItems(start, start + size);
   var q = (document.getElementById('imeiSearch').value || '').toLowerCase().trim();
+  return eqRenderView(slice, start, total, eqTotalResults(), q);
+}
+// Tarjetas y paginación de una página de resultados (ambos modos).
+function eqRenderView(slice, start, total, totalAll, q){
+  var size = EQ.cardsPerPage, pages = Math.max(1, Math.ceil(total / size));
   var one = function(n){ return n === 1 ? ' resultado' : ' resultados'; };
   document.getElementById('imeiStats').innerHTML = q
-    ? '<strong>' + total.toLocaleString('es-MX') + '</strong>' + one(total) + ' de ' + eqTotalResults().toLocaleString('es-MX')
+    ? '<strong>' + total.toLocaleString('es-MX') + '</strong>' + one(total) + ' de ' + totalAll.toLocaleString('es-MX')
     : '<strong>' + total.toLocaleString('es-MX') + '</strong>' + one(total);
 
   function escH(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
@@ -6517,11 +6600,11 @@ function imeiRender(){
 
 function imeiGoPage(p){
   _eqPage = p;
-  imeiRender();
+  if (_eqMode === 'servidor') eqSrvSearch(false); else imeiRender();
   var d = document.getElementById('imeiDash'); if (d && d.scrollIntoView) d.scrollIntoView({ block:'start' });
 }
 function imeiChangePage(delta){
-  var pages = Math.max(1, Math.ceil(_eqViewLen / EQ.cardsPerPage));
+  var pages = Math.max(1, Math.ceil((_eqMode === 'servidor' ? (_eqSrv ? _eqSrv.total : 0) : _eqViewLen) / EQ.cardsPerPage));
   imeiGoPage(Math.min(pages, Math.max(1, _eqPage + delta)));
 }
 
@@ -6835,7 +6918,15 @@ async function adminClearAudit() {
 var EQ = {
   rpc: { info:'posicion_uptime_equipos_info', begin:'posicion_uptime_equipos_iniciar',
          append:'posicion_uptime_equipos_agregar', publish:'posicion_uptime_equipos_publicar',
-         discard:'posicion_uptime_equipos_descartar', remove:'posicion_uptime_equipos_eliminar' },
+         discard:'posicion_uptime_equipos_descartar', remove:'posicion_uptime_equipos_eliminar',
+         search:'posicion_uptime_equipos_buscar', dInit:'posicion_uptime_equipos_derivados_iniciar',
+         dAppend:'posicion_uptime_equipos_derivados_agregar', dProgress:'posicion_uptime_equipos_derivados_avance',
+         dError:'posicion_uptime_equipos_derivados_error', dFinish:'posicion_uptime_equipos_derivados_finalizar',
+         progress:'posicion_uptime_equipos_avance', rows:'posicion_uptime_equipos_registros' },
+  // Publicación reanudable: reintentos con espera progresiva; tras cada error se consulta el avance real.
+  upload: { retries:6, delaysMs:[1000, 2000, 4000, 8000, 15000, 30000] },
+  // Envío de datos derivados: bloques de hasta 1,000 registros y 300,000 relaciones (límite del servidor).
+  derived: { maxRecords:1000, maxRel:300000, retries:5, delaysMs:[1000, 2000, 4000, 8000, 15000] },
   pageSize: 1000, chunkSize: 1000, maxRecords: 200000, maxLen: 500, cardsPerPage: 20, fetchConcurrency: 6,
   files: {
     tecnico: { table:'posicion_uptime_equipos_tecnico', title:'Archivo 1: Catálogo técnico de equipos',
@@ -7047,8 +7138,65 @@ function eqCoreFactory(CFG){
     for (j = 0; j < nU; j++) if (!perUnit[j]) { pairT[idx] = -1; pairU[idx] = j; idx++; }
     return { pairT:pairT, pairU:pairU, stats:stats, fillers:fillerCount };
   }
+  // ── Datos derivados para la consulta en el servidor (migración 20261215) ──
+  // Se calculan aquí, con el mismo código que relaciona, ordena y busca en el navegador, para que
+  // el servidor devuelva exactamente los mismos resultados.
+  // Clave de orden: sin acentos ni mayúsculas y números por su valor (igual que eqSortKeyOf).
+  function sortKey(v){
+    return v.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+      .replace(/\d+/g, function(d){ d = d.replace(/^0+(?=\d)/, ''); return ('0000' + d.length).slice(-4) + d; });
+  }
+  // Rango denso de cada registro por campo (null = valor vacío), como eqSortedOrder.
+  function ranks(rows, k){
+    var n = rows.length, keys = new Array(n), idx = [], rank = new Array(n), i, r = -1, prev = null;
+    for (i = 0; i < n; i++) {
+      var v = String(rows[i][k] == null ? '' : rows[i][k]).trim();
+      keys[i] = v ? sortKey(v) : ''; rank[i] = null; if (v) idx.push(i);
+    }
+    idx.sort(function(a, b){ var av = keys[a], bv = keys[b]; return av < bv ? -1 : av > bv ? 1 : a - b; });
+    for (i = 0; i < idx.length; i++) { if (keys[idx[i]] !== prev) { r++; prev = keys[idx[i]]; } rank[idx[i]] = r; }
+    return rank;
+  }
+  // Texto de búsqueda de un registro: sus campos unidos con U+0001 y en minúsculas (como eqBuildData).
+  function searchText(row, fields){
+    var parts = new Array(fields.length);
+    for (var f = 0; f < fields.length; f++) parts[f] = row[fields[f].k];
+    return parts.join('\u0001').toLowerCase();
+  }
+  var DERIVED_SORTS = { tecnico:['serie', 'imei', 'modelo'], unidades:['cliente', 'economico', 'placas', 'vin', 'producto'] };
+  // pairT/pairU: resultado de relate() (índices desde 0; -1 = sin relación). Devuelve, por registro,
+  // n (fila), rel (filas relacionadas del otro archivo, ascendentes), r (rangos) y x (texto).
+  function derive(tech, units, pairT, pairU){
+    var nT = tech.length, nU = units.length, relT = new Array(nT), relU = new Array(nU), i;
+    for (i = 0; i < nT; i++) relT[i] = [];
+    for (i = 0; i < nU; i++) relU[i] = [];
+    for (i = 0; i < pairT.length; i++) {
+      var t = pairT[i], u = pairU[i];
+      if (t >= 0 && u >= 0) { relT[t].push(u + 1); relU[u].push(t + 1); }
+    }
+    for (i = 0; i < nU; i++) if (relU[i].length > 1) relU[i].sort(function(p, q){ return p - q; });
+    var rT = DERIVED_SORTS.tecnico.map(function(k){ return ranks(tech, k); });
+    var rU = DERIVED_SORTS.unidades.map(function(k){ return ranks(units, k); });
+    return {
+      tecnico: tech.map(function(o, j){ return { n:j + 1, rel:relT[j], r:rT.map(function(a){ return a[j]; }), x:searchText(o, CFG.files.tecnico.fields) }; }),
+      unidades: units.map(function(o, j){ return { n:j + 1, rel:relU[j], r:rU.map(function(a){ return a[j]; }), x:searchText(o, CFG.files.unidades.fields) }; }),
+      total: pairT.length
+    };
+  }
+  // Huella SHA-256 del par de archivos (valores de los campos en orden): permite reanudar una
+  // publicación interrumpida solo con exactamente los mismos datos.
+  function huella(tech, units){
+    var cr = (typeof crypto !== 'undefined' && crypto.subtle) ? crypto : null;
+    if (!cr || typeof TextEncoder === 'undefined') return Promise.resolve(null);
+    var pick = function(rows, kind){ return rows.map(function(r){ return CFG.files[kind].fields.map(function(f){ return r[f.k] == null ? '' : String(r[f.k]); }); }); };
+    var txt = JSON.stringify([pick(tech, 'tecnico'), pick(units, 'unidades')]);
+    return cr.subtle.digest('SHA-256', new TextEncoder().encode(txt)).then(function(d){
+      return Array.prototype.map.call(new Uint8Array(d), function(b){ return (b < 16 ? '0' : '') + b.toString(16); }).join('');
+    }).catch(function(){ return null; });
+  }
   return { norm:norm, normPhone:normPhone, normBy:normBy, normHeader:normHeader, cellText:cellText,
-           parseSheet:parseSheet, duplicates:duplicates, validate:validate, keysOf:keysOf, relate:relate };
+           parseSheet:parseSheet, duplicates:duplicates, validate:validate, keysOf:keysOf, relate:relate,
+           sortKey:sortKey, ranks:ranks, searchText:searchText, derive:derive, huella:huella };
 }
 var EQC = eqCoreFactory(EQ_CORE_CFG);
 
@@ -7064,6 +7212,8 @@ function eqWorkerGet(){
       'if(d.op==="validate"){if(!XLSX_OK){try{importScripts(d.xlsxUrl);XLSX_OK=true;}catch(ie){postMessage({id:d.id,ok:false,fallback:true,error:String(ie&&ie.message||ie)});return;}}' +
       'postMessage({id:d.id,ok:true,res:C.validate(d.buf,d.kind)});}' +
       'else if(d.op==="relate"){var r=C.relate(d.tk,d.uk,d.nT,d.nU,d.countOnly);postMessage({id:d.id,ok:true,res:r},r.pairT?[r.pairT.buffer,r.pairU.buffer]:[]);}' +
+      'else if(d.op==="huella"){C.huella(d.t,d.u).then(function(h){postMessage({id:d.id,ok:true,res:h});});}' +
+      'else if(d.op==="derive"){var rl=C.relate(C.keysOf("tecnico",d.t),C.keysOf("unidades",d.u),d.t.length,d.u.length);postMessage({id:d.id,ok:true,res:C.derive(d.t,d.u,rl.pairT,rl.pairU)});}' +
       '}catch(err){postMessage({id:d.id,ok:false,error:String(err&&err.message||err)});}};';
     var w = new Worker(URL.createObjectURL(new Blob([src], { type:'text/javascript' })));
     w.onmessage = function(e){
@@ -7080,13 +7230,15 @@ function eqWorkerGet(){
     return w;
   } catch (e) { _eqWorkerOff = true; return null; }
 }
-function eqXlsxUrl(){
-  var s = Array.prototype.slice.call(document.scripts).map(function(x){ return x.src; }).filter(function(u){ return /xlsx/i.test(u); })[0];
-  return s || '';
-}
+function eqXlsxUrl(){ return cdnXlsxWorkerUrl(); }
 async function eqRunMain(op, p){
   await eqYield();                      // deja pintar el estado «Validando…» antes del trabajo
   if (op === 'validate') return EQC.validate(p.buf, p.kind);
+  if (op === 'huella') return EQC.huella(p.t, p.u);
+  if (op === 'derive') {
+    var rl = EQC.relate(EQC.keysOf('tecnico', p.t), EQC.keysOf('unidades', p.u), p.t.length, p.u.length);
+    return EQC.derive(p.t, p.u, rl.pairT, rl.pairU);
+  }
   return EQC.relate(p.tk, p.uk, p.nT, p.nU, p.countOnly);
 }
 async function eqRun(op, p, transfer){
@@ -7117,9 +7269,14 @@ function eqErrorText(err){
   if (/PU_NOT_AUTHORIZED/.test(m)) return 'Tu cuenta no tiene permisos para esta operación.';
   if (/PU_EQUIPOS_INCOMPLETE/.test(m)) return 'La publicación no se completó (faltan registros de alguno de los archivos). Se conservó la versión anterior.';
   if (/PU_EQUIPOS_INVALID_ROWS/.test(m)) return 'Supabase rechazó registros de los archivos. Se conservó la versión anterior.';
+  if (/PU_EQUIPOS_ROW_MISMATCH/.test(m)) return 'Supabase ya tiene esos registros con otro contenido: los archivos no coinciden con la publicación interrumpida. Descártala o selecciona los mismos archivos.';
+  if (/EQ_NEED_FILES/.test(m)) return 'Selecciona los mismos archivos para enviar los registros originales pendientes.';
   if (/PU_EQUIPOS_INVALID_UPLOAD/.test(m)) return 'Los datos de la carga no son válidos (nombres de archivo o cantidad de registros).';
   if (/PU_EQUIPOS_UPLOAD_NOT_FOUND/.test(m)) return 'La carga en curso ya no está disponible. Se conservó la versión anterior.';
   if (/EQ_INCONSISTENT/.test(m)) return 'La información cambió mientras se consultaba. Vuelve a intentarlo.';
+  if (/PU_EQUIPOS_DERIVED_/.test(m)) return 'Los datos de consulta no pasaron la verificación del servidor (' + m.replace(/^.*PU_EQUIPOS_DERIVED_/, '') + '). No se publicó nada y la versión anterior sigue vigente.';
+  if (/PU_EQUIPOS_INVALID_DERIVED|PU_EQUIPOS_DERIVED_MISMATCH/.test(m)) return 'Supabase rechazó los datos de consulta preparados.';
+  if (/PU_EQUIPOS_INVALID_QUERY/.test(m)) return 'La búsqueda no es válida (máximo 200 caracteres).';
   if (/Array buffer allocation|Invalid typed array length|out of memory|RangeError/i.test(m))
     return 'Este navegador no tiene memoria suficiente para preparar todas las relaciones del catálogo. Cierra otras pestañas o usa un equipo con más memoria.';
   if (c === 'PGRST202' || c === 'PGRST205' || c === '42P01' || c === '42883' || /Could not find the (function|table)/i.test(m))
@@ -7197,6 +7354,14 @@ async function imeiAdminRefresh(){
   _eqMeta = meta;
   eqRenderPublished(meta, failed);
   if (failed) imeiAdminMsg(eqErrorText(failed), 'err');
+  var av = null;
+  if (meta) {
+    try { var ra = await authClient().rpc(EQ.rpc.dProgress, { p_lote_id:meta.loteId }); if (!ra.error) av = ra.data; }
+    catch (_) {}
+  }
+  eqRenderDerived(av);
+  try { _eqPend = await eqAvance(null); } catch (e) { _eqPend = null; console.warn('[Equipos] Avance:', e); }
+  eqRenderPending();
   eqRenderSlots();
   return { meta: meta ? { records: meta.techRecords + meta.unitsRecords, files: 2, updatedAt: meta.publishedAt } : null, error: failed };
 }
@@ -7265,6 +7430,7 @@ function eqClearSelection(){
 }
 
 function eqRenderSlots(){
+  var pb = document.getElementById('eqPrepBtn'); if (pb) pb.disabled = _eqBusy || _eqPrepBusy;
   ['tecnico','unidades'].forEach(function(kind){
     var s = _eqSel[kind], name = document.getElementById('eqName-' + kind),
         recs = document.getElementById('eqRecs-' + kind), state = document.getElementById('eqState-' + kind);
@@ -7356,64 +7522,356 @@ function eqRenderSummary(){
   box.style.display = '';
 }
 
-async function eqUploadRows(loteId, kind, rows, base, total){
-  var sb = authClient();
-  for (var i = 0; i < rows.length; i += EQ.chunkSize) {
+
+// ── Datos derivados para la consulta en el servidor (migración 20261215) ──
+// Se calculan en un Web Worker con el mismo código que relaciona, ordena y busca, se envían por
+// bloques de forma idempotente (reenviar no duplica) y Supabase los verifica antes de activarlos.
+function eqIsMissingFn(e){ var c = qryCode(e), m = String((e && e.message) || ''); return c === 'PGRST202' || c === '42883' || /Could not find the function/i.test(m); }
+function eqDerivedBlocks(list, from){
+  var out = [], i = Math.max(0, (from || 1) - 1);
+  while (i < list.length) {
+    var j = i, rel = 0;
+    while (j < list.length && j - i < EQ.derived.maxRecords) {
+      var k = list[j].rel.length; if (j > i && rel + k > EQ.derived.maxRel) break;
+      rel += k; j++;
+    }
+    out.push(list.slice(i, j)); i = j;
+  }
+  return out;
+}
+async function eqDerivedRpc(name, params){
+  var cfg = EQ.derived;
+  for (var t = 0; ; t++) {
+    var r;
+    try { r = await authClient().rpc(name, params); } catch (ne) { r = { error:ne }; }
+    if (!r.error || !qryIsTransient(r.error) || t >= cfg.retries) return r;
+    console.warn('[Equipos] Datos derivados: ' + name + ' · código ' + (qryCode(r.error) || 'sin código') + ' · reintento ' + (t + 1));
+    await qrySleep(cfg.delaysMs[Math.min(t, cfg.delaysMs.length - 1)]);
+  }
+}
+// Envía (o reanuda) los datos derivados de un lote y los verifica. Ante un error transitorio NO se
+// reenvía a ciegas: se espera y se consulta el avance real en Supabase (la escritura pudo confirmarse
+// aunque se perdiera la respuesta) y se continúa desde el primer registro pendiente. Devuelve
+// {skipped:true} si la migración 20261215 no está instalada (la versión se consultará en el modo compatible).
+async function eqSendDerived(loteId, der, onProgress){
+  var r0 = await eqDerivedRpc(EQ.rpc.dInit, { p_lote_id:loteId });
+  if (r0.error) { if (eqIsMissingFn(r0.error)) return { skipped:true }; throw r0.error; }
+  var total = der.tecnico.length + der.unidades.length;
+  var leer = async function(){
+    var av = await eqDerivedRpc(EQ.rpc.dProgress, { p_lote_id:loteId });
+    if (av.error) throw av.error;
+    av = av.data || {};
+    if (onProgress) onProgress((Number(av.tecnico) || 0) + (Number(av.unidades) || 0), total);
+    return av;
+  };
+  var av = await leer();
+  if (!av.listos) {
+    var kinds = ['tecnico', 'unidades'];
+    for (var q = 0; q < kinds.length; q++) {
+      var kind = kinds[q], fails = 0;
+      var from = av['pendiente_' + kind];
+      while (from != null) {
+        var block = eqDerivedBlocks(der[kind], from)[0];
+        if (!block || !block.length) break;
+        var ra;
+        try { ra = await authClient().rpc(EQ.rpc.dAppend, { p_lote_id:loteId, p_tipo:kind, p_registros:block }); } catch (ne) { ra = { error:ne }; }
+        if (!ra.error) {
+          fails = 0;
+          from = block[block.length - 1].n + 1 > der[kind].length ? null : block[block.length - 1].n + 1;
+          if (onProgress) onProgress(null, total, block.length);
+          continue;
+        }
+        if (!qryIsTransient(ra.error) || ++fails > EQ.upload.retries) {
+          try { await authClient().rpc(EQ.rpc.dError, { p_lote_id:loteId, p_codigo:qryIsTransient(ra.error) ? 'ENVIO_INTERRUMPIDO' : 'ENVIO_RECHAZADO' }); } catch (_) {}
+          throw ra.error;
+        }
+        console.warn('[Equipos] Datos derivados: envío desde el registro ' + block[0].n + ' de ' + kind + ' · código ' + (qryCode(ra.error) || 'sin código') + ' · se consulta el avance real (intento ' + fails + ').');
+        await qrySleep(EQ.upload.delaysMs[Math.min(fails - 1, EQ.upload.delaysMs.length - 1)]);
+        av = await leer();                                    // estado real antes de reenviar
+        from = av['pendiente_' + kind];
+      }
+    }
+  }
+  var rf = await eqDerivedRpc(EQ.rpc.dFinish, { p_lote_id:loteId });
+  if (rf.error) throw rf.error;
+  var f = rf.data || {};
+  if (!f.ok) throw new Error('PU_EQUIPOS_DERIVED_' + (f.codigo || 'INVALIDO'));
+  return { ok:true, total:Number(f.total_resultados) || 0 };
+}
+// Preparación de la consulta en el servidor para la versión YA publicada (sin cambiarla): se leen sus
+// registros, se calculan los datos derivados y se envían; se puede reanudar si se interrumpe.
+var _eqPrepBusy = false;
+async function eqPrepareServer(){
+  var m = _eqMeta;
+  if (_eqBusy || _eqPrepBusy || !m) return;
+  var ok = await umConfirm('Preparar consulta en el servidor',
+    'Se prepararán los datos de consulta de la versión publicada («' + m.techFile + '» y «' + m.unitsFile + '»). La versión publicada no cambia; ' +
+    'mientras tanto los usuarios siguen consultando en el modo compatible. Si se interrumpe, se puede reanudar.', 'Preparar');
+  if (!ok) return;
+  _eqPrepBusy = true; eqRenderSlots(); imeiAdminMsg('');
+  try {
+    imeiAdminMsg('Preparando consulta en el servidor: leyendo la versión publicada…', 'info');
+    var tech = await eqFetchAll('tecnico', m.loteId, m.techRecords), units = await eqFetchAll('unidades', m.loteId, m.unitsRecords);
+    var strip = function(rows, kind){ return rows.map(function(o){ var x = {}; EQ.files[kind].fields.forEach(function(f){ x[f.k] = o[f.k]; }); return x; }); };
+    imeiAdminMsg('Preparando consulta en el servidor: calculando relaciones, orden y búsqueda…', 'info');
+    var der = await eqRun('derive', { t:strip(tech, 'tecnico'), u:strip(units, 'unidades') });
+    var done = 0;
+    var res = await eqSendDerived(m.loteId, der, function(n, t, add){
+      done = n != null ? n : done + (add || 0);
+      imeiAdminMsg('Preparando consulta en el servidor: ' + Math.min(done, t).toLocaleString('es-MX') + ' / ' + t.toLocaleString('es-MX') + ' registros enviados.', 'info');
+    });
+    if (res.skipped) { imeiAdminMsg('La migración 20261215_equipos_consulta_servidor.sql no está instalada en Supabase: la consulta sigue en el modo compatible.', 'err'); return; }
+    await logAudit('imei', m.techFile + ' + ' + m.unitsFile, res.total, 'consulta en servidor', null);
+    imeiAdminMsg('Consulta en el servidor activa: ' + res.total.toLocaleString('es-MX') + ' resultados disponibles.', 'ok');
+  } catch (e) {
+    console.error('[Equipos] Preparación de la consulta en el servidor:', e);
+    imeiAdminMsg('La preparación se interrumpió: ' + eqErrorText(e) + ' Lo enviado se conserva: pulsa «Preparar consulta en el servidor» para reanudar.', 'err');
+  } finally {
+    _eqPrepBusy = false; await imeiAdminRefresh();
+  }
+}
+function eqRenderDerived(av){
+  var el = document.getElementById('eqSrvState'), btn = document.getElementById('eqPrepBtn');
+  if (!el) return;
+  if (!_eqMeta || !av) { el.style.display = 'none'; if (btn) btn.style.display = 'none'; return; }
+  var t = av.trabajo, txt, cls;
+  if (av.listos) { txt = 'Consulta en el servidor: activa.'; cls = 'ok'; }
+  else if (t && (t.estado === 'error' || t.interrumpido)) {
+    txt = 'Consulta en el servidor: preparación ' + (t.estado === 'error' ? 'con error (' + t.error_codigo + ')' : 'interrumpida') + ' · ' +
+          (Number(t.procesados) || 0).toLocaleString('es-MX') + ' de ' + (Number(t.total) || 0).toLocaleString('es-MX') + ' registros · ' +
+          (t.intentos || 0) + (t.intentos === 1 ? ' reintento' : ' reintentos') + '. Los usuarios consultan en el modo compatible; puedes reanudarla.';
+    cls = 'err';
+  } else if (t && t.estado === 'procesando') {
+    txt = 'Consulta en el servidor: preparación en curso · ' + (Number(t.procesados) || 0).toLocaleString('es-MX') + ' de ' + (Number(t.total) || 0).toLocaleString('es-MX') + ' registros.';
+    cls = 'info';
+  } else { txt = 'Consulta en el servidor: pendiente de preparar. Los usuarios consultan en el modo compatible (lectura completa en el navegador).'; cls = 'info'; }
+  el.textContent = txt; el.className = 'imei-admin-msg show ' + cls; el.style.display = '';
+  if (btn) { btn.style.display = av.listos ? 'none' : ''; btn.disabled = _eqBusy || _eqPrepBusy; }
+}
+
+// ── Publicación reanudable de una nueva versión (Archivo 1 + Archivo 2) ──
+// La versión anterior sigue publicada hasta que la nueva supera todas las validaciones. Un error
+// (tiempo de espera, red, interrupción) NUNCA descarta el lote: quedan en Supabase los registros
+// originales ya guardados, los datos derivados confirmados y el trabajo, y se reanuda desde el panel.
+var _eqPend = null, _eqNoResume = false;   // _eqNoResume: migración 20261215 no instalada (sin reanudación)
+async function eqAvance(loteId){
+  var r;
+  try { r = await authClient().rpc(EQ.rpc.progress, { p_lote_id:loteId || null }); } catch (ne) { r = { error:ne }; }
+  if (r.error) { if (eqIsMissingFn(r.error)) { _eqNoResume = true; return null; } throw r.error; }
+  _eqNoResume = false;
+  return r.data || null;
+}
+async function eqAvanceRetry(loteId){
+  for (var t = 0; ; t++) {
+    try { return await eqAvance(loteId); }
+    catch (e) { if (!qryIsTransient(e) || t >= EQ.upload.retries) throw e; await qrySleep(EQ.upload.delaysMs[Math.min(t, EQ.upload.delaysMs.length - 1)]); }
+  }
+}
+// Registros originales: bloques idempotentes desde el primer pendiente; tras un error transitorio se
+// consulta el avance real antes de reenviar.
+async function eqSendBase(loteId, kind, rows, from, onProgress){
+  var fails = 0, i = (from || 1) - 1;
+  while (i < rows.length) {
     var chunk = rows.slice(i, i + EQ.chunkSize).map(function(o, k){
       var r = { n: i + k + 1 }; EQ.files[kind].fields.forEach(function(f){ r[f.k] = o[f.k]; }); return r;
     });
-    var a = await sb.rpc(EQ.rpc.append, { p_lote_id: loteId, p_tipo: kind, p_registros: chunk });
-    if (a.error) throw a.error;
-    setToast(true, 'Publicando en Supabase... ' + (base + i + chunk.length).toLocaleString('es-MX') + ' / ' + total.toLocaleString('es-MX'));
+    var a;
+    try { a = await authClient().rpc(EQ.rpc.append, { p_lote_id:loteId, p_tipo:kind, p_registros:chunk }); } catch (ne) { a = { error:ne }; }
+    if (!a.error) { fails = 0; i += chunk.length; if (onProgress) onProgress(kind, i); continue; }
+    if (!qryIsTransient(a.error) || ++fails > EQ.upload.retries) throw a.error;
+    console.warn('[Equipos] Registros originales (' + kind + ') desde el ' + (i + 1) + ' · código ' + (qryCode(a.error) || 'sin código') + ' · se consulta el avance real (intento ' + fails + ').');
+    await qrySleep(EQ.upload.delaysMs[Math.min(fails - 1, EQ.upload.delaysMs.length - 1)]);
+    var av = await eqAvanceRetry(loteId);
+    if (!av) throw a.error;                                  // sin migración 20261215: no se puede reanudar
+    if (av.lote_id !== loteId) throw { message:'PU_EQUIPOS_UPLOAD_NOT_FOUND', code:'P0002' };
+    var p = av['pendiente_' + kind]; i = p == null ? rows.length : p - 1;
   }
 }
-
+// Registros originales ya guardados en el lote (sin volver a seleccionar los Excel).
+async function eqReadLote(loteId, kind, n, onProgress){
+  var out = [], after = 0;
+  while (out.length < n) {
+    var r;
+    for (var t = 0; ; t++) {
+      try { r = await authClient().rpc(EQ.rpc.rows, { p_lote_id:loteId, p_tipo:kind, p_despues_de:after, p_limite:5000 }); } catch (ne) { r = { error:ne }; }
+      if (!r.error || !qryIsTransient(r.error) || t >= EQ.upload.retries) break;
+      await qrySleep(EQ.upload.delaysMs[Math.min(t, EQ.upload.delaysMs.length - 1)]);
+    }
+    if (r.error) throw r.error;
+    var page = r.data || [];
+    if (!page.length) break;
+    page.forEach(function(x){ var o = {}; EQ.files[kind].fields.forEach(function(f){ o[f.k] = x[f.k] == null ? '' : String(x[f.k]); }); out.push(o); });
+    after = page[page.length - 1].fila;
+    if (onProgress) onProgress(out.length, n);
+  }
+  if (out.length !== n) throw new Error('EQ_INCONSISTENT');
+  return out;
+}
+// Completa una publicación (nueva o interrumpida): registros pendientes, datos derivados pendientes,
+// verificación y publicación. src = {tech, units} si los Excel están seleccionados; si no, los registros
+// se leen del lote (requiere que los originales estén completos).
+async function eqRunPublication(loteId, src, toast){
+  var av = await eqAvanceRetry(loteId);
+  if (!av) {
+    // Migración 20261215 no instalada: carga completa sin reanudación (comportamiento anterior).
+    if (!src) throw new Error('EQ_NEED_FILES');
+    av = { lote_id:loteId, registros_tecnico:src.tech.length, registros_unidades:src.units.length, pendiente_tecnico:1, pendiente_unidades:1 };
+  }
+  if (av.lote_id !== loteId) throw { message:'PU_EQUIPOS_UPLOAD_NOT_FOUND', code:'P0002' };
+  var nT = av.registros_tecnico, nU = av.registros_unidades, tot = nT + nU;
+  if (av.pendiente_tecnico != null || av.pendiente_unidades != null) {
+    if (!src) throw new Error('EQ_NEED_FILES');
+    var base = { tecnico:0, unidades:nT };
+    var pr = function(kind, done){ toast('Publicando registros originales: ' + (base[kind] + done).toLocaleString('es-MX') + ' / ' + tot.toLocaleString('es-MX')); };
+    if (av.pendiente_tecnico != null) await eqSendBase(loteId, 'tecnico', src.tech, av.pendiente_tecnico, pr);
+    if (av.pendiente_unidades != null) await eqSendBase(loteId, 'unidades', src.units, av.pendiente_unidades, pr);
+  }
+  var t = src && src.tech, u = src && src.units;
+  if (!src) {
+    toast('Leyendo los registros guardados en Supabase…');
+    t = await eqReadLote(loteId, 'tecnico', nT); u = await eqReadLote(loteId, 'unidades', nU);
+  }
+  toast('Preparando la consulta en el servidor: calculando relaciones, orden y búsqueda…');
+  var der = await eqRun('derive', { t:t, u:u }), done = null;
+  var dres = await eqSendDerived(loteId, der, function(n, tt, add){
+    done = n != null ? n : (done || 0) + (add || 0);
+    toast('Preparando la consulta en el servidor: ' + Math.min(done, tt).toLocaleString('es-MX') + ' / ' + tt.toLocaleString('es-MX') + ' registros.');
+  });
+  if (dres.skipped) console.warn('[Equipos] Migración 20261215 no instalada: la versión se consultará en el modo compatible.');
+  toast('Publicando la nueva versión…');
+  var r1;
+  try { r1 = await authClient().rpc(EQ.rpc.publish, { p_lote_id:loteId }); } catch (ne) { r1 = { error:ne }; }
+  if (r1.error) {
+    // Respuesta ambigua: se consulta qué versión quedó publicada antes de informar un error.
+    var chk = null; try { chk = await eqInfo(); } catch (_) {}
+    if (chk && chk.loteId === loteId) return chk;
+    throw r1.error;
+  }
+  return eqMetaFrom(Array.isArray(r1.data) ? r1.data[0] : r1.data);
+}
+function eqPendMatches(p, a, b, h){
+  return !!(p && a && b && h && p.huella === h && p.archivo_tecnico === a.name && p.archivo_unidades === b.name &&
+            p.registros_tecnico === a.rows.length && p.registros_unidades === b.rows.length);
+}
 async function eqPublish(){
   var a = _eqSel.tecnico, b = _eqSel.unidades;
-  if (_eqBusy || !eqReadyToPublish()) return;
-  var ok = await umConfirm('Publicar nueva versión',
-    'Se publicarán juntos «' + a.name + '» (' + a.rows.length.toLocaleString('es-MX') + ' registros) y «' + b.name + '» (' +
-    b.rows.length.toLocaleString('es-MX') + ' registros). Sustituirán la versión vigente para todos los usuarios.', 'Publicar');
+  if (_eqBusy || _eqPrepBusy || !eqReadyToPublish()) return;
+  var h = null, pend = null;
+  try { h = await eqRun('huella', { t:a.rows, u:b.rows }); } catch (_) {}
+  try { pend = await eqAvanceRetry(null); } catch (e) { imeiAdminMsg('No se puede publicar: ' + eqErrorText(e), 'err'); return; }
+  var resume = eqPendMatches(pend, a, b, h);
+  var base = '«' + a.name + '» (' + a.rows.length.toLocaleString('es-MX') + ' registros) y «' + b.name + '» (' + b.rows.length.toLocaleString('es-MX') + ' registros)';
+  var ok = resume
+    ? await umConfirm('Reanudar publicación', 'Hay una publicación interrumpida de ' + base + '. Se continuará desde lo pendiente, sin volver a enviar lo ya guardado en Supabase. La versión vigente no cambia hasta completar la verificación.', 'Reanudar')
+    : await umConfirm('Publicar nueva versión', 'Se publicarán juntos ' + base + '. Sustituirán la versión vigente para todos los usuarios cuando la carga y su verificación estén completas.' +
+        (pend ? ' Se reemplazará la publicación interrumpida de «' + pend.archivo_tecnico + '» y «' + pend.archivo_unidades + '».' : ''), 'Publicar');
   if (!ok) return;
-  _eqBusy = true; eqRenderSummary(); imeiAdminMsg('');
-  var sb = authClient(), loteId = null, total = a.rows.length + b.rows.length;
-  var label = a.name + ' + ' + b.name;
+  _eqBusy = true; eqRenderSummary(); eqRenderPending(); imeiAdminMsg('');
+  var label = a.name + ' + ' + b.name, total = a.rows.length + b.rows.length, loteId = resume ? pend.lote_id : null;
+  var toast = function(t){ setToast(true, t); };
   try {
-    var r0 = await sb.rpc(EQ.rpc.begin, { p_archivo_tecnico: a.name, p_registros_tecnico: a.rows.length,
-                                          p_archivo_unidades: b.name, p_registros_unidades: b.rows.length });
-    if (r0.error) throw r0.error;
-    loteId = Array.isArray(r0.data) ? r0.data[0] : r0.data;
-    await eqUploadRows(loteId, 'tecnico', a.rows, 0, total);
-    await eqUploadRows(loteId, 'unidades', b.rows, a.rows.length, total);
-    var r1 = await sb.rpc(EQ.rpc.publish, { p_lote_id: loteId });
-    if (r1.error) throw r1.error;
-    loteId = null;   // publicado: ya no se descarta
-    var meta = eqMetaFrom(Array.isArray(r1.data) ? r1.data[0] : r1.data);
-    // Catálogo IMEI heredado en este navegador: se limpia solo si Supabase confirma la versión publicada.
+    if (!loteId) {
+      var r0, args = { p_archivo_tecnico:a.name, p_registros_tecnico:a.rows.length, p_archivo_unidades:b.name, p_registros_unidades:b.rows.length };
+      if (!_eqNoResume) args.p_huella = h;            // sin la migración 20261215: inicio sin huella (firma anterior)
+      try { r0 = await authClient().rpc(EQ.rpc.begin, args); } catch (ne) { r0 = { error:ne }; }
+      if (r0.error) {
+        // Respuesta ambigua al iniciar: si el lote se creó, se continúa con él.
+        var chk0 = null; try { chk0 = await eqAvanceRetry(null); } catch (_) {}
+        if (!(chk0 && eqPendMatches(chk0, a, b, h))) throw r0.error;
+        loteId = chk0.lote_id;
+      } else loteId = Array.isArray(r0.data) ? r0.data[0] : r0.data;
+    }
+    var meta = await eqRunPublication(loteId, { tech:a.rows, units:b.rows }, toast);
     try {
       var chk = await eqInfo();
-      if (chk && meta && chk.loteId === meta.loteId) {
-        var db = await adminDbReady(); await db.data_imei.clear(); await db.maestros.delete('imei');
-      }
+      if (chk && meta && chk.loteId === meta.loteId) { var db = await adminDbReady(); await db.data_imei.clear(); await db.maestros.delete('imei'); }
     } catch (ce) { console.warn('[Equipos] Sin limpieza local:', ce); }
     _eqSel = { tecnico:null, unidades:null }; _eqRel = null; _eqRelSeq++;
     await logAudit('imei', label, total, 'ok', null);
     await adminLoadState();
     imeiAdminMsg('Versión publicada: ' + a.name + ' (' + a.rows.length.toLocaleString('es-MX') + ' registros) y ' + b.name + ' (' +
       b.rows.length.toLocaleString('es-MX') + ' registros).', 'ok');
-    setToast(true, '✓ Versión publicada correctamente.');
-    setTimeout(function(){ setToast(false); }, 4000);
+    setToast(true, '✓ Versión publicada correctamente.'); setTimeout(function(){ setToast(false); }, 4000);
   } catch (e) {
     console.error('[Equipos] Publicación:', e);
-    if (loteId) { try { await sb.rpc(EQ.rpc.discard, { p_lote_id: loteId }); } catch (_) {} }
+    setToast(false);
     var msg = eqErrorText(e);
     await logAudit('imei', label, 0, 'error', msg);
     await adminLoadState();
-    imeiAdminMsg('No se publicó la nueva versión: ' + msg, 'err');
-    setToast(false);
+    imeiAdminMsg('No se publicó la nueva versión: ' + msg + ' La versión publicada no cambió. ' + (_eqNoResume
+      ? 'Vuelve a publicar cuando se resuelva; la carga incompleta se reemplaza al iniciar la siguiente.'
+      : 'Lo ya guardado se conserva en Supabase: puedes continuar con «Reanudar publicación» o descartarlo.'), 'err');
   } finally {
-    _eqBusy = false; eqRenderSlots();
+    _eqBusy = false; eqRenderSlots(); eqRenderPending();
   }
+}
+// Reanudación desde el panel (no requiere volver a seleccionar los Excel si los originales están completos).
+async function eqResumePending(){
+  var p = _eqPend;
+  if (!p || _eqBusy || _eqPrepBusy) return;
+  var a = _eqSel.tecnico, b = _eqSel.unidades, src = null;
+  if (a && b && a.rows && b.rows) {
+    var h = null; try { h = await eqRun('huella', { t:a.rows, u:b.rows }); } catch (_) {}
+    if (eqPendMatches(p, a, b, h)) src = { tech:a.rows, units:b.rows };
+  }
+  var falta = p.pendiente_tecnico != null || p.pendiente_unidades != null;
+  if (falta && !src) {
+    imeiAdminMsg('Faltan registros originales por enviar (' + ((p.tecnico || 0) + (p.unidades || 0)).toLocaleString('es-MX') + ' de ' +
+      (p.registros_tecnico + p.registros_unidades).toLocaleString('es-MX') + ' guardados): selecciona los mismos archivos («' + p.archivo_tecnico + '» y «' +
+      p.archivo_unidades + '») para continuar. Lo ya guardado no se vuelve a enviar.', 'err');
+    return;
+  }
+  var ok = await umConfirm('Reanudar publicación', 'Se continuará la publicación interrumpida de «' + p.archivo_tecnico + '» y «' + p.archivo_unidades +
+    '» desde lo pendiente' + (src ? '' : ' (los registros originales ya están en Supabase: no se necesitan los Excel)') +
+    '. La versión vigente no cambia hasta completar la verificación.', 'Reanudar');
+  if (!ok) return;
+  _eqBusy = true; eqRenderSlots(); eqRenderPending(); imeiAdminMsg('');
+  var label = p.archivo_tecnico + ' + ' + p.archivo_unidades;
+  try {
+    var meta = await eqRunPublication(p.lote_id, src, function(t){ setToast(true, t); });
+    if (src) { _eqSel = { tecnico:null, unidades:null }; _eqRel = null; _eqRelSeq++; }
+    await logAudit('imei', label, p.registros_tecnico + p.registros_unidades, 'ok', null);
+    await adminLoadState();
+    imeiAdminMsg('Versión publicada: ' + meta.techFile + ' y ' + meta.unitsFile + '.', 'ok');
+    setToast(true, '✓ Versión publicada correctamente.'); setTimeout(function(){ setToast(false); }, 4000);
+  } catch (e) {
+    console.error('[Equipos] Reanudación:', e);
+    setToast(false);
+    await adminLoadState();
+    imeiAdminMsg((/EQ_NEED_FILES/.test(e && e.message) ? 'Selecciona los mismos archivos para enviar los registros originales pendientes.'
+      : 'La reanudación se interrumpió: ' + eqErrorText(e) + ' Lo ya guardado se conserva; puedes volver a reanudarla.'), 'err');
+  } finally { _eqBusy = false; eqRenderSlots(); eqRenderPending(); }
+}
+async function eqDiscardPending(){
+  var p = _eqPend; if (!p || _eqBusy || _eqPrepBusy) return;
+  var ok = await umConfirm('Descartar publicación interrumpida', 'Se eliminará de Supabase la publicación interrumpida de «' + p.archivo_tecnico +
+    '» y «' + p.archivo_unidades + '» (registros y datos de consulta ya guardados). La versión publicada no cambia.', 'Descartar');
+  if (!ok) return;
+  try {
+    var r = await authClient().rpc(EQ.rpc.discard, { p_lote_id:p.lote_id }); if (r.error) throw r.error;
+    await logAudit('imei', p.archivo_tecnico + ' + ' + p.archivo_unidades, 0, 'eliminado', 'Publicación interrumpida descartada');
+    await adminLoadState(); imeiAdminMsg('Publicación interrumpida descartada.', 'ok');
+  } catch (e) { console.error('[Equipos] Descartar:', e); imeiAdminMsg('No se descartó: ' + eqErrorText(e), 'err'); }
+}
+function eqRenderPending(){
+  var box = document.getElementById('eqPendBox'), p = _eqPend; if (!box) return;
+  if (!p) { box.style.display = 'none'; box.innerHTML = ''; return; }
+  var f = function(n){ return Number(n || 0).toLocaleString('es-MX'); };
+  var t = p.trabajo, totD = p.registros_tecnico + p.registros_unidades;
+  var deriv = t ? ('Datos de consulta: ' + f((p.der_tecnico || 0) + (p.der_unidades || 0)) + ' de ' + f(totD) + ' · trabajo ' +
+                   ({ pendiente:'pendiente', procesando:(t.interrumpido ? 'interrumpido' : 'en proceso'), completado:'completado', error:'con error' }[t.estado] || t.estado) +
+                   (t.error_codigo ? ' (' + t.error_codigo + ')' : '') + ' · ' + (t.intentos || 0) + (t.intentos === 1 ? ' reintento' : ' reintentos'))
+                : 'Datos de consulta: pendientes';
+  var dis = (_eqBusy || _eqPrepBusy) ? ' disabled' : '';
+  box.innerHTML = '<div class="rn-pend-t">Publicación interrumpida en Supabase (se puede reanudar)</div>' +
+    '<div>«' + escHtml(p.archivo_tecnico) + '» y «' + escHtml(p.archivo_unidades) + '» · última actividad ' + imeiFmtDate(p.actualizado_en) + '</div>' +
+    '<div>Registros originales: Archivo 1 ' + f(p.tecnico) + ' de ' + f(p.registros_tecnico) + ' · Archivo 2 ' + f(p.unidades) + ' de ' + f(p.registros_unidades) + '</div>' +
+    '<div>' + deriv + '</div>' +
+    '<div class="rn-pend-h">La versión publicada no cambia hasta completar la carga y su verificación.' +
+    ((p.pendiente_tecnico != null || p.pendiente_unidades != null) ? ' Para enviar los registros originales pendientes selecciona los mismos archivos.' : ' No se necesitan los Excel para reanudar.') + '</div>' +
+    '<div class="maestro-actions" style="margin-top:8px"><button class="btn-maestro primary" id="eqResumeBtn" onclick="eqResumePending()"' + dis + '>⟳ Reanudar publicación</button>' +
+    '<button class="btn-maestro ghost" id="eqDiscardBtn" onclick="eqDiscardPending()"' + dis + '>Descartar publicación interrumpida</button></div>';
+  box.style.display = '';
 }
 
 async function imeiAdminDelete(){
@@ -7485,24 +7943,102 @@ async function eqFetchAll(kind, loteId, expected, onRows){
   return rows;
 }
 
-// ── 6c. Módulo: lectura del lote publicado (sin bloquear la interfaz) ──
+// ── 6c. Módulo: consulta en el servidor; modo compatible si la versión no tiene datos derivados ──
+function eqSkeleton(full){
+  var dash = document.getElementById('imeiDash'), fbar = document.getElementById('imeiFileBar');
+  if (fbar) fbar.classList.add('show');
+  if (dash) dash.style.display = 'block';
+  if (full) { var fi = document.getElementById('imeiFInfo'); if (fi) fi.innerHTML = qrySkInline(); }
+  var box = document.getElementById('eqResults'), pag = document.getElementById('imeiPagination'), st = document.getElementById('imeiStats');
+  if (box) box.innerHTML = qrySkCards(4, 'eq-res');
+  if (pag) pag.innerHTML = qrySkPager();
+  if (st) st.innerHTML = qrySkInline();
+}
+function eqRetry(){ qryWarn('eqWarn', null); imeiHideErr(); if (_eqMode === 'servidor' && _eqMeta) eqSrvSearch(false); else imeiLoadCatalog(); }
+function eqInfoText(meta){ return 'Actualizado ' + imeiFmtDate(meta.publishedAt) + (meta.publishedBy ? ' por ' + meta.publishedBy : ''); }
 async function imeiLoadCatalog(){
   var seq = ++_eqLoadSeq;
-  var dash = document.getElementById('imeiDash'), fbar = document.getElementById('imeiFileBar');
   var nb = document.getElementById('imeiNoDataBanner'), fnEl = document.getElementById('imeiFName'), fiEl = document.getElementById('imeiFInfo');
-  var info = function(t){ if (seq === _eqLoadSeq && fiEl) fiEl.textContent = t; };
-  imeiHideErr();
+  imeiHideErr(); qryWarn('eqWarn', null);
   if (nb) nb.style.display = 'none';
   if (fnEl) fnEl.textContent = 'Identificación de Equipos e IMEI';
-  info('Cargando información...');
-  if (fbar) fbar.classList.add('show');
+  eqSkeleton(true);
+  qryBusy('imeiDash', 'imeiLive', true, 'Cargando el catálogo de equipos…');
+  var ri = await qryRpc('equipos', EQ.rpc.info, {});
+  if (seq !== _eqLoadSeq) return;
+  if (ri.error) return eqLoadFailed(seq, ri);
+  var meta = eqMetaFrom(Array.isArray(ri.data) ? ri.data[0] : ri.data);
+  if (!meta) { _eqMeta = null; _eqLast = null; qryBusy('imeiDash', 'imeiLive', false); if (fiEl) fiEl.textContent = '—'; imeiClearFromDB(); return; }
+  _eqMeta = meta;
+  if (fnEl) fnEl.textContent = meta.techFile + ' · ' + meta.unitsFile;
+  if (fiEl) fiEl.textContent = eqInfoText(meta);
+  _eqMode = 'servidor';
+  await eqSrvSearch(true, seq);
+}
+// Error al abrir: nunca se interpreta como «sin datos». Con un resultado anterior, se conserva.
+function eqLoadFailed(seq, r){
+  console.error('[Equipos] Consulta:', r.error);
+  qryBusy('imeiDash', 'imeiLive', false, 'No se pudo cargar la consulta.');
+  var msg = qryErrorMsg(r.error, r.transitorio) || eqErrorText(r.error);
+  if (_eqLast) { eqRestoreLast(msg); return; }
+  var dash = document.getElementById('imeiDash'), fbar = document.getElementById('imeiFileBar'), fiEl = document.getElementById('imeiFInfo');
+  if (fiEl) fiEl.textContent = '—';
+  if (dash) dash.style.display = 'none';
+  if (fbar) fbar.classList.remove('show');
+  imeiShowErr(msg);
+}
+function eqRestoreLast(msg){
+  _eqMode = _eqLast.mode; _eqSrv = _eqLast.srv; _eqPage = _eqLast.page; _eqSortKey = _eqLast.sortKey; _eqSortDir = _eqLast.sortDir;
+  var sel = document.getElementById('eqSortSel'); if (sel) sel.value = _eqSortKey;
+  var dash = document.getElementById('imeiDash'); if (dash) dash.style.display = 'block';
+  if (_eqMeta) { var fi = document.getElementById('imeiFInfo'); if (fi) fi.textContent = eqInfoText(_eqMeta); }
+  eqSortButton(); imeiRender();
+  qryWarn('eqWarn', msg + ' Se muestran los últimos resultados disponibles.', 'eqRetry()');
+}
+// Consulta en el servidor: búsqueda, orden y página (20 resultados) en una sola petición.
+async function eqSrvSearch(resetPage, loadSeq){
+  if (_eqFilterTimer) { clearTimeout(_eqFilterTimer); _eqFilterTimer = null; }
+  if (resetPage) _eqPage = 1;
+  var q = (document.getElementById('imeiSearch').value || '').toLowerCase().trim().slice(0, 200);
+  var seq = ++_eqSrvSeq, lseq = loadSeq == null ? _eqLoadSeq : loadSeq;
+  eqSkeleton(false); eqSortButton();
+  qryBusy('imeiDash', 'imeiLive', true, 'Buscando equipos y unidades…');
+  var params = { p_texto:q, p_orden:_eqSortKey, p_dir:_eqSortDir, p_pagina:_eqPage, p_por_pagina:EQ.cardsPerPage };
+  var r = await qryRpc('equipos', EQ.rpc.search, params, function(){ return seq === _eqSrvSeq && lseq === _eqLoadSeq; });
+  if (seq !== _eqSrvSeq || lseq !== _eqLoadSeq) return;     // respuesta de una búsqueda anterior
+  if (r.error) {
+    var c = qryCode(r.error), m = String(r.error.message || '');
+    // Migración 20261215 no instalada: modo compatible (lectura completa en el navegador).
+    if (c === 'PGRST202' || c === '42883' || /Could not find the function/i.test(m)) return imeiLoadLegacy(lseq);
+    return eqLoadFailed(lseq, r);
+  }
+  qryWarn('eqWarn', null);
+  var d = r.data || {};
+  if (!d.publicado) { _eqMeta = null; _eqLast = null; qryBusy('imeiDash', 'imeiLive', false); imeiClearFromDB(); return; }
+  if (d.servidor === false) return imeiLoadLegacy(lseq);
+  _eqMode = 'servidor'; _eqData = null; _eqOrderCache = {};
+  _eqSrv = { total:Number(d.total) || 0, totalGeneral:Number(d.total_general) || 0, q:q,
+             items:(d.registros || []).map(function(x){ return { n:x.n, t:x.t, u:x.u }; }) };
+  _eqViewLen = _eqSrv.total;
+  var pages = Math.max(1, Math.ceil(_eqSrv.total / EQ.cardsPerPage));
+  if (_eqPage > pages && _eqSrv.total) { _eqPage = pages; return eqSrvSearch(false, lseq); }
+  _eqLast = { mode:'servidor', srv:_eqSrv, page:_eqPage, sortKey:_eqSortKey, sortDir:_eqSortDir };
+  var dash = document.getElementById('imeiDash'); if (dash) dash.style.display = 'block';
+  imeiRender();
+  qryBusy('imeiDash', 'imeiLive', false, _eqSrv.total.toLocaleString('es-MX') + (_eqSrv.total === 1 ? ' resultado.' : ' resultados.'));
+}
+// Modo compatible: lectura completa del lote publicado y cálculo en el navegador (sin bloquear la
+// interfaz). Se usa solo si la versión publicada aún no tiene datos derivados.
+async function imeiLoadLegacy(seq){
+  _eqMode = 'local'; _eqSrv = null;
+  var fiEl = document.getElementById('imeiFInfo');
+  eqSkeleton(false);
+  qryBusy('imeiDash', 'imeiLive', true, 'Preparando los resultados…');
   try {
-    var meta = await eqInfo(), tech = null, units = null;
+    var meta = _eqMeta || await eqInfo(), tech = null, units = null;
     var load = async function(m){
-      var total = m.techRecords + m.unitsRecords, t0 = 0;
-      var prog = function(base){ return function(n){ info('Cargando información... ' + (base + n).toLocaleString('es-MX') + ' / ' + total.toLocaleString('es-MX')); }; };
-      tech = await eqFetchAll('tecnico', m.loteId, m.techRecords, prog(0));
-      units = await eqFetchAll('unidades', m.loteId, m.unitsRecords, prog(m.techRecords));
+      tech = await eqFetchAll('tecnico', m.loteId, m.techRecords);
+      units = await eqFetchAll('unidades', m.loteId, m.unitsRecords);
     };
     if (meta) {
       try { await load(meta); }
@@ -7512,27 +8048,25 @@ async function imeiLoadCatalog(){
       }
     }
     if (seq !== _eqLoadSeq) return;
-    if (!meta) { _eqMeta = null; info('—'); imeiClearFromDB(); return; }
-    info('Preparando resultados...');
+    if (!meta) { _eqMeta = null; qryBusy('imeiDash', 'imeiLive', false); if (fiEl) fiEl.textContent = '—'; imeiClearFromDB(); return; }
     var rel = await eqRun('relate', { tk:EQC.keysOf('tecnico', tech), uk:EQC.keysOf('unidades', units), nT:tech.length, nU:units.length });
     if (seq !== _eqLoadSeq) return;
-    var data = await eqBuildData(tech, units, rel, function(n, t){ info('Preparando resultados... ' + n.toLocaleString('es-MX') + ' / ' + t.toLocaleString('es-MX')); });
-    if (seq !== _eqLoadSeq) return;
+    var data = await eqBuildData(tech, units, rel);
+    if (seq !== _eqLoadSeq || _eqMode !== 'local') return;
     _eqMeta = meta;
     _eqData = data; _imeiData = []; _eqOrderCache = {};
     _eqPage = 1;
     eqApplyFilter();
+    _eqLast = null;                                 // el modo compatible conserva sus datos en memoria
+    var fnEl = document.getElementById('imeiFName');
     if (fnEl) fnEl.textContent = meta.techFile + ' · ' + meta.unitsFile;
-    info('Actualizado ' + imeiFmtDate(meta.publishedAt) + (meta.publishedBy ? ' por ' + meta.publishedBy : ''));
-    if (dash) dash.style.display = 'block';
+    if (fiEl) fiEl.textContent = eqInfoText(meta);
+    var dash = document.getElementById('imeiDash'); if (dash) dash.style.display = 'block';
+    qryBusy('imeiDash', 'imeiLive', false, eqTotalResults().toLocaleString('es-MX') + ' resultados.');
   } catch (e) {
     if (seq !== _eqLoadSeq) return;
-    console.error('[Equipos] Consulta:', e);
     _eqData = null; _eqView = new Int32Array(0); _eqViewLen = 0; _imeiData = []; _eqOrderCache = {};
-    info('—');
-    if (dash) dash.style.display = 'none';
-    if (fbar) fbar.classList.remove('show');
-    imeiShowErr(eqErrorText(e));
+    eqLoadFailed(seq, { error:e, transitorio:qryIsTransient(e) });
   }
 }
 
@@ -7751,10 +8285,15 @@ function rnWorkerGet(){
     return w;
   } catch (e) { _rnWorkerOff = true; return null; }
 }
-function rnXlsxUrl(){
-  var s = Array.prototype.slice.call(document.scripts).map(function(x){ return x.src; }).filter(function(u){ return /xlsx/i.test(u); })[0];
-  return s || '';
+function rnXlsxUrl(){ return cdnXlsxWorkerUrl(); }
+// SheetJS para los Web Workers: la misma dirección versionada (inmutable) que la página cargó y verificó
+// con integridad (SRI). importScripts no admite SRI; no se usa una copia «blob:» porque en algunos
+// orígenes el Worker no puede importarla y el trabajo pasaría al hilo principal.
+function cdnXlsxPageUrl(){
+  var s = Array.prototype.slice.call(document.scripts).map(function(x){ return x.src; }).filter(function(u){ return /xlsx/i.test(u); });
+  return s[s.length - 1] || '';
 }
+function cdnXlsxWorkerUrl(){ return cdnXlsxPageUrl(); }
 async function rnValidateFile(buf){
   var w = rnWorkerGet();
   var main = async function(b){ await new Promise(function(r){ setTimeout(r, 0); }); var r = RNC.validatePacked(b); r.huella = await RNC.huella(r); return r; };
@@ -7835,7 +8374,7 @@ async function rnInfo(){
 }
 
 // ══ Módulo de consulta ══
-var _rn = { q:'', campo:'todos', estado:'todos', page:1, hoy:'', seq:0, timer:null, dayTimer:null, data:null, meta:null, busy:false };
+var _rn = { q:'', campo:'todos', estado:'todos', page:1, hoy:'', seq:0, timer:null, dayTimer:null, data:null, meta:null, busy:false, last:null };
 
 function rnInit(){
   var sel = document.getElementById('rnCampo');
@@ -7869,22 +8408,40 @@ function rnShow(which, msg){
 async function rnOpen(){
   rnInit();
   var info = document.getElementById('rnFileInfo');
-  if (info) info.textContent = 'Consultando la versión publicada...';
-  try {
-    _rn.meta = await rnInfo();
-  } catch (e) {
-    console.error('[Renovaciones] Info:', e);
-    _rn.meta = null; if (info) info.textContent = '—';
-    rnShow('error', rnErrorText(e)); return;
+  if (info) info.innerHTML = qrySkInline();
+  qryWarn('rnWarn', null);
+  if (!_rn.last) rnSkeleton();
+  var r = await qryRpc('renovaciones', RN.rpc.info, {});
+  if (r.error) {
+    console.error('[Renovaciones] Info:', r.error);
+    if (info) info.textContent = '—';
+    if (_rn.last && _rn.meta) {                                  // conserva lo que ya se mostraba
+      rnShow('dash'); rnRenderResults();
+      qryWarn('rnWarn', (qryErrorMsg(r.error, r.transitorio) || rnErrorText(r.error)) + ' Se muestran los últimos resultados disponibles.', 'rnRetry()');
+    } else {
+      _rn.meta = null; rnShow('error', qryErrorMsg(r.error, r.transitorio) || rnErrorText(r.error));
+    }
+    return;
   }
-  if (!_rn.meta) { if (info) info.textContent = 'Sin versión publicada'; rnShow('empty'); return; }
+  _rn.meta = rnMetaFrom(Array.isArray(r.data) ? r.data[0] : r.data);
+  if (!_rn.meta) { _rn.last = null; if (info) info.textContent = 'Sin versión publicada'; rnShow('empty'); return; }
   if (info) info.textContent = _rn.meta.file + ' · ' + rnFmtN(_rn.meta.records) + ' suscripciones · publicada ' + imeiFmtDate(_rn.meta.publishedAt);
   rnShow('dash');
   rnSearch(true);
 }
+// Skeleton de la consulta: indicadores, tarjetas y paginación con la estructura real.
+function rnSkeleton(){
+  rnShow('dash');
+  var sum = document.getElementById('rnSummary'), box = document.getElementById('rnResults'), pag = document.getElementById('rnPagination'), st = document.getElementById('rnStats');
+  if (sum) sum.innerHTML = qrySkKpis(5);
+  if (box) box.innerHTML = qrySkCards(4, 'rn-card');
+  if (pag) { pag.innerHTML = qrySkPager(); pag.style.display = ''; }
+  if (st) st.innerHTML = qrySkInline();
+}
+function rnRetry(){ qryWarn('rnWarn', null); if (!_rn.meta) rnOpen(); else rnSearch(false); }
 function rnOnInput(){
   clearTimeout(_rn.timer);
-  _rn.timer = setTimeout(function(){ rnSearch(true); }, RN.debounceMs);
+  _rn.timer = setTimeout(function(){ rnSearch(true); }, QRY.debounceMs);
 }
 function rnSetEstado(e){ _rn.estado = e; rnSearch(true); }
 function rnGoPage(p){ _rn.page = p; rnSearch(false); var top = document.getElementById('rnDash'); if (top && top.scrollIntoView) top.scrollIntoView({ block:'start' }); }
@@ -7894,23 +8451,34 @@ async function rnSearch(resetPage){
   _rn.q = qEl ? qEl.value.slice(0, 200) : ''; _rn.campo = cEl ? cEl.value || 'todos' : 'todos';
   if (resetPage) _rn.page = 1;
   _rn.hoy = rnToday(); rnRenderHoy();
-  var seq = ++_rn.seq, stats = document.getElementById('rnStats');
-  if (stats) stats.textContent = 'Buscando...';
+  var seq = ++_rn.seq;
+  rnSkeleton();
+  qryBusy('rnDash', 'rnLive', true, 'Buscando suscripciones…');
   var params = { p_texto:_rn.q, p_campo:_rn.campo, p_hoy:_rn.hoy, p_estado:_rn.estado, p_pagina:_rn.page, p_por_pagina:RN.pageSize };
-  var r;
-  try { r = await authClient().rpc(RN.rpc.search, params); }
-  catch (e) { r = { error:e }; }
+  var r = await qryRpc('renovaciones', RN.rpc.search, params, function(){ return seq === _rn.seq; });
   if (seq !== _rn.seq) return;                         // respuesta de una búsqueda anterior
+  qryBusy('rnDash', 'rnLive', false);
   if (r.error) {
     console.error('[Renovaciones] Búsqueda:', r.error);
-    if (stats) stats.textContent = '';
-    rnShow('error', rnErrorText(r.error)); return;
+    var msg = qryErrorMsg(r.error, r.transitorio) || rnErrorText(r.error);
+    if (_rn.last) {                                    // un error no borra el último resultado válido
+      _rn.data = _rn.last.data; _rn.page = _rn.last.page; _rn.estado = _rn.last.estado;
+      rnShow('dash'); rnRenderResults();
+      qryWarn('rnWarn', msg + ' Se muestran los últimos resultados disponibles' + (_rn.last.q !== _rn.q ? ' (de la búsqueda anterior).' : '.'), 'rnRetry()');
+      qryBusy('rnDash', 'rnLive', false, 'No se pudo actualizar la consulta.');
+    } else {
+      rnShow('error', msg);
+    }
+    return;
   }
+  qryWarn('rnWarn', null);
   var d = r.data || {};
-  if (!d.publicado) { _rn.meta = null; rnShow('empty'); return; }
+  if (!d.publicado) { _rn.meta = null; _rn.last = null; rnShow('empty'); return; }
   rnShow('dash');
   _rn.data = d;
+  _rn.last = { data:d, page:_rn.page, q:_rn.q, campo:_rn.campo, estado:_rn.estado };
   rnRenderResults();
+  qryBusy('rnDash', 'rnLive', false, rnFmtN(Number(d.filtrados) || 0) + ' resultados.');
 }
 function rnVigLabel(v){
   if (v.estado === 'vencida') return { cls:'venc', t:'VENCIDA', d:'Venció hace ' + rnFmtN(v.dias) + (v.dias === 1 ? ' día' : ' días') };
@@ -8118,6 +8686,68 @@ function rnRenderPublished(meta, failed){
     '<div class="maestro-meta-item"><strong>' + imeiFmtDate(meta.publishedAt) + '</strong>Publicación</div>' +
     '<div class="maestro-meta-item"><strong>' + rnEsc(meta.publishedBy || '—') + '</strong>Usuario</div>';
   if (del) del.style.display = '';
+}
+
+// ══════════════════════════════════════════════════════════════════
+// CONSULTAS: reintentos, trazabilidad, skeletons y avisos (Renovaciones, Equipos e IMEI, Accesorios)
+// · Hasta 3 reintentos ante fallos transitorios (57014 / statement timeout, red, 5xx) con esperas de
+//   1, 2 y 4 s; los rechazos de validación, permisos o migración ausente no se reintentan.
+// · Un error temporal nunca se interpreta como «sin datos»: se conserva el último resultado válido
+//   con un aviso y el botón «Reintentar consulta».
+// · Traza técnica (módulo, RPC, duración, código, intento) sin parámetros ni valores de búsqueda.
+// ══════════════════════════════════════════════════════════════════
+var QRY = { debounceMs:300, retries:3, delaysMs:[1000, 2000, 4000], trace:[] };
+function qrySleep(ms){ return new Promise(function(r){ setTimeout(r, ms); }); }
+function qryCode(e){ return String((e && e.code) || (e && e.status) || ''); }
+function qryIsTransient(e){ return rnIsRetryable(e); }
+function qryTrace(mod, rpc, ms, err, intento){
+  var e = { t:new Date().toISOString(), modulo:mod, rpc:rpc, ms:Math.round(ms), codigo:err ? (qryCode(err) || 'sin_codigo') : 'ok', intento:intento };
+  QRY.trace.push(e); if (QRY.trace.length > 200) QRY.trace.shift();
+  if (err) console.warn('[Consulta] ' + mod + ' · ' + rpc + ' · ' + e.ms + ' ms · código ' + e.codigo + ' · intento ' + intento);
+  return e;
+}
+// isCurrent(): false si la consulta ya fue reemplazada por otra (no se reintenta ni se espera).
+async function qryRpc(mod, rpc, params, isCurrent){
+  for (var intento = 1; ; intento++) {
+    var t0 = performance.now(), r;
+    try { r = await authClient().rpc(rpc, params); } catch (ne) { r = { error:ne }; }
+    qryTrace(mod, rpc, performance.now() - t0, r.error, intento);
+    if (!r.error) return r;
+    if (!qryIsTransient(r.error) || intento > QRY.retries || (isCurrent && !isCurrent())) { r.transitorio = qryIsTransient(r.error); r.intentos = intento; return r; }
+    await qrySleep(QRY.delaysMs[intento - 1]);
+    if (isCurrent && !isCurrent()) { r.transitorio = true; r.intentos = intento; return r; }
+  }
+}
+// Mensaje de un error de consulta (sin pedir volver a subir ningún archivo).
+function qryErrorMsg(e, transitorio){
+  if (transitorio) {
+    return rnIsTimeout(e) ? 'Supabase tardó demasiado en responder después de varios intentos. La información publicada no se perdió.'
+                          : 'No se pudo conectar con Supabase después de varios intentos. Verifica tu conexión; la información publicada no se perdió.';
+  }
+  return null;
+}
+// ── Skeletons (misma estructura visual que el contenido real) ──
+function qrySkLines(ws){ return ws.map(function(w){ return '<div class="sk sk-line ' + w + '"></div>'; }).join(''); }
+function qrySkCards(n, cls){
+  var one = '<article class="' + cls + ' sk-card" aria-hidden="true">' + qrySkLines(['w30', 'lg w60']) +
+    '<div class="sk-grid">' + [0, 1, 2, 3, 4, 5].map(function(){ return '<div>' + qrySkLines(['w45', 'w80']) + '</div>'; }).join('') + '</div>' +
+    qrySkLines(['w100', 'w80']) + '</article>';
+  return new Array(n + 1).join(one);
+}
+function qrySkKpis(n){ return new Array(n + 1).join('<span class="sk sk-kpi" aria-hidden="true"></span>'); }
+function qrySkPager(){ return '<span class="sk sk-inline" aria-hidden="true"></span><div class="imei-page-btns">' + new Array(6).join('<span class="sk sk-pill" aria-hidden="true"></span>') + '</div>'; }
+function qrySkInline(){ return '<span class="sk sk-inline" aria-hidden="true">cargando</span>'; }
+// Estado ocupado accesible: aria-busy en la región y un anuncio en la región «polite» del módulo.
+function qryBusy(regionId, liveId, on, msg){
+  var r = document.getElementById(regionId), l = document.getElementById(liveId);
+  if (r) r.setAttribute('aria-busy', on ? 'true' : 'false');
+  if (l) l.textContent = on ? (msg || 'Cargando resultados…') : (msg || '');
+}
+function qryWarn(id, msg, retryFn){
+  var el = document.getElementById(id); if (!el) return;
+  if (!msg) { el.classList.remove('show'); el.innerHTML = ''; return; }
+  el.innerHTML = '<span>⚠️ ' + rnEsc(msg) + '</span>' + (retryFn ? '<button type="button" class="qry-retry" onclick="' + retryFn + '">Reintentar consulta</button>' : '');
+  el.classList.add('show');
 }
 // ── Carga reanudable ──
 var _rnPend = null, _rnDiag = [];
@@ -8597,7 +9227,7 @@ async function acInfo(){
 }
 
 // ══ Módulo de consulta ══
-var _ac = { q:'', campo:'todos', accesorio:'todos', estado:'todos', aplic:'todos', posicion:'todos', page:1, seq:0, timer:null, data:null, meta:null, exporting:false };
+var _ac = { q:'', campo:'todos', accesorio:'todos', estado:'todos', aplic:'todos', posicion:'todos', page:1, seq:0, timer:null, data:null, meta:null, exporting:false, last:null };
 function acFillSelect(id, opts){
   var el = document.getElementById(id);
   if (el && !el.options.length) opts.forEach(function(o){ var x = document.createElement('option'); x.value = o[0]; x.textContent = o[1]; el.appendChild(x); });
@@ -8618,15 +9248,35 @@ function acShow(which, msg){
 async function acOpen(){
   acInit();
   var info = document.getElementById('acFileInfo');
-  if (info) info.textContent = 'Consultando la versión publicada...';
-  try { _ac.meta = await acInfo(); }
-  catch (e) { console.error('[Accesorios] Info:', e); _ac.meta = null; if (info) info.textContent = '—'; acShow('error', acErrorText(e)); return; }
-  if (!_ac.meta) { if (info) info.textContent = 'Sin versión publicada'; acShow('empty'); return; }
+  if (info) info.innerHTML = qrySkInline();
+  qryWarn('acWarn', null);
+  if (!_ac.last) acSkeleton();
+  var r = await qryRpc('accesorios', AC.rpc.info, {});
+  if (r.error) {
+    console.error('[Accesorios] Info:', r.error);
+    if (info) info.textContent = '—';
+    if (_ac.last && _ac.meta) {
+      acShow('dash'); acRenderResults();
+      qryWarn('acWarn', (qryErrorMsg(r.error, r.transitorio) || acErrorText(r.error)) + ' Se muestran los últimos resultados disponibles.', 'acRetry()');
+    } else { _ac.meta = null; acShow('error', qryErrorMsg(r.error, r.transitorio) || acErrorText(r.error)); }
+    return;
+  }
+  _ac.meta = acMetaFrom(Array.isArray(r.data) ? r.data[0] : r.data);
+  if (!_ac.meta) { _ac.last = null; if (info) info.textContent = 'Sin versión publicada'; acShow('empty'); return; }
   if (info) info.textContent = _ac.meta.file + ' · ' + rnFmtN(_ac.meta.records) + ' registros · publicada ' + imeiFmtDate(_ac.meta.publishedAt) + ' por ' + (_ac.meta.publishedBy || '—');
   acShow('dash');
   acSearch(true);
 }
-function acOnInput(){ clearTimeout(_ac.timer); _ac.timer = setTimeout(function(){ acSearch(true); }, AC.debounceMs); }
+function acSkeleton(){
+  acShow('dash');
+  var kb = document.getElementById('acKpis'), box = document.getElementById('acResults'), pag = document.getElementById('acPagination'), st = document.getElementById('acStats');
+  if (kb) kb.innerHTML = qrySkKpis(4);
+  if (box) box.innerHTML = qrySkCards(4, 'eq-res');
+  if (pag) { pag.innerHTML = qrySkPager(); pag.style.display = ''; }
+  if (st) st.innerHTML = qrySkInline();
+}
+function acRetry(){ qryWarn('acWarn', null); if (!_ac.meta) acOpen(); else acSearch(false); }
+function acOnInput(){ clearTimeout(_ac.timer); _ac.timer = setTimeout(function(){ acSearch(true); }, QRY.debounceMs); }
 function acGoPage(p){ _ac.page = p; acSearch(false); var top = document.getElementById('acDash'); if (top && top.scrollIntoView) top.scrollIntoView({ block:'start' }); }
 function acReadFilters(){
   var v = function(id, d){ var e = document.getElementById(id); return e ? (e.value || d) : d; };
@@ -8640,18 +9290,33 @@ async function acSearch(resetPage){
   clearTimeout(_ac.timer);
   acReadFilters();
   if (resetPage) _ac.page = 1;
-  var seq = ++_ac.seq, stats = document.getElementById('acStats');
-  if (stats) stats.textContent = 'Buscando...';
+  var seq = ++_ac.seq;
+  acSkeleton();
+  qryBusy('acDash', 'acLive', true, 'Buscando registros…');
   var p = acParams(); p.p_pagina = _ac.page; p.p_por_pagina = AC.pageSize;
-  var r;
-  try { r = await authClient().rpc(AC.rpc.search, p); } catch (e) { r = { error:e }; }
+  var r = await qryRpc('accesorios', AC.rpc.search, p, function(){ return seq === _ac.seq; });
   if (seq !== _ac.seq) return;                         // respuesta de una búsqueda anterior
-  if (r.error) { console.error('[Accesorios] Búsqueda:', r.error); if (stats) stats.textContent = ''; acShow('error', acErrorText(r.error)); return; }
+  qryBusy('acDash', 'acLive', false);
+  if (r.error) {
+    console.error('[Accesorios] Búsqueda:', r.error);
+    var msg = qryErrorMsg(r.error, r.transitorio) || acErrorText(r.error);
+    if (_ac.last) {
+      _ac.data = _ac.last.data; _ac.page = _ac.last.page;
+      acShow('dash'); acRenderResults();
+      qryWarn('acWarn', msg + ' Se muestran los últimos resultados disponibles (de la consulta anterior).', 'acRetry()');
+      qryBusy('acDash', 'acLive', false, 'No se pudo actualizar la consulta.');
+    } else {
+      acShow('error', msg);
+    }
+    return;
+  }
+  qryWarn('acWarn', null);
   var d = r.data || {};
-  if (!d.publicado) { _ac.meta = null; acShow('empty'); return; }
+  if (!d.publicado) { _ac.meta = null; _ac.last = null; acShow('empty'); return; }
   acShow('dash');
-  _ac.data = d;
+  _ac.data = d; _ac.last = { data:d, page:_ac.page, params:p };
   acRenderResults();
+  qryBusy('acDash', 'acLive', false, rnFmtN(Number(d.total) || 0) + ' resultados.');
 }
 function acBadge(par){
   var ap = par && par[0] || 'sin_informacion', inst = par && par[1] || 'por_clasificar';
@@ -8727,8 +9392,11 @@ async function acExport(){
   if (_ac.exporting || !_ac.data || !Number(_ac.data.total)) return;
   _ac.exporting = true;
   var btn = document.getElementById('acExportBtn'); if (btn) btn.disabled = true;
-  var params = acParams(), esperado = Number(_ac.data.total), meta = _ac.meta || {}, t0 = performance.now();
-  var filtros = { q:_ac.q, campo:_ac.campo, accesorio:_ac.accesorio, estado:_ac.estado, aplic:_ac.aplic, posicion:_ac.posicion };
+  // Filtros de los resultados que se muestran (si la última consulta falló, los de la anterior).
+  var lp = (_ac.last && _ac.last.params) || acParams();
+  var params = { p_texto:lp.p_texto, p_campo:lp.p_campo, p_accesorio:lp.p_accesorio, p_estado:lp.p_estado, p_aplicabilidad:lp.p_aplicabilidad, p_posicion:lp.p_posicion };
+  var esperado = Number(_ac.data.total), meta = _ac.meta || {}, t0 = performance.now();
+  var filtros = { q:params.p_texto, campo:params.p_campo, accesorio:params.p_accesorio, estado:params.p_estado, aplic:params.p_aplicabilidad, posicion:params.p_posicion };
   var H = AC_CORE_CFG.headers, hdrs = (meta.headers && meta.headers.length === 17) ? meta.headers : H;
   var resultados = [['Fila del archivo', 'ID cliente', 'Nombre del cliente', 'Económico', 'ID Asset', 'Estado de posición']
     .concat([].concat.apply([], AC.accesorios.map(function(a){ var n = a[2] + (a[3] ? ' · ' + a[3] : ''); return [n + ' – Instalación', n + ' – Aplicabilidad']; })))];

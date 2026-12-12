@@ -92,7 +92,7 @@ with sync_playwright() as p:
     k=pg.evaluate("[...document.querySelectorAll('#acKpis .ac-kpi b')].map(x=>x.textContent)")
     chk('consulta: 20 tarjetas en el DOM e indicadores del catálogo completo',k==['80,181','2,456',f'{hab:,}',f'{des:,}'],k)
     pg.select_option('#acAccesorio','panico_md'); pg.select_option('#acEstado','no_instalado'); pg.wait_for_timeout(300)
-    pg.wait_for_function("!/Buscando/.test(acStats.textContent)",timeout=60000)
+    pg.wait_for_function("![...document.querySelectorAll('#tab-acc .sk')].some(e=>e.offsetParent) && acDash.getAttribute('aria-busy')!=='true'",timeout=60000)
     exp=sum(1 for r in REF if r[12].rsplit(',',1)[-1].strip().lower()=='no instalado')
     tot=pg.evaluate("_ac.data.total")
     chk(f'filtro Pánico Main Device · No instalado = {exp:,} registros (referencia calculada del Excel)',tot==exp,(tot,exp))
@@ -104,7 +104,7 @@ with sync_playwright() as p:
     chk('exportación filtrada: todos los registros filtrados, en orden',len(rr)==exp and rr==sorted(rr) and len(set(rr))==exp,(len(rr),exp))
     print(f'   exportación filtrada: {len(rr):,} registros en {time.time()-t:.1f} s')
     for k_ in ('Accesorio','Estado'): pg.select_option('#ac'+k_,'todos')
-    pg.wait_for_timeout(300); pg.wait_for_function("!/Buscando/.test(acStats.textContent)",timeout=60000)
+    pg.wait_for_timeout(300); pg.wait_for_function("![...document.querySelectorAll('#tab-acc .sk')].some(e=>e.offsetParent) && acDash.getAttribute('aria-busy')!=='true'",timeout=60000)
     lag_probe(pg); t=time.time()
     with pg.expect_download(timeout=900000) as dl: pg.click('#acExportBtn')
     pg.wait_for_function("!_ac.exporting",timeout=900000); de=time.time()-t

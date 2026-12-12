@@ -5,10 +5,12 @@ FIX=os.environ.get('UT_FIXTURES',os.path.join(HERE,'fixtures'))+os.sep
 os.makedirs(FIX,exist_ok=True)
 from playwright.sync_api import sync_playwright
 LIBS=os.environ.get('UT_LIBS','')  # carpeta node_modules local opcional; vacío = CDN
-MAP={'xlsx.full.min.js':'xlsx/dist/xlsx.full.min.js','chart.umd.min.js':'chart.js/dist/chart.umd.js','html2canvas.min.js':'html2canvas/dist/html2canvas.min.js','jspdf.umd.min.js':'jspdf/dist/jspdf.umd.min.js','dexie.min.js':'dexie/dist/dexie.min.js'}
+MAP={'xlsx.full.min.js':'xlsx/dist/xlsx.full.min.js','chart.umd.min.js':'chart.js/dist/chart.umd.js','chart.umd.js':'chart.js/dist/chart.umd.js','html2canvas.min.js':'html2canvas/dist/html2canvas.min.js','jspdf.umd.min.js':'jspdf/dist/jspdf.umd.min.js','dexie.min.js':'dexie/dist/dexie.min.js'}
 EXCELJS=('exceljs.min.js','exceljs/dist/exceljs.min.js')
+# Los CDN responden con CORS (las etiquetas usan crossorigin="anonymous" para la integridad SRI).
+CORS={'Access-Control-Allow-Origin':'*'}
 def _supabase(r):
-    return r.fulfill(path=MOCK_JS,content_type='application/javascript')
+    return r.fulfill(path=MOCK_JS,content_type='application/javascript',headers=CORS)
 _CX_LOGO=None
 def _cx_logo():
     # Logotipo del portal CX (Google Drive) sin red: el mismo archivo que index.html integra como respaldo.
@@ -28,10 +30,10 @@ def route(r,exceljs='abort'):
         return r.fulfill(status=200,body=b,content_type='image/png') if b else r.fulfill(status=404,body='')
     if u.endswith(EXCELJS[0]):   # ExcelJS se carga bajo demanda: 'abort' (respaldo SheetJS) o 'load'
         if exceljs=='abort': return r.abort()
-        if LIBS: return r.fulfill(path=os.path.join(LIBS,EXCELJS[1]),content_type='application/javascript')
+        if LIBS: return r.fulfill(path=os.path.join(LIBS,EXCELJS[1]),content_type='application/javascript',headers=CORS)
         return r.continue_()
     for k,v in MAP.items():
-        if LIBS and u.endswith(k): return r.fulfill(path=os.path.join(LIBS,v),content_type='application/javascript')
+        if LIBS and u.endswith(k): return r.fulfill(path=os.path.join(LIBS,v),content_type='application/javascript',headers=CORS)
     return r.continue_() if not LIBS else r.abort()
 MOCK_JS=os.path.join(os.path.dirname(os.path.abspath(__file__)),'mock_supabase.js') if os.path.exists(os.path.join(os.path.dirname(os.path.abspath(__file__)),'mock_supabase.js')) else '/home/claude/work/repo/tests/mock_supabase.js'
 SUPERADMIN={'id':'00000000-0000-0000-0000-000000000001','email':'vladimirzepahua@tecnomotum.com','app_metadata':{'provider':'google','providers':['google']}}

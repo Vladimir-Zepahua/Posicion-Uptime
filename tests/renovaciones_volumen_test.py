@@ -91,7 +91,7 @@ with sync_playwright() as p:
     big=pg.evaluate("__sbCalls.filter(c=>/renovaciones_buscar/.test(c.name)).every(c=>c.params.p_por_pagina===20)")
     chk('cada consulta pide solo una página de 20 al servidor',big)
     pg.fill('#rnSearch','352094080001'); pg.wait_for_timeout(500)
-    pg.wait_for_function("!/Buscando/.test(rnStats.textContent)",timeout=60000)
+    pg.wait_for_function("![...document.querySelectorAll('#tab-reno .sk')].some(e=>e.offsetParent) && rnDash.getAttribute('aria-busy')!=='true'",timeout=60000)
     chk('búsqueda de IMEI en 106,015 registros',pg.evaluate("rnStats.textContent").startswith('Mostrando 1–') and 'Serial Dispositivo (IMEI)' in pg.evaluate("rnResults.textContent"),pg.evaluate("rnStats.textContent"))
     chk('volumen: sin errores de JavaScript',not errs,errs)
     b.close()

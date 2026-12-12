@@ -60,9 +60,15 @@ begin
      or not exists (select 1 from information_schema.columns where table_schema = 'public'
                   and table_name = 'posicion_uptime_renovaciones_lotes' and column_name = 'actualizado_en') then
     raise exception 'FALLO S1: faltan las columnas huella o actualizado_en'; end if;
-  if (select count(*) from pg_indexes where schemaname = 'public' and tablename = 'posicion_uptime_renovaciones_registros'
-        and indexdef like '%gin_trgm_ops%') <> 1
-     or not exists (select 1 from pg_indexes where schemaname = 'public' and indexname = 'posicion_uptime_renovaciones_registros_b_todo') then
+  -- Un solo índice trigram de b_todo: en la tabla de registros (20261212) o, desde 20261214, en la tabla
+  -- de búsqueda posicion_uptime_renovaciones_busqueda (y ninguno en la de registros).
+  if not ((select count(*) from pg_indexes where schemaname = 'public' and tablename = 'posicion_uptime_renovaciones_registros'
+             and indexdef like '%gin_trgm_ops%') = 1
+          and exists (select 1 from pg_indexes where schemaname = 'public' and indexname = 'posicion_uptime_renovaciones_registros_b_todo'))
+     and not (to_regclass('public.posicion_uptime_renovaciones_busqueda') is not null
+          and (select count(*) from pg_indexes where schemaname = 'public' and tablename = 'posicion_uptime_renovaciones_registros' and indexdef like '%gin_trgm_ops%') = 0
+          and (select count(*) from pg_indexes where schemaname = 'public' and tablename = 'posicion_uptime_renovaciones_busqueda' and indexdef like '%gin_trgm_ops%') = 1
+          and exists (select 1 from pg_indexes where schemaname = 'public' and indexname = 'posicion_uptime_renovaciones_busqueda_b_todo')) then
     raise exception 'FALLO S1: debe quedar un solo índice trigram (b_todo)'; end if;
   foreach f in array array[
     'public.posicion_uptime_renovaciones_avance(uuid)',
