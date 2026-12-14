@@ -153,7 +153,8 @@ with sync_playwright() as p:
     # ── 2. Consulta (rol user) con versión publicada ──
     b,pg,errs,cons=page(p,USR,renovaciones=SEED); open_mod(pg)
     chk('encabezado del módulo: título y fecha local usada para la vigencia',pg.evaluate("document.querySelector('#tab-reno .module-title').textContent")=='Identificar renovaciones' and pg.evaluate("rnHoy.textContent")=='jueves, 10 de diciembre de 2026 (10/12/2026)',pg.evaluate("rnHoy.textContent"))
-    chk('metadatos de la versión publicada visibles',re.match(r'^ListadeBaseSuscripciones-091226\.xlsx · 8 suscripciones · publicada 09/12/2026',pg.evaluate("rnFileInfo.textContent")),pg.evaluate("rnFileInfo.textContent"))
+    # PR #29: la tarjeta de la versión publicada ya no se muestra; el dato sigue disponible para la lógica.
+    chk('metadatos de la versión publicada disponibles (sin mostrarse)',not pg.evaluate("rnFileInfo.getClientRects().length") and re.match(r'^ListadeBaseSuscripciones-091226\.xlsx · 8 suscripciones · publicada 09/12/2026',pg.evaluate("rnFileInfo.textContent")),pg.evaluate("rnFileInfo.textContent"))
     k=kpis(pg)
     chk('resumen: coincidencias, vencidas, vencen hoy, vigentes y sin fecha',k=={'todos':'8','vencida':'2','hoy':'1','vigente':'3','sin_fecha':'2'},k)
     chk('resumen sin contar dos veces: vencidas + hoy + vigentes + sin fecha = coincidencias',sum(int(k[x]) for x in ('vencida','hoy','vigente','sin_fecha'))==int(k['todos']))
