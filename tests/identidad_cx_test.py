@@ -119,7 +119,9 @@ with sync_playwright() as p:
     def menu_logo(pg): return pg.evaluate("""(()=>{const i=document.getElementById('menuLogo'),r=i.getBoundingClientRect(),q=document.querySelector('#homeMenu .home-question').getBoundingClientRect();
         return {src:i.currentSrc||i.src,nw:i.naturalWidth,nh:i.naturalHeight,w:r.width,h:r.height,center:Math.abs((r.left+r.right)/2-innerWidth/2),above:r.bottom<=q.top,
                 left:r.left,right:r.right,vw:innerWidth,cls:i.className,alt:i.alt,old:!!document.querySelector('#homeMenu img[src^="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAYYAAACq"]')}})()""")
-    def menu_opts(pg): return pg.evaluate("[...document.querySelectorAll('#homeMenu .home-menu-btn, #homeMenu .home-admin-btn')].map(x=>x.textContent.trim().replace(/\\s+/g,' ')+'|'+x.className+'|'+(x.getAttribute('onclick')||'')+'|'+getComputedStyle(x).display)")
+    # PR #29: las tarjetas del menú incluyen icono y descripción y el botón de Administrador se rotula «Panel de
+    # Administración»; se comparan título, clases, acción y visibilidad (el rótulo del administrador no se compara).
+    def menu_opts(pg): return pg.evaluate("[...document.querySelectorAll('#homeMenu .home-menu-btn, #homeMenu .home-admin-btn')].map(x=>(x.classList.contains('home-admin-btn')?'[admin]':((x.querySelector('.hm-t')||x).textContent.trim().replace(/\\s+/g,' ')))+'|'+x.className+'|'+(x.getAttribute('onclick')||'')+'|'+(getComputedStyle(x).display==='none'?'oculto':'visible'))")
     b,pg,errs=page(p,ANA); pg.evaluate("homeGoToMenu()"); pg.wait_for_timeout(700)
     M=menu_logo(pg); A=logo(pg)
     chk('menú: se muestra después de la bienvenida',pg.evaluate("document.getElementById('homeMenu').classList.contains('active')"))
@@ -147,7 +149,7 @@ with sync_playwright() as p:
         b,pg,errs=page(p,ANA,html_path=BASE); pg.evaluate("homeGoToMenu()"); pg.wait_for_timeout(700)
         base=menu_opts(pg); b.close()
         # Único cambio intencional respecto de main: «Identificar accesorios instalados» habilitado (módulo de accesorios).
-        ACC_ON="Identificar accesorios instalados|home-menu-btn active-option|homeOpenModule('acc')|block"
+        ACC_ON="Identificar accesorios instalados|home-menu-btn active-option|homeOpenModule('acc')|visible"
         base_adj=[ACC_ON if o.startswith('Identificar accesorios instalados|') else o for o in base]
         chk('menú «¿Qué quieres realizar?»: opciones, clases, acciones y visibilidad idénticas a main (salvo accesorios habilitado)',cur==base_adj,(cur,base))
         chk('menú: «Identificar accesorios instalados» habilitado y abre su módulo',ACC_ON in cur and sum(o.startswith('Identificar accesorios instalados|') for o in base)==1,cur)

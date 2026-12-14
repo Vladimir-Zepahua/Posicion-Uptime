@@ -148,8 +148,10 @@ with sync_playwright() as p:
       return {head:c(q.querySelector('.ut-q-head')).backgroundImage,thBg:c(th).backgroundColor,thC:c(th).color,trBg:c(tr).backgroundColor,tdC:c(td).color,
         totBg:c(tot).backgroundColor,chips:q.querySelectorAll('.ut-q-chip').length,font:c(th).fontFamily}}""")
     chk('diseño: encabezado azul, tabla con encabezado azul/texto blanco, filas blancas, total azul claro, sin chips',
-        'gradient' in sty['head'] and sty['thBg']=='rgb(0, 51, 141)' and sty['thC']=='rgb(255, 255, 255)' and sty['trBg']=='rgb(255, 255, 255)'
-        and sty['tdC']=='rgb(31, 41, 55)' and sty['totBg']=='rgb(227, 239, 255)' and sty['chips']==0 and 'Montserrat' in sty['font'],sty)
+        # PR #29: mismo diseño con la paleta oficial Tecnomotum (modo claro): encabezado #0056B8 con texto blanco,
+        # filas blancas, texto #081E43 y total azul claro.
+        'gradient' in sty['head'] and sty['thBg']=='rgb(0, 86, 184)' and sty['thC']=='rgb(255, 255, 255)' and sty['trBg']=='rgb(255, 255, 255)'
+        and sty['tdC']=='rgb(8, 30, 67)' and sty['totBg']=='rgb(227, 236, 247)' and sty['chips']==0 and 'Montserrat' in sty['font'],sty)
     chk('sin notificación redundante ni aviso',st['err']=='' and 'Se procesaron' not in st['body'],st['err'])
     # 3) Excel ExcelJS
     fn=download(pg,FIX+'cal_pro.xlsx'); check_excel('ExcelJS',FIX+'cal_pro.xlsx',fn,EXP)

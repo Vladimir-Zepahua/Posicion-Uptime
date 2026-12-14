@@ -109,7 +109,7 @@ with sync_playwright() as p:
             alt:[getComputedStyle(document.querySelector('#cmBody tr:nth-child(1)')).backgroundColor,getComputedStyle(document.querySelector('#cmBody tr:nth-child(2)')).backgroundColor]}}""")
         chk(f'{tag} 180 unidades con desplazamiento vertical',r['rows']==180 and r['scrollable'],r)
         chk(f'{tag} encabezado fijo al desplazar',r['stuck'],r)
-        chk(f'{tag} encabezado azul con texto blanco, Montserrat, filas alternas',r['thBg']=='rgb(0, 51, 141)' and r['thColor']=='rgb(255, 255, 255)' and 'Montserrat' in r['font'] and r['alt'][0]!=r['alt'][1],r)
+        chk(f'{tag} encabezado azul con texto blanco, Montserrat, filas alternas',r['thBg']=='rgb(0, 86, 184)' and r['thColor']=='rgb(255, 255, 255)' and 'Montserrat' in r['font'] and r['alt'][0]!=r['alt'][1],r)
         chk(f'{tag} buscador y filtro con fondo blanco',r['inp']==['rgb(255, 255, 255)']*2,r['inp'])
         chk(f'{tag} sin desbordamiento horizontal de la página',r['doc']<=r['vw'],r)
         if vw<500: chk(f'{tag} buscador y filtro a todo el ancho',r['qW']>=r['cardW']-40 and r['fW']>=r['cardW']-40,r)
