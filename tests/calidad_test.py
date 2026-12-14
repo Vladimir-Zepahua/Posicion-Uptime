@@ -150,8 +150,11 @@ with sync_playwright() as p:
     chk('diseño: encabezado azul, tabla con encabezado azul/texto blanco, filas blancas, total azul claro, sin chips',
         # PR #29: mismo diseño con la paleta oficial Tecnomotum (modo claro): encabezado #0056B8 con texto blanco,
         # filas blancas, texto #081E43 y total azul claro.
-        'gradient' in sty['head'] and sty['thBg']=='rgb(0, 86, 184)' and sty['thC']=='rgb(255, 255, 255)' and sty['trBg']=='rgb(255, 255, 255)'
-        and sty['tdC']=='rgb(8, 30, 67)' and sty['totBg']=='rgb(227, 236, 247)' and sty['chips']==0 and 'Montserrat' in sty['font'],sty)
+        # Ajustes PR #29 (vidrio): filas de vidrio blanco (≥ 85 % de opacidad) y total azul claro translúcido.
+        'gradient' in sty['head'] and sty['thBg']=='rgb(0, 86, 184)' and sty['thC']=='rgb(255, 255, 255)'
+        and re.match(r'rgba?\(255, 255, 255(, 0\.(8[5-9]|9\d*))?\)$',sty['trBg'])
+        and sty['tdC']=='rgb(8, 30, 67)' and (lambda c:c[2]>c[0] and c[0]>=200)([int(float(x)) for x in re.findall(r'[\d.]+',sty['totBg'])[:3]])
+        and sty['chips']==0 and 'Montserrat' in sty['font'],sty)
     chk('sin notificación redundante ni aviso',st['err']=='' and 'Se procesaron' not in st['body'],st['err'])
     # 3) Excel ExcelJS
     fn=download(pg,FIX+'cal_pro.xlsx'); check_excel('ExcelJS',FIX+'cal_pro.xlsx',fn,EXP)

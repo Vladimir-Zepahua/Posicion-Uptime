@@ -7,6 +7,12 @@
 <meta http-equiv="Expires" content="0">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Análisis de Posicionamiento de Unidades</title>
+<!-- Favicon institucional (PR #29): isotipo MOTUM (arco y pilar) en la paleta Tecnomotum. Integrado como data: URI,
+     independiente de la ruta de publicación (GitHub Pages /Posicion-Uptime/ incluida). -->
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%230056B8'/%3E%3Cstop offset='1' stop-color='%23081E43'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='15' fill='url(%23g)'/%3E%3Cpath d='M7.5 33.5Q32 7 56.5 33.5' fill='none' stroke='%23A6DBFF' stroke-width='8'/%3E%3Cpath d='M26.5 17.5H37.5V45L32 52.5 26.5 45Z' fill='%23fff'/%3E%3C/svg%3E">
+<link rel="icon" type="image/png" sizes="32x32" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAABmJLR0QA/wD/AP+gvaeTAAAEP0lEQVRYhcWXa2wUVRTHf3d2llpMxRJay8OWQKmkWGMpJICmBQxRSCQGgxG+YIiKlk8QCJEoWQxGITxMGjGWxGAiQhSUpwVNLSqKEQIFsRWwLWj62lpa22J3uzv3+GG7baczS7slwE1uZnLu43fmzDn/O6Po23w+g4uPv6gkvASRPESnIuJBNIhGEblGuvS57zvusIcRXQfyg1LWR+GTb57qi1Q9d88fnaAktB/RuW6QIcJ75nevFxG92zKlkJO+QK8DEfgviE65g/C+trLwiJb5lBQFDXw+o/vJ7xYcRM/xtCRtj0Rg0cGlSqw9dxEe7VppK89QYi29B3AU2sCQQhPRU+8BPGqfZ3SX2r2Ag+hxZjx1PnJEIrk545mTl0F62oMkJHgBCASC/FXfQtmZPyk/f5nW1rbBwEG0qdSzn8lA8Oys0Sx8eipTHhmHUoqnxkJqok3C8HdCaS2IFi79XsXRY6eorKi6FRxEY94K/tCoJJYtfoLHpqQz2KYMRU5OJjk5mVRWVPPJ7kPU1zXEjKrHyHrO5wafl5/NqhXPMCYt2QGZ8ADc77Xbboahpt1uS0lJpmD2dDrab1JT/bdr3hj94V6PYuVLc1n2wpN4TY8DXlVTj7+p1WH3N7VQU1PnsHu9JsuWL2JF4RK8ptEvJwSPmrTQF4UPTzRZ+/p8ch/NcGx0qfI6HxQf5avDp1hckMX4tBG28crqRpavLebixSukjEomNXWkbfzh9DFkTZ7AuTPlhLq6UEg0At3w+0zWrVzA5MzRtoX/dQbZuesYm7d/TnVNbSRSiMPB6D5VV6+z5b1iij/cR2dnwDZlcnYma9avZHhigvMVFMzIYmJGqm1BbX0zGzZ9yulfK/rVuZMfcaI3oX/68Swb1m+nrrbRNmXipPHkz53ldKCktJxDJWd7Jl6+Wsvbm/fS6L/hFBlXD8RRav56P++8tYMrf1T1zDpy4GtOHPnGXoZRz/cfPs2/bR3MzMtia9GXBDoD7goXq7mUWkdHB1s3FbH6jUIunPuNkoPHY+lAZOG3352ntOwc2rJiy6s7PaZEdwWDbNm4A22FHTJtumm71gNpu1sS4gqPZnvvnvbXZAzpYIkZAXe4296IRtmFKI5TLVYZxAkHVwcGPlL9N9odbH9zW9xwnBEY3Hm+etshGpp7nWhq6WDNtgNxw6MOhOOBI5rG5jZe2bgXEUFEeHXjHur9LXHDEbFMxKpFyIjzS4YTP1fw/p4yRAvHvr8wFDiIblSegnd3KdEvxwOP9mGmAhFCodBQ4CBy0DCEnYjW8cIRTVdX6DbgGsHa59HXSxtU+uw0JXp6PPChJJzt41fkbLB62ioDwEr6ZxUiZXcLjmg/OrQYfNoAoKQoGB5mLBCtP0a03OknV5aaEbh2/Bq2v+PuZs5cN0tZ1msg+Wg9FtHmbcItRDci+oyg93ZVTfsCfD16/j8ofYq0VcenMAAAAABJRU5ErkJggg==">
+<link rel="apple-touch-icon" sizes="180x180" href="data:image/png;base64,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">
+<meta name="theme-color" content="#081E43">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="dns-prefetch" href="https://unpkg.com">
 <script>
@@ -91,30 +97,35 @@ __CDN.libs.forEach(function(l, i){
   --on-photo-line:rgba(255,255,255,.2); --on-photo-shadow:0 1px 6px rgba(0,0,0,.45);
   --on-acc:#ffffff;
   --radius-lg:18px; --radius-md:12px; --radius-sm:8px;
+  --blur-sm:6px; --blur-md:14px; --blur-lg:22px;
   --t-theme:.28s;
 }
 :root,:root[data-theme="light"]{
   color-scheme:light;
-  --sur:#ffffff;                       /* tarjetas */
-  --sur2:#F2F6FB;                      /* superficies secundarias, campos */
-  --sur3:#e3ecf7;                      /* hover, encabezados suaves */
-  --glass:rgba(255,255,255,.94);       /* tarjetas sobre la fotografía */
-  --brd:rgba(0,86,184,.18);
+  /* Glassmorphism (ajustes PR #29): tres niveles de vidrio sobre la fotografía */
+  --sur:rgba(255,255,255,.9);          /* nivel 1 · paneles y tarjetas principales */
+  --sur2:rgba(242,246,251,.84);        /* nivel 2 · superficies interiores, campos */
+  --sur3:rgba(214,229,247,.9);         /* hover y estados activos */
+  --sur-solid:#ffffff; --sur2-solid:#f2f6fb; --sur3-solid:#e3ecf7;   /* elementos fijos (sticky) */
+  --glass:rgba(255,255,255,.86);       /* tarjetas de inicio */
+  --glass-2:rgba(255,255,255,.8);      /* nivel 3 · elementos flotantes (cuenta, selector) */
+  --glass-brd:rgba(255,255,255,.75);
+  --brd:rgba(0,86,184,.16);
   --brd2:rgba(0,86,184,.38);
   --line:rgba(8,30,67,.08);
-  --txt:#081E43;  --txt2:#102A50;  --mut:#4b6185;
+  --txt:#081E43;  --txt2:#102A50;  --mut:#344867;
   --acc:#0056B8;  --acc-h:#004796;  --acc3:#0056B8;
   --acc-soft:rgba(166,219,255,.42);    /* fondos de chips y elementos activos */
   --acc-ring:rgba(0,86,184,.35);
   --fill:rgba(8,30,67,.035); --fill2:rgba(8,30,67,.07);
   --th-bg:#e6eef8; --th-txt:#081E43;
-  --ok:#0f6b42; --warn:#8f5300; --err:#b42335; --info:#0056B8;
-  --lvl-hi:#0056B8; --lvl-med:#2a72c0; --lvl-low:#b42335;
+  --ok:#0c5e3a; --warn:#7a4600; --err:#9f1d2e; --info:#0056B8;
+  --lvl-hi:#0056B8; --lvl-med:#1d5fa5; --lvl-low:#9f1d2e;
   --purple:#5b34b5; --purple-bg:rgba(91,52,181,.10);
   --ok-bg:rgba(19,122,76,.10); --warn-bg:rgba(214,140,0,.14); --err-bg:rgba(180,35,53,.09);
   --overlay:rgba(8,30,67,.55);
-  --shadow:0 10px 30px rgba(8,30,67,.14),0 2px 6px rgba(8,30,67,.08);
-  --shadow-sm:0 2px 10px rgba(8,30,67,.08);
+  --shadow:0 12px 32px rgba(8,30,67,.12),0 1px 3px rgba(8,30,67,.06);
+  --shadow-sm:0 4px 14px rgba(8,30,67,.08);
   --sk-base:#e8eef7; --sk-shine:rgba(255,255,255,.75);
   /* Compatibilidad con los nombres anteriores */
   --acc2:var(--err); --gps:#0056B8; --cam:#2f7fd3;
@@ -122,11 +133,14 @@ __CDN.libs.forEach(function(l, i){
 }
 :root[data-theme="dark"]{
   color-scheme:dark;
-  --sur:rgba(16,42,80,.93);            /* #102A50 */
-  --sur2:#0b2247;
-  --sur3:#173a68;
-  --glass:rgba(16,42,80,.86);
-  --brd:rgba(166,219,255,.17);
+  --sur:rgba(16,42,80,.74);            /* #102A50 · nivel 1 */
+  --sur2:rgba(8,30,67,.55);            /* nivel 2 */
+  --sur3:rgba(30,68,118,.85);          /* hover y activos */
+  --sur-solid:#102A50; --sur2-solid:#0b2247; --sur3-solid:#173a68;
+  --glass:rgba(16,42,80,.70);
+  --glass-2:rgba(16,42,80,.62);
+  --glass-brd:rgba(166,219,255,.18);
+  --brd:rgba(166,219,255,.15);
   --brd2:rgba(166,219,255,.36);
   --line:rgba(166,219,255,.10);
   --txt:#F2F6FB;  --txt2:#A6DBFF;  --mut:rgba(242,246,251,.7);
@@ -135,13 +149,13 @@ __CDN.libs.forEach(function(l, i){
   --acc-ring:rgba(166,219,255,.45);
   --fill:rgba(242,246,251,.045); --fill2:rgba(242,246,251,.09);
   --th-bg:#081E43; --th-txt:#A6DBFF;
-  --ok:#5ad6a0; --warn:#ffc961; --err:#ff8f9b; --info:#A6DBFF;
+  --ok:#5ad6a0; --warn:#ffc961; --err:#ffa5ae; --info:#A6DBFF;
   --lvl-hi:#4b9be8; --lvl-med:#A6DBFF; --lvl-low:#ff8f9b;
   --purple:#c4b2ff; --purple-bg:rgba(155,123,255,.16);
   --ok-bg:rgba(90,214,160,.13); --warn-bg:rgba(255,201,97,.14); --err-bg:rgba(255,143,155,.13);
   --overlay:rgba(4,12,28,.78);
-  --shadow:0 10px 32px rgba(0,0,0,.38),0 2px 8px rgba(0,0,0,.25);
-  --shadow-sm:0 2px 12px rgba(0,0,0,.25);
+  --shadow:0 14px 34px rgba(0,0,0,.30),0 1px 3px rgba(0,0,0,.2);
+  --shadow-sm:0 4px 16px rgba(0,0,0,.22);
   --sk-base:rgba(166,219,255,.10); --sk-shine:rgba(166,219,255,.16);
   --acc2:var(--err); --gps:#4b9be8; --cam:#A6DBFF;
   --blue-mid:var(--acc); --blue-dk:var(--acc-h); --blue-xdk:var(--tm-navy);
@@ -150,7 +164,6 @@ __CDN.libs.forEach(function(l, i){
 html.theme-switching *,html.theme-switching *::before,html.theme-switching *::after{
   transition:color var(--t-theme) ease,background-color var(--t-theme) ease,border-color var(--t-theme) ease,fill var(--t-theme) ease,stroke var(--t-theme) ease,box-shadow var(--t-theme) ease !important;
 }
-@media (prefers-reduced-motion: reduce){ html.theme-switching *,html.theme-switching *::before,html.theme-switching *::after{transition:none !important} }
 /* Selector de tema (sol: modo claro · luna: modo oscuro) */
 .theme-toggle{display:inline-flex;align-items:center;justify-content:center;width:38px;height:38px;flex:0 0 auto;padding:0;border-radius:50%;
   border:1px solid var(--brd2);background:var(--sur);color:var(--acc3);cursor:pointer;box-shadow:var(--shadow-sm);transition:transform .15s ease,background-color .2s ease}
@@ -239,7 +252,7 @@ header{padding:32px 0 24px;border-bottom:1px solid var(--brd);margin-bottom:40px
 /* MODAL */
 .modal-bg{display:none;position:fixed;inset:0;background:var(--overlay);z-index:200;align-items:center;justify-content:center;padding:24px;backdrop-filter:blur(6px)}
 .modal-bg.show{display:flex}
-.modal{background:var(--sur);border:1px solid var(--brd);border-radius:16px;padding:32px;width:100%;max-width:580px;animation:mIn .3s ease}
+.modal{background:var(--sur);border:1px solid var(--brd);border-radius:16px;padding:32px;width:100%;max-width:580px}
 @keyframes mIn{from{opacity:0;transform:scale(.95)}to{opacity:1;transform:scale(1)}}
 .modal h2{font-family:'Montserrat',sans-serif;font-size:18px;font-weight:700;margin-bottom:6px}
 .modal>p{font-size:12px;color:var(--mut);line-height:1.7;margin-bottom:18px}
@@ -562,7 +575,7 @@ td{padding:10px 16px}
     text-transform: uppercase;
     color: var(--th-txt);
     border-bottom: 1px solid var(--brd);
-    background: var(--sur2);
+    background: var(--th-bg);
     position: sticky;
     top: 0;
     cursor: pointer;
@@ -623,7 +636,7 @@ td{padding:10px 16px}
   .ut-table-wrap .ut-scroll{overflow:auto;max-height:520px;position:relative}
   .ut-table-wrap .ut-table{border-collapse:separate;border-spacing:0}
   .ut-table-wrap .ut-table thead th{position:sticky;top:0;z-index:5;
-    background-color:var(--sur2);
+    background-color:var(--sur2-solid);
     background-image:linear-gradient(var(--th-bg),var(--th-bg)); /* tinte azul sobre fondo sólido */
     border-bottom:1px solid var(--brd)}
   .ut-table-wrap .ut-table tbody td{border-bottom:1px solid var(--line)}
@@ -659,7 +672,7 @@ td{padding:10px 16px}
 
   .top5-rank{width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-family:'Montserrat',sans-serif;font-size:12px;font-weight:800;flex-shrink:0}
   .top5-best  .top5-rank-1{background:rgba(74,158,255,.2);color:var(--acc3);border:1px solid rgba(255,209,102,.4)}
-  .top5-best  .top5-rank-2{background:rgba(0,51,141,.18);color:var(--acc3);border:1px solid var(--brd2)}
+  .top5-best  .top5-rank-2{background:var(--acc-soft);color:var(--txt2);border:1px solid var(--brd2)}
   .top5-best  .top5-rank-3{background:var(--sur);color:var(--acc3);border:1px solid var(--brd2)}
   .top5-best  .top5-rank-4,.top5-best  .top5-rank-5{background:rgba(0,91,187,.1);color:var(--mut);border:1px solid var(--brd)}
   .top5-worst .top5-rank-1,.top5-worst .top5-rank-2,.top5-worst .top5-rank-3,
@@ -968,10 +981,9 @@ td{padding:10px 16px}
     pointer-events: none;
   }
   /* Barra superior: volver · sesión · herramientas (Administración y tema) */
-  .home-top{position:absolute;top:0;left:0;right:0;z-index:10;display:grid;grid-template-columns:1fr auto 1fr;
-    grid-template-areas:"l c r";align-items:center;gap:12px;padding:16px 24px}
+  .home-top{position:absolute;top:0;left:0;right:0;z-index:10;display:grid;grid-template-columns:1fr auto;
+    grid-template-areas:"l r";align-items:center;gap:12px;padding:16px 24px}
   .home-top-l{grid-area:l;justify-self:start;display:flex;align-items:center}
-  .home-top-c{grid-area:c;justify-self:center;display:flex;align-items:center;min-width:0}
   .home-top-r{grid-area:r;justify-self:end;display:flex;align-items:center;gap:10px}
   .home-content {
     position: relative; z-index: 2;
@@ -1042,16 +1054,26 @@ td{padding:10px 16px}
   .home-cta:active { transform: translateY(0) scale(0.99); }
   .home-cta:focus-visible{outline:3px solid var(--acc-ring);outline-offset:3px}
 
-  /* ── Controles de sesión (bienvenida y menú) ── */
-  .auth-user{display:none;align-items:center;gap:8px;max-width:100%;padding:5px 5px 5px 14px;border-radius:999px;background:var(--glass);
-    border:1px solid var(--brd);box-shadow:var(--shadow-sm);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);font-family:'Montserrat',sans-serif;white-space:nowrap}
-  .auth-user.visible{display:flex}
-  .auth-user-mail{font-size:12px;font-weight:600;color:var(--txt);max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .auth-user-role{font-size:10px;font-weight:800;letter-spacing:.6px;text-transform:uppercase;color:var(--acc3);background:var(--acc-soft);border-radius:999px;padding:4px 9px}
-  .auth-logout{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:999px;border:1px solid var(--brd2);background:transparent;color:var(--txt);
-    font-family:'Montserrat',sans-serif;font-size:11px;font-weight:700;cursor:pointer;transition:background-color .2s,border-color .2s}
-  .auth-logout svg{width:13px;height:13px}
-  .auth-logout:hover{background:var(--fill2);border-color:var(--acc3)}
+  /* ── Cuenta con sesión iniciada (esquina inferior izquierda de bienvenida y menú) ──
+     Componente flotante de vidrio: fotografía de Google (o iniciales), nombre, correo, rol y cerrar sesión. */
+  .auth-user{display:none;align-items:center;gap:10px;max-width:min(430px,calc(100vw - 28px));padding:6px 6px 6px 6px;border-radius:18px;
+    background:var(--glass-2);border:1px solid var(--glass-brd);box-shadow:var(--shadow-sm);-webkit-backdrop-filter:blur(var(--blur-md));backdrop-filter:blur(var(--blur-md));
+    font-family:'Montserrat',sans-serif;color:var(--txt);text-align:left}
+  .auth-user.visible{display:flex;animation:cuentaEntrada .5s cubic-bezier(.2,.75,.25,1) .18s both}
+  @keyframes cuentaEntrada{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
+  .cuenta-foto{position:relative;flex:0 0 auto;width:40px;height:40px;border-radius:50%;overflow:hidden;display:flex;align-items:center;justify-content:center;
+    background:linear-gradient(140deg,var(--tm-blue),var(--tm-navy));box-shadow:0 0 0 2px var(--glass-brd)}
+  .cuenta-img{width:100%;height:100%;object-fit:cover;display:block}
+  .cuenta-ini{font-size:14px;font-weight:800;color:#fff;letter-spacing:.5px}
+  .cuenta-txt{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1 1 auto}
+  .cuenta-nom{font-size:12.5px;font-weight:700;color:var(--txt);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .cuenta-det{display:flex;align-items:center;gap:6px;min-width:0}
+  .auth-user-mail{font-size:11px;font-weight:500;color:var(--mut);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .auth-user-role{flex:0 0 auto;font-size:9px;font-weight:800;letter-spacing:.6px;text-transform:uppercase;color:var(--acc3);background:var(--acc-soft);border-radius:999px;padding:3px 7px}
+  .auth-logout{flex:0 0 auto;display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 12px;border-radius:12px;border:1px solid var(--glass-brd);background:var(--fill);color:var(--txt);
+    font-family:'Montserrat',sans-serif;font-size:11px;font-weight:700;cursor:pointer}
+  .auth-logout svg{width:14px;height:14px}
+  .auth-logout:hover{background:var(--err-bg);border-color:var(--err);color:var(--err)}
   .auth-logout:focus-visible,.home-back:focus-visible,.home-admin-btn:focus-visible,.home-menu-btn:focus-visible{outline:3px solid var(--acc-ring);outline-offset:2px}
 
   /* Volver al inicio */
@@ -1101,18 +1123,19 @@ td{padding:10px 16px}
   .home-admin-btn.visible { display:flex; }
 
   /* Pie (sobre la fotografía) */
-  .home-footer { position:absolute;bottom:18px;left:0;right:0;display:flex;align-items:center;justify-content:space-between;padding:0 28px;z-index:3;pointer-events:none; }
+  .home-footer { position:absolute;bottom:18px;left:0;right:0;display:flex;align-items:flex-end;justify-content:space-between;gap:12px;padding:0 20px 0 20px;z-index:3;pointer-events:none; }
   .home-footer > *{pointer-events:auto}
-  .home-footer-info { width:24px;height:24px;border:2px solid rgba(255,255,255,.5);border-radius:50%;display:flex;align-items:center;justify-content:center;color:rgba(255,255,255,.6);font-size:13px;font-weight:700;cursor:pointer; }
-  .home-footer-copy { font-size:11px;color:var(--on-photo-3);font-weight:500;letter-spacing:.2px;text-shadow:0 1px 6px rgba(0,0,0,.4); }
+  .home-footer-info { width:18px;height:18px;margin-right:8px;border:1.5px solid rgba(255,255,255,.5);border-radius:50%;display:inline-flex;align-items:center;justify-content:center;color:rgba(255,255,255,.6);font-size:10px;font-weight:700;vertical-align:middle; }
+  .home-footer-copy { display:inline-flex;align-items:center;margin-left:auto;font-size:11px;color:var(--on-photo-3);font-weight:500;letter-spacing:.2px;text-shadow:0 1px 6px rgba(0,0,0,.4);padding-bottom:6px; }
 
   @media(max-width:900px){ .home-menu{grid-template-columns:repeat(2,1fr)} }
   @media(max-width:760px){
-    .home-top{grid-template-columns:1fr auto;grid-template-areas:"l r" "c c";padding:12px 14px;row-gap:10px}
-    .home-top-c{justify-self:stretch;justify-content:center}
-    .auth-user{gap:6px;padding:4px 4px 4px 10px}
-    .auth-user-mail{max-width:150px;font-size:11px}.auth-user-role{font-size:9px}.auth-logout{padding:5px 9px;font-size:10px}
-    #homeWelcome .home-content,#homeMenu .home-content{padding-top:122px}
+    .home-top{padding:12px 14px}
+    .home-footer-cuenta{flex-direction:column-reverse;align-items:stretch;padding:0 12px;bottom:12px;gap:6px}
+    .home-footer-cuenta .home-footer-copy{margin:0 auto;padding:0}
+    .home-footer-cuenta .auth-user{max-width:none}
+    #homeWelcome .home-content{padding-top:76px;padding-bottom:118px}
+    #homeMenu .home-content{padding-top:76px}
     .home-admin-btn{padding:8px 12px;font-size:11px}
   }
   @media(max-width:600px){
@@ -1126,7 +1149,7 @@ td{padding:10px 16px}
     .home-menu-btn{min-height:0;padding:14px}
     .home-footer{padding:0 14px;bottom:12px}
   }
-  @media(max-width:420px){ .home-admin-btn .adm-txt{display:none} }
+  @media(max-width:420px){ .home-admin-btn .adm-txt{display:none} .auth-logout-txt{display:none} .auth-logout{padding:0 10px} }
   /* En pantallas bajas el menú se desplaza: el pie pasa al flujo para no encimarse con las tarjetas */
   @media(max-width:600px),(max-height:720px){
     #homeMenu .home-footer{position:static;margin-top:auto;padding:18px 14px 14px;background:linear-gradient(transparent,rgba(5,10,30,.35))}
@@ -1180,14 +1203,13 @@ td{padding:10px 16px}
     align-items: center;
     gap: 8px;
     padding: 6px 16px;
-    background: rgba(0,120,255,.2);
-    border: 1px solid var(--brd);
+    background: var(--acc-soft);
+    border: 1px solid var(--brd2);
     border-radius: 20px;
     font-size: 12px;
     font-weight: 700;
-    color: var(--acc3);
+    color: var(--txt2);
     letter-spacing: .3px;
-    border-color: var(--brd2);
   }
   .module-badge-dot {
     width: 8px;
@@ -1303,11 +1325,12 @@ td{padding:10px 16px}
     transform: translateY(-50%);
     color: var(--mut); pointer-events: none;
     width: 15px; height: 15px;
+    z-index: 1; /* por encima del campo con desenfoque (crea su propia capa) */
   }
   .imei-search {
     width: 100%;
     padding: 10px 12px 10px 38px;
-    background: var(--sur);
+    background: var(--glass-2);
     border: 1px solid var(--brd);
     border-radius: 8px;
     color: var(--txt);
@@ -1555,11 +1578,13 @@ td{padding:10px 16px}
   /* Identificar renovaciones: consulta (tarjetas, vigencia, apartados) y tarjeta del panel */
   .rn-admin { grid-column: 1 / -1; }
   .rn-admin .eq-slot { max-width: 560px; }
-  .rn-hoy-bar { display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center;background:var(--sur2);border:1px solid var(--brd);border-radius:12px;padding:12px 16px;margin-bottom:14px;font-size:12px;color:var(--mut); }
-  .rn-hoy-bar b { color:var(--txt);font-weight:700; }
+  .pu-meta-oculta { display:none; }
+  .module-heading { display:flex;flex-direction:column;gap:3px;min-width:0; }
+  .module-subtitle { font-size:12px;font-weight:500;color:var(--mut);line-height:1.4; }
+  .module-subtitle b { color:var(--txt);font-weight:700; }
   .rn-controls { display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:12px; }
   .rn-controls .imei-search-wrap { flex:1 1 380px;min-width:0; }
-  .rn-controls select { background:var(--sur2);color:var(--txt);border:1px solid var(--brd);border-radius:8px;padding:9px 10px;font-size:12px;font-family:inherit;cursor:pointer; }
+  .rn-controls select { background:var(--glass-2);color:var(--txt);border:1px solid var(--brd);border-radius:8px;padding:9px 10px;font-size:12px;font-family:inherit;cursor:pointer; }
   .rn-controls label { font-size:11px;color:var(--on-photo-2);text-shadow:var(--on-photo-shadow); }
   .rn-controls .imei-stats { margin-left:auto;white-space:nowrap;padding-right:14px; }
   .rn-summary { display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin-bottom:14px; }
@@ -1644,9 +1669,9 @@ td{padding:10px 16px}
   .ac-cell { display:flex;flex-wrap:wrap;gap:4px;align-items:center;min-width:0;background:var(--fill);border:1px solid var(--line);border-radius:7px;padding:4px 6px; }
   .ac-v { font-size:9.5px;color:var(--mut);width:100%; }
   .ac-b { display:inline-block;padding:1px 7px;border-radius:20px;font-size:10.5px;font-weight:700; }
-  .ac-b.instalado { background:var(--ok-bg);color:var(--ok); } .ac-b.no_instalado { background:rgba(240,160,32,.16);color:var(--warn); }
-  .ac-b.desinstalado { background:rgba(255,92,112,.16);color:var(--err); } .ac-b.no_aplica { background:var(--purple-bg);color:var(--purple); }
-  .ac-b.sin_identificar, .ac-b.por_clasificar { background:rgba(138,148,166,.16);color:var(--acc3); }
+  .ac-b.instalado { background:var(--ok-bg);color:var(--ok); } .ac-b.no_instalado { background:var(--warn-bg);color:var(--warn); }
+  .ac-b.desinstalado { background:var(--err-bg);color:var(--err); } .ac-b.no_aplica { background:var(--purple-bg);color:var(--purple); }
+  .ac-b.sin_identificar, .ac-b.por_clasificar { background:var(--fill2);color:var(--txt2); }
   .ac-apl { font-size:10px;color:var(--mut); }
   .ac-orig { margin-top:10px; }
   @media (max-width: 760px) { .ac-kpis { grid-template-columns:repeat(2,minmax(0,1fr)); } .ac-row { grid-template-columns:1fr; } }
@@ -1697,7 +1722,7 @@ td{padding:10px 16px}
   .eq-controls .imei-stats { margin-left:auto;white-space:nowrap;padding-right:6px; }
   .eq-sort { display:flex;align-items:center;gap:6px;font-size:11px;color:var(--on-photo-2); }
   .eq-sort > label { text-shadow:var(--on-photo-shadow); }
-  .eq-sort select, .eq-sort-dir { background:var(--sur2);color:var(--txt);border:1px solid var(--brd);border-radius:8px;padding:7px 10px;font-size:11.5px;font-family:inherit;cursor:pointer; }
+  .eq-sort select, .eq-sort-dir { background:var(--glass-2);color:var(--txt);border:1px solid var(--brd);border-radius:8px;padding:7px 10px;font-size:11.5px;font-family:inherit;cursor:pointer; }
   .eq-results { display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:14px;margin-bottom:14px; }
   .eq-res { background:var(--sur);border:1px solid var(--brd);border-radius:14px;padding:16px 18px;min-width:0; }
   .eq-res-n { font-size:10px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--acc3);margin-bottom:8px; }
@@ -2091,9 +2116,9 @@ td{padding:10px 16px}
   #cmCard .cm-table tbody td{padding:8px 14px;color:var(--txt);border-bottom:1px solid var(--line);background:transparent;white-space:nowrap}
   #cmCard .cm-table tbody tr:nth-child(even){background:var(--sur2)}
   #cmCard .cm-table tbody tr:hover td{background:var(--sur3)}
-  #cmCard .cm-table td.cm-eco{font-weight:700;color:var(--acc3);position:sticky;left:0;z-index:1;background:var(--sur)}
-  #cmCard .cm-table tbody tr:nth-child(even) td.cm-eco{background:var(--sur2)}
-  #cmCard .cm-table tbody tr:hover td.cm-eco{background:var(--sur3)}
+  #cmCard .cm-table td.cm-eco{font-weight:700;color:var(--acc3);position:sticky;left:0;z-index:1;background:var(--sur-solid)}
+  #cmCard .cm-table tbody tr:nth-child(even) td.cm-eco{background:var(--sur2-solid)}
+  #cmCard .cm-table tbody tr:hover td.cm-eco{background:var(--sur3-solid)}
   #cmCard .cm-table thead th:first-child{left:0;z-index:3}
   #cmCard .cm-table td.cm-dt{color:var(--mut);font-size:11px}
   #cmCard .cm-st{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;font-size:11px;font-weight:700;line-height:1.4}
@@ -2109,6 +2134,110 @@ td{padding:10px 16px}
     #cmCard .cm-count{margin-left:0}
     #cmCard .cm-scroll{max-height:440px}
   }
+
+  /* ══ GLASSMORPHISM (ajustes PR #29) ═══════════════════════════════════════════════════════════
+     Vidrio por niveles con los tokens del tema. Solo componentes de interfaz: la fotografía
+     institucional y sus reglas (body, body::before, .home-bg, .home-btn-glow, .home-screen) no cambian.
+     Nivel 1 · paneles y tarjetas principales: --sur + desenfoque medio.
+     Nivel 2 · superficies interiores y campos: --sur2, sin desenfoque propio (ya están sobre vidrio).
+     Nivel 3 · controles y elementos flotantes sobre la fotografía: desenfoque ligero.
+     Modales: desenfoque amplio sobre el velo. */
+  .module-header, .rn-card, .eq-res, .cc, .kc, #execDash:not(:empty), #dzUnidades, #dzPosiciones, .drop-zone, .file-bar,
+  .ut-filters, .ac-kpi, .rn-kpi, .admin-stat-card, .audit-table-wrap, .maestro-card, .top5-card, .ut-card, .ut-kc,
+  .ut-table-wrap, #cmCard, .ut-quality, #detectInfo, #rnNoData, #acNoData, #imeiNoDataBanner, .um-section .audit-table-wrap {
+    -webkit-backdrop-filter: blur(var(--blur-md)) saturate(1.15);
+    backdrop-filter: blur(var(--blur-md)) saturate(1.15);
+  }
+  .imei-search, .rn-controls select, .eq-sort select, .eq-sort-dir, .imei-page-btn, .btn-pdf, .btn-ut-pdf, .btn-export-xlsx,
+  .btn-export-canva, #btnExportCanvaPos, #dash > div:first-child > button, .theme-toggle, #acDash select {
+    -webkit-backdrop-filter: blur(var(--blur-sm));
+    backdrop-filter: blur(var(--blur-sm));
+  }
+  .modal, .um-confirm, .canva-modal-box { -webkit-backdrop-filter: blur(var(--blur-lg)); backdrop-filter: blur(var(--blur-lg)); }
+  .modal-bg, .um-confirm-bg, .canva-modal-bg { -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); }
+  /* Sin soporte de desenfoque o con «reducir transparencia»: superficies sólidas, igual de legibles */
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    :root, :root[data-theme="light"], :root[data-theme="dark"] { --sur:var(--sur-solid); --sur2:var(--sur2-solid); --sur3:var(--sur3-solid); --glass:var(--sur-solid); --glass-2:var(--sur-solid); }
+  }
+  @media (prefers-reduced-transparency: reduce) {
+    :root, :root[data-theme="light"], :root[data-theme="dark"] { --sur:var(--sur-solid); --sur2:var(--sur2-solid); --sur3:var(--sur3-solid); --glass:var(--sur-solid); --glass-2:var(--sur-solid); }
+  }
+
+  /* ══ MICROINTERACCIONES (ajustes PR #29) ══════════════════════════════════════════════════════
+     Breves y discretas; todas se desactivan con prefers-reduced-motion. No cambian ninguna acción. */
+  :root { --ease-out: cubic-bezier(.2,.75,.25,1); --t-fast: .16s; --t-med: .24s; }
+  /* Botones: transición al pasar el cursor y respuesta al clic */
+  button, .btn-maestro, .imei-page-btn, label[for^="fileInput"] {
+    transition: background-color var(--t-fast) ease, color var(--t-fast) ease, border-color var(--t-fast) ease,
+                box-shadow var(--t-med) ease, transform var(--t-fast) var(--ease-out), opacity var(--t-fast) ease;
+  }
+  button:not(:disabled):active, .btn-maestro:not(:disabled):active, label[for^="fileInput"]:active { transform: translateY(0) scale(.98); }
+  .btn-up:not(:disabled):hover, .btn-load:hover, #btnProcesar:hover, .btn-maestro.primary:not(:disabled):hover,
+  label[for^="fileInput"]:hover, #btnPdf:hover { transform: translateY(-1px); box-shadow: 0 8px 20px rgba(0,86,184,.28); }
+  /* Foco visible y consistente con teclado */
+  :where(button, a, select, input, textarea, summary, [tabindex]):focus-visible { outline: 3px solid var(--acc-ring); outline-offset: 2px; }
+  /* Tarjetas: elevación sutil */
+  .rn-card, .eq-res, .maestro-card, .admin-stat-card, .ut-card, .ut-kc, .kc, .cc, .top5-card, .ac-kpi {
+    transition: transform var(--t-med) var(--ease-out), box-shadow var(--t-med) ease, border-color var(--t-med) ease;
+  }
+  .rn-card:not(.sk-card):hover, .eq-res:not(.sk-card):hover, .maestro-card:hover, .admin-stat-card:hover, .ut-kc:hover, .kc:hover, .ac-kpi:hover {
+    transform: translateY(-2px); box-shadow: var(--shadow);
+  }
+  /* Campos de búsqueda, filtros y selectores */
+  .imei-search, input[type="search"], input[type="text"], select, textarea {
+    transition: border-color var(--t-fast) ease, box-shadow var(--t-med) ease, background-color var(--t-fast) ease;
+  }
+  .imei-search:hover, select:hover { border-color: var(--brd2); }
+  .imei-search:focus, input[type="text"]:focus, select:focus, textarea:focus { border-color: var(--acc); box-shadow: 0 0 0 3px var(--acc-ring); outline: none; }
+  /* Filtros de vigencia y de estado: indicador animado del activo */
+  .rn-kpi { position: relative; transition: transform var(--t-fast) var(--ease-out), box-shadow var(--t-med) ease, outline-color var(--t-med) ease; }
+  .rn-kpi::after { content:''; position:absolute; left:14px; right:14px; bottom:6px; height:2px; border-radius:2px; background:var(--acc3);
+    transform: scaleX(0); transform-origin: left; transition: transform var(--t-med) var(--ease-out); }
+  .rn-kpi.active::after { transform: scaleX(1); }
+  .rn-kpi:hover { transform: translateY(-1px); }
+  .tab-btn { position: relative; transition: color var(--t-fast) ease, border-color var(--t-med) ease; }
+  /* Tablas: realce discreto de filas */
+  .ut-table tbody tr, .audit-table tbody tr, .imei-table tbody tr, #cmCard .cm-table tbody tr, #utQuality .ut-q-table tbody tr {
+    transition: background-color var(--t-fast) ease;
+  }
+  .ut-table tbody tr:hover, .audit-table tbody tr:hover td, .imei-table tbody tr:hover { background: var(--fill2); }
+  /* Paginación: los resultados entran con un desvanecimiento breve al cambiar de página */
+  @keyframes puAparece { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+  .rn-card:not(.sk-card), .eq-res:not(.sk-card) { animation: puAparece .3s var(--ease-out) both; }
+  .rn-card:not(.sk-card):nth-child(2), .eq-res:not(.sk-card):nth-child(2) { animation-delay: .03s; }
+  .rn-card:not(.sk-card):nth-child(3), .eq-res:not(.sk-card):nth-child(3) { animation-delay: .06s; }
+  .rn-card:not(.sk-card):nth-child(n+4), .eq-res:not(.sk-card):nth-child(n+4) { animation-delay: .09s; }
+  .imei-page-btn.active { box-shadow: 0 4px 12px rgba(0,86,184,.3); }
+  /* Carga de archivos: retroalimentación al arrastrar y soltar */
+  .drop-zone, #dzUnidades, #dzPosiciones { transition: border-color var(--t-med) ease, box-shadow var(--t-med) ease, transform var(--t-med) var(--ease-out), background-color var(--t-med) ease; }
+  .drop-zone.over, #dzUnidades.over, #dzPosiciones.over {
+    border-color: var(--acc) !important; box-shadow: 0 0 0 4px var(--acc-ring), var(--shadow); transform: scale(1.01);
+  }
+  /* Modales y notificaciones: aparición y salida suaves (siguen ocultándose con display:none) */
+  .modal-bg, .um-confirm-bg, .canva-modal-bg {
+    opacity: 0; transition: opacity var(--t-med) ease, display var(--t-med) allow-discrete, overlay var(--t-med) allow-discrete;
+  }
+  .modal-bg.show, .um-confirm-bg.show, .canva-modal-bg.show { opacity: 1; }
+  .modal-bg:not(.show), .um-confirm-bg:not(.show), .canva-modal-bg:not(.show) { pointer-events: none; }
+  .modal, .um-confirm, .canva-modal-box { transition: transform var(--t-med) var(--ease-out); transform: translateY(10px) scale(.98); }
+  .modal-bg.show .modal, .um-confirm-bg.show .um-confirm, .canva-modal-bg.show .canva-modal-box { transform: none; }
+  @starting-style {
+    .modal-bg.show, .um-confirm-bg.show, .canva-modal-bg.show { opacity: 0; }
+    .modal-bg.show .modal, .um-confirm-bg.show .um-confirm, .canva-modal-bg.show .canva-modal-box { transform: translateY(10px) scale(.98); }
+  }
+  .toast { opacity: 0; transform: translateY(10px); transition: opacity var(--t-med) ease, transform var(--t-med) var(--ease-out), display var(--t-med) allow-discrete; }
+  .toast.show { opacity: 1; transform: none; }
+  @starting-style { .toast.show { opacity: 0; transform: translateY(10px); } }
+  /* Movimiento reducido: sin animaciones, transiciones ni desplazamientos en toda la interfaz (incluido el cambio de
+     tema); los estados siguen siendo visibles. Patrón global estándar: requiere !important para cubrir cada componente. */
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: 0s !important; }
+    .auth-user.visible, .rn-card:not(.sk-card), .eq-res:not(.sk-card) { animation: none; }
+    .rn-card:not(.sk-card):hover, .eq-res:not(.sk-card):hover, .maestro-card:hover, .admin-stat-card:hover, .ut-kc:hover, .kc:hover, .ac-kpi:hover,
+    .rn-kpi:hover, .drop-zone.over, #dzUnidades.over, #dzPosiciones.over, button:not(:disabled):active, .btn-maestro:not(:disabled):active,
+    .btn-up:not(:disabled):hover, .btn-load:hover, #btnProcesar:hover, .btn-maestro.primary:not(:disabled):hover, label[for^="fileInput"]:hover, #btnPdf:hover,
+    .modal, .um-confirm, .canva-modal-box, .toast, .home-cta:hover, .home-menu-btn:hover, .home-back:hover { transform: none; }
+  }
 </style>
 </head>
 <body>
@@ -2117,7 +2246,7 @@ td{padding:10px 16px}
 <div class="home-screen active" id="authScreen">
   <div class="home-bg"></div>
   <div class="home-top">
-    <div class="home-top-l"></div><div class="home-top-c"></div>
+    <div class="home-top-l"></div>
     <div class="home-top-r"><button type="button" class="theme-toggle on-photo" aria-label="Modo oscuro" aria-pressed="false" onclick="puTema.alternar()">
       <svg class="ic-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M4.6 4.6l1.6 1.6M17.8 17.8l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.6 19.4l1.6-1.6M17.8 6.2l1.6-1.6"/></svg>
       <svg class="ic-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 14.2A8.5 8.5 0 0 1 9.8 3.5a8.5 8.5 0 1 0 10.7 10.7z"/></svg>
@@ -2148,10 +2277,7 @@ td{padding:10px 16px}
   <div class="home-btn-glow"></div>
   <div class="home-top">
     <div class="home-top-l"></div>
-    <div class="home-top-c"><div class="auth-user">
-      <span class="auth-user-mail"></span><span class="auth-user-role"></span>
-      <button type="button" class="auth-logout" onclick="authSignOut()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 17l5-5-5-5M20 12H9M12 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7"/></svg>Cerrar sesión</button>
-    </div></div>
+    
     <div class="home-top-r"><button type="button" class="theme-toggle on-photo" aria-label="Modo oscuro" aria-pressed="false" onclick="puTema.alternar()">
       <svg class="ic-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M4.6 4.6l1.6 1.6M17.8 17.8l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.6 19.4l1.6-1.6M17.8 6.2l1.6-1.6"/></svg>
       <svg class="ic-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 14.2A8.5 8.5 0 0 1 9.8 3.5a8.5 8.5 0 1 0 10.7 10.7z"/></svg>
@@ -2173,9 +2299,13 @@ td{padding:10px 16px}
       </button>
     </section>
   </div>
-  <div class="home-footer">
-    <div class="home-footer-info">!</div>
-    <span class="home-footer-copy">© 2026 Tecnomotum · Todos los derechos reservados</span>
+  <div class="home-footer home-footer-cuenta">
+    <div class="auth-user" role="group" aria-label="Cuenta con sesión iniciada">
+      <span class="cuenta-foto" aria-hidden="true"><img class="cuenta-img" alt="" referrerpolicy="no-referrer" style="display:none"><span class="cuenta-ini"></span></span>
+      <span class="cuenta-txt"><span class="cuenta-det"><span class="cuenta-nom"></span><span class="auth-user-role"></span></span><span class="auth-user-mail"></span></span>
+      <button type="button" class="auth-logout" onclick="authSignOut()" aria-label="Cerrar sesión" title="Cerrar sesión"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 17l5-5-5-5M20 12H9M12 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7"/></svg><span class="auth-logout-txt">Cerrar sesión</span></button>
+    </div>
+    <span class="home-footer-copy"><span class="home-footer-info" aria-hidden="true">!</span>© 2026 Tecnomotum · Todos los derechos reservados</span>
   </div>
 </div>
 
@@ -2184,10 +2314,7 @@ td{padding:10px 16px}
   <div class="home-bg"></div>
   <div class="home-top">
     <div class="home-top-l"><button class="home-back" onclick="homeGoBack()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>Inicio</button></div>
-    <div class="home-top-c"><div class="auth-user">
-      <span class="auth-user-mail"></span><span class="auth-user-role"></span>
-      <button type="button" class="auth-logout" onclick="authSignOut()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 17l5-5-5-5M20 12H9M12 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7"/></svg>Cerrar sesión</button>
-    </div></div>
+    
     <div class="home-top-r">
       <button class="home-admin-btn" id="homeAdminBtnM" aria-label="Panel de Administración"
               onclick="homeOpenModule('admin')">
@@ -2247,9 +2374,13 @@ td{padding:10px 16px}
       </button>
     </div>
   </div>
-  <div class="home-footer">
-    <div class="home-footer-info">!</div>
-    <span class="home-footer-copy">© 2026 Tecnomotum · Todos los derechos reservados</span>
+  <div class="home-footer home-footer-cuenta">
+    <div class="auth-user" role="group" aria-label="Cuenta con sesión iniciada">
+      <span class="cuenta-foto" aria-hidden="true"><img class="cuenta-img" alt="" referrerpolicy="no-referrer" style="display:none"><span class="cuenta-ini"></span></span>
+      <span class="cuenta-txt"><span class="cuenta-det"><span class="cuenta-nom"></span><span class="auth-user-role"></span></span><span class="auth-user-mail"></span></span>
+      <button type="button" class="auth-logout" onclick="authSignOut()" aria-label="Cerrar sesión" title="Cerrar sesión"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 17l5-5-5-5M20 12H9M12 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7"/></svg><span class="auth-logout-txt">Cerrar sesión</span></button>
+    </div>
+    <span class="home-footer-copy"><span class="home-footer-info" aria-hidden="true">!</span>© 2026 Tecnomotum · Todos los derechos reservados</span>
   </div>
 </div>
 
@@ -2392,7 +2523,7 @@ td{padding:10px 16px}
 
   <!-- Two-file upload -->
   <div id="dzGrid" style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px">
-    <div style="background:var(--sur);border:1.5px dashed var(--brd2);border-radius:14px;padding:28px 20px;text-align:center;position:relative;transition:border-color .3s" id="dzUnidades">
+    <div style="background:var(--sur);border:1.5px dashed var(--brd2);border-radius:14px;padding:28px 20px;text-align:center;position:relative" id="dzUnidades">
       <div style="font-size:32px;margin-bottom:8px">🚛</div>
       <div style="font-size:10px;font-weight:800;letter-spacing:1.5px;text-transform:uppercase;color:var(--acc3);margin-bottom:4px">Archivo 1 — Obligatorio</div>
       <div style="font-size:14px;font-weight:700;color:var(--txt);margin-bottom:6px">Unidades</div>
@@ -2405,7 +2536,7 @@ td{padding:10px 16px}
         <span id="dzUnidadesCount" style="font-weight:400;color:var(--mut)"></span>
       </div>
     </div>
-    <div style="background:var(--sur);border:1.5px dashed var(--brd2);border-radius:14px;padding:28px 20px;text-align:center;position:relative;transition:border-color .3s" id="dzPosiciones">
+    <div style="background:var(--sur);border:1.5px dashed var(--brd2);border-radius:14px;padding:28px 20px;text-align:center;position:relative" id="dzPosiciones">
       <div style="font-size:32px;margin-bottom:8px">📍</div>
       <div style="font-size:10px;font-weight:800;letter-spacing:1.5px;text-transform:uppercase;color:var(--acc3);margin-bottom:4px">Archivo 2 — Obligatorio</div>
       <div style="font-size:14px;font-weight:700;color:var(--txt);margin-bottom:6px">Posiciones</div>
@@ -2699,11 +2830,8 @@ td{padding:10px 16px}
   </div>
   <div id="imeiDz" style="display:none"></div>
   <input type="file" id="imeiFileInput" accept=".xlsx,.xls" style="display:none">
-  <div class="imei-file-bar" id="imeiFileBar">
-    <div class="f-meta"><div class="f-ic">📊</div>
-      <div><div class="f-name" id="imeiFName">—</div><div class="f-size" id="imeiFInfo">—</div></div>
-    </div>
-  </div>
+  <!-- Estado interno de la versión publicada: lo actualiza la lógica de consulta; no se muestra (PR #29). -->
+  <div class="pu-meta-oculta" id="imeiFileBar" hidden aria-hidden="true"><div id="imeiFName">—</div><div id="imeiFInfo">—</div></div>
   <div id="imeiNoDataBanner" style="display:none;background:var(--sur2);border:1px solid var(--brd);border-radius:12px;padding:36px 28px;text-align:center;margin-bottom:24px">
     <div style="font-size:36px;margin-bottom:14px">📂</div>
     <div style="font-size:14px;font-weight:700;margin-bottom:8px">Sin datos disponibles</div>
@@ -2747,7 +2875,10 @@ td{padding:10px 16px}
   <div class="module-header">
     <div class="module-header-left">
       <span class="module-badge"><span class="module-badge-dot"></span>Módulo activo</span>
-      <span class="module-title">Identificar renovaciones</span>
+      <div class="module-heading">
+        <span class="module-title">Identificar renovaciones</span>
+        <span class="module-subtitle" id="rnHoyLinea">Vigencia calculada con la fecha local de este equipo: <b id="rnHoy">—</b></span>
+      </div>
     </div>
     <div class="module-header-right">
       <button type="button" class="theme-toggle" aria-label="Modo oscuro" aria-pressed="false" onclick="puTema.alternar()">
@@ -2760,10 +2891,8 @@ td{padding:10px 16px}
       </button>
     </div>
   </div>
-  <div class="rn-hoy-bar">
-    <span>Vigencia calculada con la fecha local de este equipo: <b id="rnHoy">—</b></span>
-    <span>Base de suscripciones: <b id="rnFileInfo">—</b></span>
-  </div>
+  <!-- Estado interno de la versión publicada: lo actualiza la lógica de consulta; no se muestra (PR #29). -->
+  <div class="pu-meta-oculta" hidden aria-hidden="true"><b id="rnFileInfo">—</b></div>
   <div id="rnNoData" style="display:none;background:var(--sur2);border:1px solid var(--brd);border-radius:12px;padding:36px 28px;text-align:center;margin-bottom:24px">
     <div style="font-size:36px;margin-bottom:14px">📂</div>
     <div style="font-size:14px;font-weight:700;margin-bottom:8px">Sin datos disponibles</div>
@@ -2808,10 +2937,8 @@ td{padding:10px 16px}
       </button>
     </div>
   </div>
-  <div class="rn-hoy-bar">
-    <span>Reporte de dispositivos por unidad: <b id="acFileInfo">—</b></span>
-    <span>Clasificación de estados provisional</span>
-  </div>
+  <!-- Estado interno de la versión publicada: lo actualiza la lógica de consulta; no se muestra (PR #29). -->
+  <div class="pu-meta-oculta" hidden aria-hidden="true"><b id="acFileInfo">—</b></div>
   <div id="acNoData" style="display:none;background:var(--sur2);border:1px solid var(--brd);border-radius:12px;padding:36px 28px;text-align:center;margin-bottom:24px">
     <div style="font-size:36px;margin-bottom:14px">📂</div>
     <div style="font-size:14px;font-weight:700;margin-bottom:8px">Sin datos disponibles</div>
@@ -10165,6 +10292,21 @@ function _authUserMeta(user){
   });
   return m;
 }
+// Componente de cuenta (esquina inferior izquierda): fotografía del perfil de Google o, si no hay, iniciales.
+function _authRenderCuenta(box, u){
+  var nom = box.querySelector('.cuenta-nom'), img = box.querySelector('.cuenta-img'), ini = box.querySelector('.cuenta-ini');
+  var nombre = u ? (u.name || u.email || '') : '';
+  if (nom) nom.textContent = nombre;
+  if (ini) ini.textContent = u ? cxIniciales(nombre) : '';
+  if (!img) return;
+  var foto = u && u.avatar ? String(u.avatar) : '';
+  var sinFoto = function(){ img.removeAttribute('src'); img.style.display = 'none'; if (ini) ini.style.display = ''; };
+  if (!/^https:\/\//i.test(foto)) { img.onerror = null; sinFoto(); return; }
+  img.alt = 'Fotografía de ' + nombre;
+  img.onload = function(){ img.style.display = ''; if (ini) ini.style.display = 'none'; };
+  img.onerror = sinFoto;
+  if (img.getAttribute('src') !== foto) { if (ini) ini.style.display = ''; img.style.display = 'none'; img.src = foto; }
+}
 // Pantalla de bienvenida: fotografía y saludo de la persona que inició sesión.
 function _authRenderWelcome(){
   var u = authIsAuthorized() ? authState.user : null;
@@ -10230,6 +10372,7 @@ function _authRenderUser() {
     var m=box.querySelector('.auth-user-mail'), r=box.querySelector('.auth-user-role');
     if(m) m.textContent= ok ? authState.user.email : '';
     if(r) r.textContent= ok ? roleTxt : '';
+    _authRenderCuenta(box, ok ? authState.user : null);
   });
   _authRenderWelcome();
 }
