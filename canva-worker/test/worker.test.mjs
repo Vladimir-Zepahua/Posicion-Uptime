@@ -1,4 +1,5 @@
-// Pruebas SIMULADAS del Worker (no contactan Canva ni Supabase reales).
+// Pruebas SIMULADAS del Worker: TODAS usan canva-worker/test/simulador.mjs en lugar de
+// Canva Connect, Supabase Auth y PostgREST (public.app_users con RLS). No contactan servicios reales.
 // Ejecutar: node --test canva-worker/test/
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -11,8 +12,8 @@ import { crearSimulador, envSimulado, kvMemoria, PNG_1x1, SIM } from './simulado
 const ORIGIN = 'https://portal.sim';
 const W = 'https://worker.sim';
 
-function preparar(extraEnv) {
-  const sim = crearSimulador();
+function preparar(extraEnv, simOpts) {
+  const sim = crearSimulador(simOpts);
   const kv = kvMemoria();
   const env = envSimulado(kv, extraEnv);
   globalThis.fetch = sim.fetch;
@@ -212,7 +213,8 @@ test('desconectar revoca en Canva y borra los tokens', async () => {
 
 test('aislamiento: un usuario no usa la conexión de otro', async () => {
   const { call, conectar, sim } = preparar();
-  sim.usuarios['sb-token-beto'] = { id: 'uid-beto', email: 'beto@tecnomotum.com' };
+  sim.usuarios['sb-token-beto'] = { id: 'uid-beto', email: 'beto@tecnomotum.com', app_metadata: { provider: 'google' } };
+  sim.perfiles.push({ auth_user_id: 'uid-beto', email: 'beto@tecnomotum.com', role: 'admin', is_active: true });
   await conectar('sb-token-ana');
   assert.equal((await call('/canva/status', { token: 'sb-token-beto' })).data.connected, false);
   assert.equal((await call('/canva/assets', { method: 'POST', body: PNG_1x1, token: 'sb-token-beto' })).status, 409);
@@ -275,4 +277,124 @@ test('el repositorio no contiene secretos de Canva ni service_role', () => {
   });
   recorrer(raiz);
   assert.deepEqual(hallazgos, []);
+});
+
+// ── Autorización equivalente a authValidate() del portal (SIMULADO) ──────────
+// Cada caso usa un token nuevo: el Worker guarda en caché (30 s) la autorización por token
+let _n = 0;
+function conUsuario(u, perfiles) {
+  const tok = 'sb-token-' + u.id + '-' + (++_n);
+  return { tok, opts: { usuarios: { [tok]: Object.assign({ app_metadata: { provider: 'google' } }, u) }, perfiles } };
+}
+async function estado(u, perfiles, extraEnv) {
+  const x = conUsuario(u, perfiles);
+  const { call, sim } = preparar(extraEnv, x.opts);
+  const r = await call('/canva/status', { token: x.tok });
+  return { r, sim };
+}
+const PEDRO = { id: 'uid-pedro', email: 'pedro@tecnomotum.com' };
+
+test('autorización: usuario válido de app_users es aceptado y la consulta usa su sesión y la clave publicable', async () => {
+  const { r, sim } = await estado(PEDRO, [{ auth_user_id: 'uid-pedro', email: 'Pedro@Tecnomotum.com ', role: 'User', is_active: true }]);
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  const q = sim.consultasPerfil[0];
+  assert.equal(q.apikey, SIM.supabaseKey, 'clave publicable');
+  assert.match(q.token, /^sb-token-uid-pedro-/, 'sesión del propio usuario (no service_role)');
+  assert.match(q.query, /auth_user_id=eq\.uid-pedro/);
+});
+
+test('autorización: rechaza usuario sin registro en app_users', async () => {
+  const { r } = await estado(PEDRO, []);
+  assert.equal(r.status, 403);
+  assert.equal(r.data.error, 'usuario_no_autorizado');
+});
+
+test('autorización: rechaza usuario con is_active = false', async () => {
+  const { r } = await estado(PEDRO, [{ auth_user_id: 'uid-pedro', email: PEDRO.email, role: 'user', is_active: false }]);
+  assert.equal(r.status, 403);
+  assert.match(r.data.message, /inactiva/);
+});
+
+test('autorización: rechaza perfil sin indicador de estado reconocible', async () => {
+  const { r } = await estado(PEDRO, [{ auth_user_id: 'uid-pedro', email: PEDRO.email, role: 'user' }]);
+  assert.equal(r.status, 403);
+});
+
+test('autorización: rechaza rol inválido o vacío', async () => {
+  for (const role of ['editor', '', null, 'superadministrador']) {
+    const { r } = await estado(PEDRO, [{ auth_user_id: 'uid-pedro', email: PEDRO.email, role, is_active: true }]);
+    assert.equal(r.status, 403, 'rol ' + role);
+    assert.equal(r.data.error, 'usuario_no_autorizado');
+  }
+});
+
+test('autorización: rechaza correo del perfil distinto al autenticado (o ausente)', async () => {
+  for (const email of ['otro@tecnomotum.com', null]) {
+    const { r } = await estado(PEDRO, [{ auth_user_id: 'uid-pedro', email, role: 'user', is_active: true }]);
+    assert.equal(r.status, 403, 'correo ' + email);
+  }
+});
+
+test('autorización: rechaza perfil con auth_user_id distinto (no confía en el filtro de la consulta)', async () => {
+  // Simula una política RLS mal configurada que devolviera otra fila: el Worker debe rechazarla igual
+  const x = conUsuario(PEDRO, []);
+  const { call, sim } = preparar({}, x.opts);
+  const orig = sim.fetch;
+  globalThis.fetch = async (input, init) => {
+    const url = String(input instanceof Request ? input.url : input);
+    if (url.includes('/rest/v1/app_users')) return new Response(JSON.stringify([{ auth_user_id: 'uid-otro', email: PEDRO.email, role: 'user', is_active: true }]), { status: 200 });
+    return orig(input, init);
+  };
+  const r = await call('/canva/status', { token: x.tok });
+  assert.equal(r.status, 403);
+});
+
+test('autorización: rechaza usuario que no inició sesión con Google', async () => {
+  for (const provider of ['email', 'github', undefined]) {
+    const u = Object.assign({}, PEDRO, { id: 'uid-p-' + provider });
+    const x = conUsuario(u, [{ auth_user_id: u.id, email: u.email, role: 'user', is_active: true }]);
+    x.opts.usuarios[x.tok].app_metadata = provider ? { provider } : {};
+    const { call } = preparar({}, x.opts);
+    const r = await call('/canva/status', { token: x.tok });
+    assert.equal(r.status, 403, 'proveedor ' + provider);
+    assert.match(r.data.message, /Google/);
+  }
+});
+
+test('autorización: regla exclusiva del SuperAdministrador', async () => {
+  const SA = { id: 'uid-jefe', email: 'jefe@tecnomotum.com' };
+  // correo del SuperAdministrador con rol superadmin: aceptado
+  assert.equal((await estado(SA, [{ auth_user_id: 'uid-jefe', email: SA.email, role: 'superadmin', is_active: true }])).r.status, 200);
+  // correo del SuperAdministrador con otro rol: rechazado
+  assert.equal((await estado(SA, [{ auth_user_id: 'uid-jefe', email: SA.email, role: 'admin', is_active: true }])).r.status, 403);
+  // otro correo con rol superadmin: rechazado
+  const r = (await estado(PEDRO, [{ auth_user_id: 'uid-pedro', email: PEDRO.email, role: 'superadmin', is_active: true }])).r;
+  assert.equal(r.status, 403);
+  assert.match(r.data.message, /SuperAdministrador/);
+});
+
+test('autorización: sin registro no puede iniciar OAuth ni subir imágenes', async () => {
+  const x = conUsuario(PEDRO, []);
+  const { call } = preparar({}, x.opts);
+  assert.equal((await call('/canva/connect/start', { method: 'POST', token: x.tok })).status, 403);
+  assert.equal((await call('/canva/assets', { method: 'POST', token: x.tok, body: PNG_1x1 })).status, 403);
+});
+
+test('configuración: sin ALLOWED_EMAIL_DOMAINS el Worker no atiende solicitudes', async () => {
+  for (const v of ['', '  ', ' , ']) {
+    const { call } = preparar({ ALLOWED_EMAIL_DOMAINS: v });
+    const h = await call('/health', { token: null });
+    assert.equal(h.data.ok, false);
+    assert.ok(h.data.falta_configurar.includes('ALLOWED_EMAIL_DOMAINS'));
+    const r = await call('/canva/status');
+    assert.equal(r.status, 503);
+    assert.equal((await call('/canva/connect/start', { method: 'POST' })).status, 503);
+    assert.equal((await call('/oauth/callback?code=x&state=y', { token: null, origin: null })).status, 503);
+  }
+});
+
+test('configuración: sin SUPERADMIN_EMAIL el Worker no atiende solicitudes', async () => {
+  const { call } = preparar({ SUPERADMIN_EMAIL: '' });
+  assert.ok((await call('/health', { token: null })).data.falta_configurar.includes('SUPERADMIN_EMAIL'));
+  assert.equal((await call('/canva/status')).status, 503);
 });

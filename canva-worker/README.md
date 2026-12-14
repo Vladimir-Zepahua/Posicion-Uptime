@@ -48,7 +48,18 @@ enlace de edición ◀───────────
 | GET | `/canva/template/dataset` | Campos reales de la plantilla de marca (si hay). |
 | POST | `/canva/autofills` · GET `/canva/autofills/:id` | Autollenado de la plantilla (opcional). |
 
-Todas, salvo `/health` y `/oauth/callback`, exigen `Authorization: Bearer <token de sesión de Supabase>`. El Worker valida el token en Supabase y, además, que el correo pertenezca a `ALLOWED_EMAIL_DOMAINS`.
+Todas, salvo `/health` y `/oauth/callback`, exigen `Authorization: Bearer <token de sesión de Supabase>`. El Worker aplica **las mismas reglas que `authValidate()` del portal**:
+
+1. Sesión válida en Supabase Auth (`/auth/v1/user`).
+2. Proveedor de inicio de sesión **Google**.
+3. Correo dentro de `ALLOWED_EMAIL_DOMAINS` (obligatorio).
+4. Un registro en **`public.app_users`** con `auth_user_id` igual al usuario autenticado. Se consulta por PostgREST **con la sesión del propio usuario y la clave publicable**, así que se respetan las políticas RLS existentes. No se usa `service_role` ni se requieren migraciones.
+5. El correo del perfil coincide con el autenticado.
+6. Perfil activo (`is_active = true`, con la misma precedencia de campos que el portal).
+7. Rol `superadmin`, `admin` o `user`.
+8. Regla exclusiva del SuperAdministrador: `SUPERADMIN_EMAIL` solo puede tener el rol `superadmin`, y ningún otro correo puede tenerlo.
+
+Cualquier incumplimiento responde 403. La autorización se guarda en caché 30 s por token, así que una desactivación surte efecto en ese plazo como máximo.
 
 ---
 
@@ -117,7 +128,8 @@ En **Settings › Variables and Secrets › Add**:
 | Text | `ALLOWED_ORIGINS` | Origen del portal, p. ej. `https://<usuario>.github.io` (varios separados por coma) |
 | Text | `SUPABASE_URL` | `https://uyidmdpvzxwfdifgcjyz.supabase.co` |
 | Text | `SUPABASE_PUBLISHABLE_KEY` | La clave `sb_publishable_…` de `AUTH_CFG` |
-| Text | `ALLOWED_EMAIL_DOMAINS` | `tecnomotum.com` |
+| Text | `ALLOWED_EMAIL_DOMAINS` | `tecnomotum.com` (**obligatorio**; vacío = el Worker no atiende) |
+| Text | `SUPERADMIN_EMAIL` | `vladimirzepahua@tecnomotum.com` (**obligatorio**, igual a `AUTH_CFG.superadmin`) |
 | Text (opcional) | `CANVA_BRAND_TEMPLATE_ID` | ID de la plantilla de marca |
 | Text (opcional) | `CANVA_TEMPLATE_FIELD_MAP` | Ver sección 6 |
 
@@ -192,6 +204,7 @@ Claves del reporte disponibles:
 
 ## 7. Seguridad
 
+- **Autorización** con las reglas de `authValidate()`. La lectura de `public.app_users` es la misma que ya hace el portal con la sesión del usuario. Si las políticas RLS no permitieran leer la propia fila, el portal tampoco dejaría entrar; en ese caso el Worker también rechaza (403), nunca concede.
 - **CORS** solo para `ALLOWED_ORIGINS`. `connect/start` exige además que el `Origin` sea uno de ellos.
 - **state** aleatorio de 256 bits, de un solo uso, que caduca a los 10 minutos.
 - **Verificador PKCE** de 128 caracteres, guardado cifrado y nunca enviado al navegador.
@@ -207,7 +220,14 @@ Claves del reporte disponibles:
 
 ## 8. Pruebas
 
-- `node --test canva-worker/test/worker.test.mjs`: 19 pruebas **simuladas** del Worker (OAuth/PKCE, state, refresh, subida, diseño, plantilla, errores, aislamiento entre usuarios, secretos).
+- `node --test canva-worker/test/worker.test.mjs`: 31 pruebas **simuladas** del Worker:
+  - OAuth/PKCE, state y refresh;
+  - subida, diseño y plantilla;
+  - errores y aislamiento entre usuarios;
+  - secretos;
+  - **autorización contra `app_users`**: sin registro, inactivo, rol inválido, correo distinto, proveedor distinto de Google, regla del SuperAdministrador, y configuración sin `ALLOWED_EMAIL_DOMAINS` o `SUPERADMIN_EMAIL`.
+
+  Canva, Supabase Auth y PostgREST con RLS se sustituyen por `test/simulador.mjs`.
 - `python tests/canva_test.py`: pruebas **simuladas** de extremo a extremo. El navegador usa el portal real y el Worker real (en Node) contra el simulador de Canva.
 - Las pruebas simuladas **no** sustituyen la prueba real del punto 5.
 

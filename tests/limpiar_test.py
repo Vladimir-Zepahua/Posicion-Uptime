@@ -29,6 +29,14 @@ def ut_fixture(path,vehs):
     wb.save(path)
 UT_A=FIX+'lim_ut_a.xlsx'; ut_fixture(UT_A,{'A-01':('Queclink',{9:95,10:93}),'A-02':('Queclink',{9:80,10:60}),'A-03':('Teltonika',{9:50,10:55}),'A-04':('Teltonika',{10:99})})
 UT_B=FIX+'lim_ut_b.xlsx'; ut_fixture(UT_B,{'B-01':('Ruptela',{11:91}),'B-02':('Ruptela',{11:40})})
+# Cliente con % Conectado inválidos (fuera de rango y texto) para estadísticas de descarte
+UT_MALO=FIX+'lim_ut_malo.xlsx'
+wb=openpyxl.Workbook(); ws=wb.active; ws.append(['Num vehiculo','last_date','% Conectado','Modelo de equipo'])
+for d in (1,8): ws.append(['M-01',datetime.datetime(2026,9,d,6),0.9,'Queclink'])
+ws.append(['M-01',datetime.datetime(2026,9,15,6),250,'Queclink']); ws.append(['M-01',datetime.datetime(2026,9,16,6),-0.2,'Queclink']); ws.append(['M-01',datetime.datetime(2026,9,17,6),'abc','Queclink'])
+wb.save(UT_MALO)
+SLOW="""()=>{ if(window.__R0) return; window.__R0=window.FileReader; window.__delays={}; const R=window.__R0;
+  window.FileReader=function(){const r=new R(); const ra=r.readAsArrayBuffer.bind(r); r.readAsArrayBuffer=function(f){const d=window.__delays[f.name]||0; d?setTimeout(()=>ra(f),d):ra(f)}; return r;} }"""
 
 ESTADO_DIA="""()=>({units:lastUnits.length, ecos:lastUnits.map(u=>u.eco), rU:_rowsUnidades?_rowsUnidades.length:null, rP:_rowsPosiciones?_rowsPosiciones.length:null,
   cols:_colsPos.length, m:[mEco,mGps,mCam], rows:rows.length,
@@ -98,6 +106,29 @@ with sync_playwright() as pw:
     s=pg.evaluate(ESTADO_DIA)
     chk('Día: un cálculo en curso no repinta resultados tras limpiar',s['units']==0 and s['dash']=='none' and s['vivos']==0,s)
     chk('Día: loader oculto tras limpiar',not pg.evaluate("document.getElementById('loader').classList.contains('show')"))
+    # Concurrencia por entrada: una lectura anterior del mismo tipo no sobrescribe la selección más reciente
+    pg.evaluate("resetUptimeDia()"); pg.wait_for_timeout(300); pg.evaluate(SLOW)
+    pg.evaluate("()=>{window.__delays={'lim_a_unidades.xlsx':1500}}")
+    pg.set_input_files('#fileInputUnidades',A_U); pg.wait_for_timeout(150)
+    pg.set_input_files('#fileInputUnidades',B_U); pg.wait_for_timeout(700)
+    s1=pg.evaluate("({n:_rowsUnidades&&_rowsUnidades.length,nom:dzUnidadesName.textContent,loader:loader.classList.contains('show')})")
+    pg.wait_for_timeout(1400)
+    s2=pg.evaluate("({n:_rowsUnidades&&_rowsUnidades.length,nom:dzUnidadesName.textContent,loader:loader.classList.contains('show')})")
+    chk('Día: la selección más reciente de Unidades prevalece sobre una lectura anterior más lenta',s1['n']==5 and s2['n']==5 and s2['nom']=='lim_b_unidades.xlsx' and not s2['loader'],(s1,s2))
+    chk('Día: una lectura reemplazada no deja el indicador de carga activo',not s1['loader'],s1)
+    pg.evaluate("()=>{window.__delays={'lim_a_posiciones.xlsx':1500}}")
+    pg.set_input_files('#fileInputPosiciones',A_P); pg.wait_for_timeout(150)
+    pg.set_input_files('#fileInputUnidades',A_U); pg.wait_for_timeout(600)
+    s1=pg.evaluate("({u:_rowsUnidades&&_rowsUnidades.length,p:_rowsPosiciones,loader:loader.classList.contains('show')})")
+    chk('Día: el indicador de carga sigue activo mientras otra lectura vigente no termina',s1['u']==12 and s1['p'] is None and s1['loader'],s1)
+    pg.wait_for_timeout(1300)
+    s2=pg.evaluate("({p:_rowsPosiciones&&_rowsPosiciones.length,loader:loader.classList.contains('show'),both:getComputedStyle(dzBothReady).display})")
+    chk('Día: al terminar todas las lecturas vigentes se apaga el indicador',s2['p']==12 and not s2['loader'] and s2['both']!='none',s2)
+    pg.evaluate("()=>{window.__delays={'lim_b_posiciones.xlsx':1200}}")
+    pg.set_input_files('#fileInputPosiciones',B_P); pg.wait_for_timeout(150); pg.click('#btnLimpiarDia'); pg.wait_for_timeout(1400)
+    s3=pg.evaluate("({p:_rowsPosiciones,u:_rowsUnidades,loader:loader.classList.contains('show')})")
+    chk('Día: «Limpiar» sigue invalidando lecturas en curso',s3['p'] is None and s3['u'] is None and not s3['loader'],s3)
+    pg.evaluate("()=>{window.__delays={}}")
     chk('Día: sin errores de página',not errs,errs)
     # Móvil
     pg.set_viewport_size({'width':390,'height':844}); pg.wait_for_timeout(300)
@@ -154,6 +185,18 @@ with sync_playwright() as pw:
     for t in ('dark','light'):
         pg.evaluate(f"puTema.aplicar('{t}')"); pg.wait_for_timeout(200)
         chk(f'Mensual tema {t}: botón limpiar legible',pg.evaluate("getComputedStyle(btnLimpiarMensual).color!==getComputedStyle(btnLimpiarMensual).backgroundColor"))
+    PCT="()=>JSON.parse(JSON.stringify(utPctStats))"
+    pg.evaluate("homeReturn()"); pg.wait_for_timeout(300); pg.set_viewport_size({'width':1300,'height':900}); pg.evaluate("homeOpenModule('uptime')"); pg.wait_for_timeout(300)
+    pg.click('#btnLimpiarMensual'); pg.wait_for_timeout(300)
+    pg.set_input_files('#utFileInput',UT_MALO); pg.wait_for_timeout(2500)
+    a1=pg.evaluate(PCT)
+    chk('Mensual: estadísticas de % Conectado del cliente con descartes',a1['evaluados']>=5 and a1['descartados']>=3 and a1['motivos']['mayor_100']>=1 and a1['motivos']['negativo']>=1,a1)
+    pg.click('#btnLimpiarMensual'); pg.wait_for_timeout(300)
+    a2=pg.evaluate(PCT)
+    chk('Mensual: «Limpiar archivos» reinicia evaluados, procesados, descartados y todos los motivos',a2=={'evaluados':0,'procesados':0,'descartados':0,'motivos':{'vacio':0,'no_numerico':0,'negativo':0,'mayor_100':0}},a2)
+    pg.set_input_files('#utFileInput',UT_B); pg.wait_for_timeout(2500)
+    a3=pg.evaluate(PCT); q=pg.evaluate("JSON.parse(JSON.stringify(utQualityStats))")
+    chk('Mensual: el siguiente cliente no hereda estadísticas del anterior',a3['descartados']==0 and all(v==0 for v in a3['motivos'].values()) and a3['evaluados']==a3['procesados']==8,(a3,q))
     chk('Mensual: sin errores de página',not errs,errs)
     b.close()
 

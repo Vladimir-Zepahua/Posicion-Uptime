@@ -140,6 +140,26 @@ with sync_playwright() as pw:
     d=sim('/__sim/estado')['disenos'][-1]
     chk('Mensual: título del diseño',d['title'].startswith('Uptime Mensual'),d)
 
+    # ── Limpiar el módulo mientras Canva procesa: nada se presenta como éxito y la conexión se conserva ──
+    INTERCEPTA="""(ruta)=>{ if(!window.__fetchOrig) window.__fetchOrig=window.fetch; const of=window.__fetchOrig; let hecho=false;
+      window.fetch=async function(u,o){ const r=await of(u,o); if(!hecho && String(u).includes(ruta)){ hecho=true; resetUptimeMensual(); } return r; } }"""
+    RESTAURA="()=>{ if(window.__fetchOrig) window.fetch=window.__fetchOrig; }"
+    def recargar_ut():
+        pg.set_input_files('#utFileInput',UT); pg.wait_for_timeout(2500)
+    # a) durante el procesamiento de la imagen
+    n_dis=len(sim('/__sim/estado')['disenos'])
+    pg.evaluate(INTERCEPTA,'/canva/assets/jobs/'); pg.click('#btnExportCanvaUt'); r=esperar_exito(pg); pg.evaluate(RESTAURA)
+    chk('limpiar durante el procesamiento de la imagen: sin diseño ni mensaje de éxito',not r['ok'] and 'cancel' in r['toast'].lower() and len(sim('/__sim/estado')['disenos'])==n_dis,r)
+    chk('la cancelación conserva la conexión con Canva',pg.evaluate("_canva.estado")=='conectado' and sim('/__sim/estado')['revocados']==0)
+    # b) mientras Canva crea el diseño (respuesta final llega después de limpiar)
+    recargar_ut(); n_aut=len(autorizaciones)
+    pg.evaluate(INTERCEPTA,'/canva/designs'); pg.click('#btnExportCanvaUt'); r=esperar_exito(pg); pg.evaluate(RESTAURA)
+    chk('limpiar mientras se crea el diseño: no se presenta como exitoso y se explica',not r['ok'] and 'datos anteriores' in r['toast'],r)
+    chk('tras cancelar: conexión intacta, sin nueva autorización y botones liberados',pg.evaluate("_canva.estado==='conectado' && !_canva.ocupado && !_canva.pendiente") and len(autorizaciones)==n_aut)
+    recargar_ut(); pg.click('#btnExportCanvaUt'); r=esperar_exito(pg); cerrar_exito(pg)
+    pg.select_option('#utFilterMes','2026-10'); pg.wait_for_timeout(400)   # filtro para la prueba de plantilla
+    chk('siguiente exportación tras una cancelación funciona sin reconectar',r['ok'] and len(autorizaciones)==n_aut,r)
+
     # ── Plantilla de marca (dataset real del simulador, mapa explícito) ──
     mapa={'Titulo':'titulo_reporte','Total unidades':'total_vehiculos','Grafica':'@captura','Campo que no existe':'uptime_promedio'}
     sim('/__sim/control',{'accion':'reiniciar','env':{'CANVA_BRAND_TEMPLATE_ID':'EAFsimTemplate','CANVA_TEMPLATE_FIELD_MAP':json.dumps(mapa)}})

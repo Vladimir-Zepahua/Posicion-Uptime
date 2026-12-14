@@ -24,8 +24,12 @@ ALLOWED_ORIGINS = ""
 # Proyecto de Supabase del portal (valores públicos, los mismos de AUTH_CFG en index.html).
 SUPABASE_URL = "https://uyidmdpvzxwfdifgcjyz.supabase.co"
 SUPABASE_PUBLISHABLE_KEY = "sb_publishable_RbPaBVcSgRtUrqFcZvlk3A_JIe1ikt1"
-# Dominios de correo permitidos (mismo dominio institucional que exige el portal).
+# OBLIGATORIO. Dominios de correo permitidos (mismo dominio institucional que exige el portal).
+# Vacío = el Worker no atiende solicitudes.
 ALLOWED_EMAIL_DOMAINS = "tecnomotum.com"
+# OBLIGATORIO. Cuenta SuperAdministrador (AUTH_CFG.superadmin en index.html): solo ese correo puede
+# tener el rol superadmin y ese correo solo puede tenerlo a él, igual que en authValidate().
+SUPERADMIN_EMAIL = "vladimirzepahua@tecnomotum.com"
 # Opcional: plantilla de marca para autollenado. Vacío = diseño con la imagen del reporte.
 CANVA_BRAND_TEMPLATE_ID = ""
 # Opcional: mapa JSON { "campo real de la plantilla": "clave del reporte" | "@captura" }.

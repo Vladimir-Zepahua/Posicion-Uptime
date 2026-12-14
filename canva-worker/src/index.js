@@ -88,7 +88,8 @@ function config(env) {
     supabaseUrl: String(env.SUPABASE_URL || '').trim().replace(/\/+$/, ''),
     supabaseKey: String(env.SUPABASE_PUBLISHABLE_KEY || '').trim(),
     origins: listVar(env.ALLOWED_ORIGINS),
-    domains: listVar(env.ALLOWED_EMAIL_DOMAINS).map((d) => d.toLowerCase()),
+    domains: listVar(env.ALLOWED_EMAIL_DOMAINS).map((d) => d.toLowerCase().replace(/^@/, '')),
+    superadmin: String(env.SUPERADMIN_EMAIL || '').trim().toLowerCase(),
     encKey: String(env.TOKEN_ENC_KEY || ''),
     kv: env.CANVA_KV,
   };
@@ -101,6 +102,8 @@ function missingConfig(c) {
   if (!c.supabaseUrl) faltan.push('SUPABASE_URL');
   if (!c.supabaseKey) faltan.push('SUPABASE_PUBLISHABLE_KEY');
   if (!c.origins.length) faltan.push('ALLOWED_ORIGINS');
+  if (!c.domains.length) faltan.push('ALLOWED_EMAIL_DOMAINS');
+  if (!/^[^@\s]+@[^@\s]+$/.test(c.superadmin)) faltan.push('SUPERADMIN_EMAIL');
   if (!c.encKey || c.encKey.length < 32) faltan.push('TOKEN_ENC_KEY');
   if (!c.kv) faltan.push('CANVA_KV (enlace de KV)');
   return faltan;
@@ -155,7 +158,21 @@ export async function unseal(secret, blob, aad) {
 // La clave KV no contiene el id del usuario en claro
 async function tokenKey(uid) { return 'tk:' + b64url(await sha256('uid|' + uid)); }
 
-// ── Identidad: sesión de Supabase ─────────────────────────────────────────
+// ── Identidad y autorización: mismas reglas que authValidate() del portal ──
+// 1) sesión válida de Supabase  2) proveedor Google  3) dominio institucional
+// 4) perfil en public.app_users (consultado con la sesión del usuario y la clave publicable; respeta RLS)
+// 5) auth_user_id y correo coinciden  6) activo  7) rol válido  8) regla exclusiva del SuperAdministrador
+export const ROLES_VALIDOS = ['superadmin', 'admin', 'user'];
+export function perfilActivo(p) {          // misma precedencia que _authActive() del portal
+  if ('active' in p) return p.active === true;
+  if ('is_active' in p) return p.is_active === true;
+  if ('activo' in p) return p.activo === true;
+  if ('status' in p) return /^(active|activo)$/i.test(String(p.status || ''));
+  return false;
+}
+export function perfilRol(p) { return String(p.role != null ? p.role : (p.rol != null ? p.rol : '')).trim().toLowerCase(); }
+
+const NO_AUTORIZADO = (m) => new HttpError(403, 'usuario_no_autorizado', m || 'Tu cuenta no está autorizada para usar la integración con Canva.');
 const _userCache = new Map(); // hash(token) → {user, until}
 async function requireUser(req, c) {
   const auth = req.headers.get('Authorization') || '';
@@ -165,24 +182,44 @@ async function requireUser(req, c) {
   const hk = b64url(await sha256(token));
   const hit = _userCache.get(hk);
   if (hit && hit.until > Date.now()) return hit.user;
+  const sbHeaders = { apikey: c.supabaseKey, Authorization: 'Bearer ' + token, Accept: 'application/json' };
+  // 1) Sesión
   let r;
-  try {
-    r = await fetch(c.supabaseUrl + '/auth/v1/user', {
-      headers: { apikey: c.supabaseKey, Authorization: 'Bearer ' + token },
-    });
-  } catch (e) {
-    throw new HttpError(502, 'supabase_no_disponible', 'No se pudo validar la sesión con Supabase.');
-  }
+  try { r = await fetch(c.supabaseUrl + '/auth/v1/user', { headers: sbHeaders }); }
+  catch (e) { throw new HttpError(502, 'supabase_no_disponible', 'No se pudo validar la sesión con Supabase.'); }
   if (r.status === 401 || r.status === 403) throw new HttpError(401, 'sesion_invalida', 'Tu sesión expiró. Vuelve a iniciar sesión en el portal.');
   if (!r.ok) throw new HttpError(502, 'supabase_error', 'No se pudo validar la sesión con Supabase.');
   const u = await r.json().catch(() => null);
   if (!u || !u.id) throw new HttpError(401, 'sesion_invalida', 'Sesión no válida.');
-  const email = String(u.email || '').toLowerCase();
-  if (c.domains.length && !c.domains.some((d) => email.endsWith('@' + d))) {
-    throw new HttpError(403, 'dominio_no_permitido', 'Tu cuenta no está autorizada para usar la integración con Canva.');
-  }
-  const user = { id: String(u.id), email };
-  _userCache.set(hk, { user, until: Date.now() + 60000 });
+  const email = String(u.email || '').trim().toLowerCase();
+  // 2) Proveedor Google
+  const am = u.app_metadata || {};
+  if (am.provider !== 'google') throw NO_AUTORIZADO('Solo se permite el acceso con una cuenta de Google.');
+  // 3) Dominio (obligatorio en la configuración)
+  if (!email || !c.domains.some((d) => email.endsWith('@' + d))) throw new HttpError(403, 'dominio_no_permitido', 'Tu cuenta no está autorizada para usar la integración con Canva.');
+  // 4) Perfil en public.app_users con la sesión del usuario (nunca service_role)
+  let pr;
+  try {
+    pr = await fetch(c.supabaseUrl + '/rest/v1/app_users?select=*&auth_user_id=eq.' + encodeURIComponent(u.id), { headers: sbHeaders });
+  } catch (e) { throw new HttpError(502, 'supabase_no_disponible', 'No fue posible verificar tu autorización.'); }
+  if (pr.status === 401) throw new HttpError(401, 'sesion_invalida', 'Tu sesión expiró. Vuelve a iniciar sesión en el portal.');
+  if (!pr.ok) throw new HttpError(502, 'supabase_error', 'No fue posible verificar tu autorización.');
+  const filas = await pr.json().catch(() => null);
+  if (!Array.isArray(filas)) throw new HttpError(502, 'supabase_error', 'No fue posible verificar tu autorización.');
+  if (filas.length !== 1) throw NO_AUTORIZADO(filas.length ? 'No fue posible verificar tu autorización.' : 'Tu cuenta no está autorizada para usar esta aplicación.');
+  const p = filas[0] || {};
+  // 5) Correspondencia de identidad
+  if (p.auth_user_id === undefined || String(p.auth_user_id) !== String(u.id)) throw NO_AUTORIZADO('No fue posible verificar tu autorización.');
+  if (p.email == null || String(p.email).trim().toLowerCase() !== email) throw NO_AUTORIZADO('Tu perfil no coincide con la cuenta de Google utilizada.');
+  // 6) Activo
+  if (!perfilActivo(p)) throw NO_AUTORIZADO('Tu cuenta está inactiva.');
+  // 7) Rol válido
+  const role = perfilRol(p);
+  if (!ROLES_VALIDOS.includes(role)) throw NO_AUTORIZADO('Tu cuenta no tiene un rol válido asignado.');
+  // 8) SuperAdministrador exclusivo: ese correo solo como superadmin y ningún otro correo como superadmin
+  if ((email === c.superadmin) !== (role === 'superadmin')) throw NO_AUTORIZADO('El rol de SuperAdministrador no corresponde a esta cuenta.');
+  const user = { id: String(u.id), email, role };
+  _userCache.set(hk, { user, until: Date.now() + 30000 }); // 30 s: una baja o desactivación surte efecto pronto
   if (_userCache.size > 500) _userCache.clear();
   return user;
 }

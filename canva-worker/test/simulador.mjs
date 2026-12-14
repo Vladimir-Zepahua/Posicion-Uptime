@@ -16,8 +16,11 @@ const b64url = (buf) => Buffer.from(buf).toString('base64').replace(/\+/g, '-').
 
 export function crearSimulador(opts = {}) {
   const st = {
-    usuarios: Object.assign({ 'sb-token-ana': { id: 'uid-ana', email: 'ana@tecnomotum.com' },
-                              'sb-token-ext': { id: 'uid-ext', email: 'x@gmail.com' } }, opts.usuarios || {}),
+    // Sesiones de Supabase (token → usuario de Auth) y filas de public.app_users
+    usuarios: Object.assign({ 'sb-token-ana': { id: 'uid-ana', email: 'ana@tecnomotum.com', app_metadata: { provider: 'google' } },
+                              'sb-token-ext': { id: 'uid-ext', email: 'x@gmail.com', app_metadata: { provider: 'google' } } }, opts.usuarios || {}),
+    perfiles: (opts.perfiles || [{ auth_user_id: 'uid-ana', email: 'ana@tecnomotum.com', role: 'user', is_active: true }]).slice(),
+    consultasPerfil: [],
     codigos: new Map(),     // code → {challenge, redirect_uri, scope}
     accesos: new Map(),     // access → {exp, refresh}
     refresh: new Map(),     // refresh → {vivo}
@@ -66,6 +69,17 @@ export function crearSimulador(opts = {}) {
       const tok = (h.get('Authorization') || '').replace(/^Bearer\s+/i, '');
       const u = st.usuarios[tok];
       return u ? resp(200, u) : resp(401, { msg: 'invalid JWT' });
+    }
+    if (url.origin === SIM.supabaseUrl && url.pathname === '/rest/v1/app_users') {
+      // PostgREST simulado con RLS: cada sesión solo puede leer su propia fila
+      if (h.get('apikey') !== SIM.supabaseKey) return resp(401, { message: 'Invalid API key' });
+      const tok = (h.get('Authorization') || '').replace(/^Bearer\s+/i, '');
+      const u = st.usuarios[tok];
+      if (!u) return resp(401, { message: 'JWT expired' });
+      st.consultasPerfil.push({ token: tok, query: url.search, apikey: h.get('apikey') });
+      const m = /^eq\.(.+)$/.exec(url.searchParams.get('auth_user_id') || '');
+      const filas = st.perfiles.filter((p) => p.auth_user_id === u.id && (!m || p.auth_user_id === decodeURIComponent(m[1])));
+      return resp(200, filas);
     }
     if (url.origin !== 'https://api.canva.com') return resp(599, { error: 'host no simulado ' + url.origin });
     const path = url.pathname.replace('/rest/v1', '');
@@ -167,6 +181,7 @@ export function envSimulado(kv, extra = {}) {
     SUPABASE_URL: SIM.supabaseUrl,
     SUPABASE_PUBLISHABLE_KEY: SIM.supabaseKey,
     ALLOWED_EMAIL_DOMAINS: 'tecnomotum.com',
+    SUPERADMIN_EMAIL: 'jefe@tecnomotum.com',
     TOKEN_ENC_KEY: 'clave-de-prueba-larga-0123456789abcdef-NO-REAL',
     CANVA_KV: kv,
   }, extra);

@@ -4043,11 +4043,12 @@ function renderUtQuality(){
   box.style.display='flex';
 }
 function clearUtQuality(){
-  utDiscarded=[]; utOmitted=[]; utQualityStats=_utNewQualityStats();
+  utDiscarded=[]; utOmitted=[]; utQualityStats=_utNewQualityStats(); utPctStats=_utNewPctStats();
   const box=document.getElementById('utQuality'); if(box)box.style.display='none';
 }
 // Resumen de la última carga: registros procesados y descartados por % Conectado inválido
-var utPctStats={evaluados:0,procesados:0,descartados:0,motivos:{vacio:0,no_numerico:0,negativo:0,mayor_100:0}};
+function _utNewPctStats(){ return {evaluados:0,procesados:0,descartados:0,motivos:{vacio:0,no_numerico:0,negativo:0,mayor_100:0}}; }
+var utPctStats=_utNewPctStats();
 
 function processUptime(raw){
   const sampleKeys=Object.keys(raw[0]);
@@ -5686,7 +5687,7 @@ async function exportToCanva(tabId) {
         diseno = afJob.result && afJob.result.design;
         if (af.omitidos && af.omitidos.length) nota = 'Algunos campos del mapa no se llenaron: ' + af.omitidos.join('; ') + '.';
       } catch (e) {
-        if (e.code === 'cancelado' || e.code === 'canva_no_conectado') throw e;
+        if (e.code === 'cancelado' || e.code === 'cancelado_tarde' || e.code === 'canva_no_conectado') throw e;
         console.warn('[Canva] plantilla no disponible, se usa la imagen del reporte:', e.message);
         nota = 'No se pudo usar la plantilla de marca (' + e.message + '). Se creó el diseño con la imagen del reporte.';
         diseno = null;
@@ -5699,6 +5700,11 @@ async function exportToCanva(tabId) {
       nota = (nota ? nota + ' ' : '') + 'El diseño contiene el reporte como una imagen (no editable por elementos).';
     }
     var url = diseno && diseno.urls && (diseno.urls.edit_url || diseno.urls.view_url);
+    // Vigencia final: si se limpió el módulo mientras Canva creaba el diseño, no se presenta como éxito
+    try { _canvaVigente(p); } catch (e) {
+      throw CanvaError('cancelado_tarde', 'La exportación se canceló porque se limpiaron los archivos del reporte. ' +
+        'Canva alcanzó a crear un diseño con los datos anteriores; puedes eliminarlo desde tu cuenta de Canva.');
+    }
     if (!url) throw CanvaError('respuesta', 'Canva no devolvió el enlace del diseño.');
     if (canvas._puRecortado) nota += ' Las tablas largas aparecen con su área visible; el detalle completo está en las exportaciones a Excel y PDF.';
     showCanvaProgress('Listo', 100);
@@ -5724,7 +5730,8 @@ function _canvaAvisoSinConfigurar() {
 function handleCanvaError(err, tabId) {
   var code = err && err.code || '', msg = (err && err.message) || String(err);
   if (code === 'worker_sin_configurar') { _canvaAvisoSinConfigurar(); return; }
-  if (code === 'cancelado') { showCanvaToast(msg, 'warning'); return; }
+  // Cancelar una exportación no altera la conexión con Canva ya autorizada
+  if (code === 'cancelado' || code === 'cancelado_tarde') { showCanvaToast(msg, 'warning'); return; }
   if (code === 'canva_no_conectado') { showCanvaToast('La conexión con Canva ya no es válida. Pulsa «Conectar con Canva» para autorizar de nuevo.', 'warning'); return; }
   if (code === 'sesion_requerida' || code === 'sesion_invalida') { showCanvaToast('Tu sesión del portal expiró. Vuelve a iniciar sesión e inténtalo de nuevo.', 'error'); return; }
   if (code === 'canva_limite' || err.status === 429) { showCanvaToast('Canva está limitando las solicitudes. Espera un momento e inténtalo de nuevo.', 'warning'); return; }
@@ -6236,7 +6243,28 @@ var _rowsUnidades   = null;   // rows from Unidades file (already filtered Tract
 var _rowsPosiciones = null;   // rows from Posiciones file
 var _colsPos        = [];     // column names from Posiciones file
 var _diaSeq         = 0;      // PR #30: se incrementa al limpiar; descarta lecturas/cálculos anteriores
-var _diaLecturas    = 0;      // lecturas de archivo en curso
+// Lectura vigente por entrada de archivo: una selección nueva del mismo tipo reemplaza a la anterior
+var _diaLectura     = { unidades: 0, posiciones: 0 };   // último id emitido por entrada
+var _diaEnCurso     = { unidades: 0, posiciones: 0 };   // id de la lectura vigente aún sin terminar (0 = ninguna)
+function _diaHayLecturas() { return !!(_diaEnCurso.unidades || _diaEnCurso.posiciones); }
+function _diaIniciarLectura(tipo, texto) {
+  var lec = { tipo: tipo, id: ++_diaLectura[tipo], seq: _diaSeq };
+  _diaEnCurso[tipo] = lec.id;
+  setLoader(true, texto);
+  _actualizarLimpiarDia();
+  return lec;
+}
+// Devuelve true solo si la lectura sigue vigente; el indicador de carga sigue activo mientras quede otra vigente
+function _diaTerminarLectura(lec) {
+  var vigente = lec.seq === _diaSeq && lec.id === _diaLectura[lec.tipo];
+  if (vigente) _diaEnCurso[lec.tipo] = 0;
+  if (lec.seq === _diaSeq) {
+    if (_diaHayLecturas()) setLoader(true, 'Leyendo archivo de ' + (_diaEnCurso.unidades ? 'Unidades' : 'Posiciones') + '...');
+    else setLoader(false);
+  }
+  _actualizarLimpiarDia();
+  return vigente;
+}
 
 function _initDosArchivos() {
   var dzU  = document.getElementById('dzUnidades');
@@ -6294,13 +6322,10 @@ function _readExcel(file, callback) {
 
 function loadUnidades(file) {
   clrErr();
-  setLoader(true, 'Leyendo archivo de Unidades...');
-  var _seq = _diaSeq; _diaLecturas++; _actualizarLimpiarDia();
+  var _lec = _diaIniciarLectura('unidades', 'Leyendo archivo de Unidades...');
   _readExcel(file, function(err, rows) {
-    if (_seq !== _diaSeq) return; // lectura iniciada antes de «Limpiar archivos»: se descarta
-    _diaLecturas = Math.max(0, _diaLecturas - 1);
-    setLoader(false);
-    _actualizarLimpiarDia();
+    // Se descarta si se limpió el módulo o si después se eligió otro archivo de Unidades
+    if (!_diaTerminarLectura(_lec)) return;
     if (err) {
       setErr('No se pudo leer el archivo: ' + err.message);
       return;
@@ -6379,13 +6404,10 @@ function loadUnidades(file) {
 
 function loadPosiciones(file) {
   clrErr();
-  setLoader(true, 'Leyendo archivo de Posiciones...');
-  var _seq = _diaSeq; _diaLecturas++; _actualizarLimpiarDia();
+  var _lec = _diaIniciarLectura('posiciones', 'Leyendo archivo de Posiciones...');
   _readExcel(file, function(err, rows) {
-    if (_seq !== _diaSeq) return; // lectura iniciada antes de «Limpiar archivos»: se descarta
-    _diaLecturas = Math.max(0, _diaLecturas - 1);
-    setLoader(false);
-    _actualizarLimpiarDia();
+    // Se descarta si se limpió el módulo o si después se eligió otro archivo de Posiciones
+    if (!_diaTerminarLectura(_lec)) return;
     if (err) { setErr('Error en Posiciones: ' + err.message); return; }
     if (!rows.length) { setErr('El archivo de Posiciones está vacío.'); return; }
 
@@ -6419,7 +6441,7 @@ function _checkBothReady() {
 function _actualizarLimpiarDia(forzar) {
   var b = document.getElementById('btnLimpiarDia'); if (!b) return;
   var hay = !!(forzar || _rowsUnidades || _rowsPosiciones || (rows && rows.length) ||
-               (lastUnits && lastUnits.length) || _diaLecturas > 0);
+               (lastUnits && lastUnits.length) || _diaHayLecturas());
   b.disabled = !hay;
   b.title = hay ? 'Quitar los archivos y resultados actuales para analizar otro cliente' : 'No hay archivos cargados';
 }
@@ -6427,7 +6449,8 @@ function _destruirGrafica(ch) { try { if (ch && typeof ch.destroy === 'function'
 // Reinicio centralizado: deja el módulo como recién abierto, sin rastro del cliente anterior.
 function resetUptimeDia() {
   _diaSeq++;            // invalida lecturas y cálculos que sigan en curso
-  _diaLecturas = 0;
+  _diaLectura.unidades++; _diaLectura.posiciones++;
+  _diaEnCurso = { unidades: 0, posiciones: 0 };
   setLoader(false);
   // Gráficas: destruir antes de soltar las referencias
   gMini = _destruirGrafica(gMini); cMini = _destruirGrafica(cMini);

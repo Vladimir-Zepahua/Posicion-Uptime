@@ -18,9 +18,13 @@ const WORKER = 'http://127.0.0.1:' + pWorker;
 
 let sim, kv, env;
 function reiniciar(extra = {}) {
-  sim = crearSimulador({ usuarios: { mock: { id: '00000000-0000-0000-0000-000000000001', email: 'vladimirzepahua@tecnomotum.com' } } });
+  const SA = { id: '00000000-0000-0000-0000-000000000001', email: 'vladimirzepahua@tecnomotum.com' };
+  sim = crearSimulador({
+    usuarios: { mock: Object.assign({ app_metadata: { provider: 'google' } }, SA) },
+    perfiles: [{ auth_user_id: SA.id, email: SA.email, role: 'superadmin', is_active: true }],
+  });
   kv = kvMemoria();
-  env = envSimulado(kv, Object.assign({ CANVA_REDIRECT_URI: WORKER + '/oauth/callback', ALLOWED_ORIGINS: PORTAL }, extra));
+  env = envSimulado(kv, Object.assign({ CANVA_REDIRECT_URI: WORKER + '/oauth/callback', ALLOWED_ORIGINS: PORTAL, SUPERADMIN_EMAIL: 'vladimirzepahua@tecnomotum.com' }, extra));
   globalThis.fetch = sim.fetch; // el Worker solo "ve" el simulador
 }
 reiniciar();
