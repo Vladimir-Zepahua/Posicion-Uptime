@@ -108,7 +108,7 @@ with sync_playwright() as p:
     b.close()
     b,pg,errs=page(p,SA); W=welcome(pg)
     chk('cada persona ve sus propios datos (SuperAdministrador: «Vladimir Zepahua Luna», VL)',W['title']=='Bienvenido, Vladimir Zepahua Luna' and W['ini']=='VL',W)
-    chk('rol y correo de la sesión sin cambios',pg.evaluate("[document.querySelector('#homeWelcome .auth-user-mail').textContent,document.querySelector('#homeWelcome .auth-user-role').textContent]")==['vladimirzepahua@tecnomotum.com','SuperAdministrador'])
+    chk('rol y correo de la sesión sin cambios (cuenta en el menú principal)',pg.evaluate("[document.querySelector('#homeMenu .auth-user-mail').textContent,document.querySelector('#homeMenu .auth-user-role').textContent]")==['vladimirzepahua@tecnomotum.com','SuperAdministrador'])
     b.close()
     b,pg,errs=page(p,None)
     r=pg.evaluate("[cxNombreUsuario({}, 'sofia_ramirez2@tecnomotum.com'), cxIniciales(cxNombreUsuario({}, 'sofia_ramirez2@tecnomotum.com')), cxNombreUsuario({full_name:'  María   José  '}, 'x@y'), cxIniciales('Ana')]")

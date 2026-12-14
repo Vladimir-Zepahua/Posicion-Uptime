@@ -1187,11 +1187,24 @@ td{padding:10px 16px}
     border: 1px solid var(--brd);
   }
   .module-header-right{display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:flex-end}
+  /* PR #30 — «Limpiar archivos»: reinicia el flujo de carga del módulo sin salir de él */
+  .btn-limpiar-archivos{display:inline-flex;align-items:center;gap:6px;padding:8px 16px;background:var(--fill2);border:1.5px solid var(--brd2);border-radius:20px;font-family:'Montserrat',sans-serif;font-size:11px;font-weight:700;color:var(--txt2);cursor:pointer;letter-spacing:.3px;white-space:nowrap;transition:border-color .2s,color .2s,background-color .2s,opacity .2s,transform .15s}
+  .btn-limpiar-archivos svg{width:13px;height:13px;flex:none}
+  .btn-limpiar-archivos:hover:not(:disabled){border-color:var(--err);color:var(--err);background:var(--err-bg)}
+  .btn-limpiar-archivos:active:not(:disabled){transform:scale(.97)}
+  .btn-limpiar-archivos:focus-visible{outline:2px solid var(--acc-ring);outline-offset:2px}
+  .btn-limpiar-archivos:disabled{opacity:.45;cursor:not-allowed}
+  /* Barra de acciones de exportación al inicio del reporte */
+  .ut-acciones{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:0 0 16px}
+  .ut-acciones>button{flex:1 1 160px;justify-content:center}
+  @media(max-width:640px){.ut-acciones>button{flex:1 1 100%}}
   @media(max-width:640px){
     .module-header{flex-wrap:wrap;gap:12px}
     .module-header-left{flex-wrap:wrap;gap:8px;min-width:0}
     .module-title{font-size:16px}
     .module-header-right{width:100%;justify-content:space-between;flex-wrap:nowrap}
+    .module-header-right:has(.btn-limpiar-archivos){flex-wrap:wrap;justify-content:flex-end}
+    .btn-limpiar-archivos{padding:8px 12px}
   }
   .module-header-left {
     display: flex;
@@ -1652,7 +1665,6 @@ td{padding:10px 16px}
   .ac-kpi { display:flex;flex-direction:column;gap:4px;padding:12px 14px;background:var(--sur2);border:1px solid var(--brd);border-top:3px solid var(--acc);border-radius:10px; }
   .ac-kpi b { font-size:20px;line-height:1;font-variant-numeric:tabular-nums; } .ac-kpi span { font-size:11px;color:var(--mut); }
   .ac-kpi.k1 { border-top-color:#9b7bff; } .ac-kpi.k2 { border-top-color:#2fbf80; } .ac-kpi.k3 { border-top-color:#ff5c70; }
-  .ac-kpi-note { grid-column:1/-1;font-size:11px;color:var(--mut); }
   .ac-filters { display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px; }
   .ac-filters select { background:var(--sur2);color:var(--txt);border:1px solid var(--brd);border-radius:8px;padding:8px 10px;font-size:11.5px;font-family:inherit;cursor:pointer; }
   .ac-filters .btn-maestro { margin-left:auto;flex:0 0 auto;width:auto;padding-left:18px;padding-right:18px; }
@@ -2300,11 +2312,7 @@ td{padding:10px 16px}
     </section>
   </div>
   <div class="home-footer home-footer-cuenta">
-    <div class="auth-user" role="group" aria-label="Cuenta con sesión iniciada">
-      <span class="cuenta-foto" aria-hidden="true"><img class="cuenta-img" alt="" referrerpolicy="no-referrer" style="display:none"><span class="cuenta-ini"></span></span>
-      <span class="cuenta-txt"><span class="cuenta-det"><span class="cuenta-nom"></span><span class="auth-user-role"></span></span><span class="auth-user-mail"></span></span>
-      <button type="button" class="auth-logout" onclick="authSignOut()" aria-label="Cerrar sesión" title="Cerrar sesión"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 17l5-5-5-5M20 12H9M12 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7"/></svg><span class="auth-logout-txt">Cerrar sesión</span></button>
-    </div>
+    <!-- PR #30: la tarjeta de cuenta se muestra solo en el menú principal (#homeMenu) -->
     <span class="home-footer-copy"><span class="home-footer-info" aria-hidden="true">!</span>© 2026 Tecnomotum · Todos los derechos reservados</span>
   </div>
 </div>
@@ -2422,16 +2430,18 @@ td{padding:10px 16px}
 <!-- Canva modals -->
 <div class="canva-modal-bg" id="canvaProgressModal">
   <div class="canva-modal-box">
-    <h3>Exportando a Canva</h3><p id="canvaProgressTxt">Iniciando...</p>
-    <div class="canva-progress-track"><div class="canva-progress-fill" id="canvaProgressBar"></div></div>
+    <h3>Exportando a Canva</h3><p id="canvaProgressTxt" role="status" aria-live="polite">Iniciando...</p>
+    <div class="canva-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="Progreso de la exportación"><div class="canva-progress-fill" id="canvaProgressBar"></div></div>
+    <button class="canva-btn-close" id="canvaCancelarBtn" style="display:none" onclick="canvaCancelarConexion()">Cancelar conexión</button>
   </div>
 </div>
 <div class="canva-modal-bg" id="canvaSuccessModal">
   <div class="canva-modal-box">
     <div style="font-size:48px;margin-bottom:16px">&#127912;</div>
-    <h3>Diseno creado en Canva</h3><p>Tu reporte fue exportado exitosamente.</p>
-    <a class="canva-btn-open" id="canvaDesignLink" href="#" target="_blank">Abrir en Canva</a><br>
+    <h3>Diseño creado en Canva</h3><p>Tu reporte se exportó a tu cuenta de Canva.</p><p id="canvaSuccessNota" style="display:none;font-size:12px"></p>
+    <a class="canva-btn-open" id="canvaDesignLink" href="#" target="_blank" rel="noopener noreferrer">Abrir en Canva</a><br>
     <button class="canva-btn-close" onclick="document.getElementById('canvaSuccessModal').classList.remove('show')">Cerrar</button>
+    <button class="canva-btn-close" onclick="document.getElementById('canvaSuccessModal').classList.remove('show');canvaDesconectar()" title="Revoca el acceso del portal a tu cuenta de Canva">Desconectar Canva</button>
   </div>
 </div>
 <div class="canva-modal-bg" id="canvaInfoModal" onclick="if(event.target===this)this.classList.remove('show')">
@@ -2510,6 +2520,10 @@ td{padding:10px 16px}
       <span class="module-title">Uptime del Día</span>
     </div>
     <div class="module-header-right">
+      <button type="button" class="btn-limpiar-archivos" id="btnLimpiarDia" onclick="resetUptimeDia()" disabled title="No hay archivos cargados" aria-label="Limpiar archivos y reiniciar el módulo" data-capture-exclude>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6"/></svg>
+        Limpiar archivos
+      </button>
       <button type="button" class="theme-toggle" aria-label="Modo oscuro" aria-pressed="false" onclick="puTema.alternar()">
         <svg class="ic-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M4.6 4.6l1.6 1.6M17.8 17.8l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.6 19.4l1.6-1.6M17.8 6.2l1.6-1.6"/></svg>
         <svg class="ic-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 14.2A8.5 8.5 0 0 1 9.8 3.5a8.5 8.5 0 1 0 10.7 10.7z"/></svg>
@@ -2606,10 +2620,10 @@ td{padding:10px 16px}
 
   <!-- Dashboard -->
   <div id="dash">
-    <div style="display:flex;gap:10px;margin-bottom:16px;flex-wrap:wrap">
-      <button id="btnExportCanvaPos" onclick="exportToCanva('pos')"
+    <div style="display:flex;gap:10px;margin-bottom:16px;flex-wrap:wrap" role="toolbar" aria-label="Exportar reporte" data-capture-exclude>
+      <button type="button" id="btnExportCanvaPos" data-canva-btn onclick="exportToCanva('pos')"
               style="flex:1;min-width:130px;padding:10px 16px;font-size:11px;font-weight:700;background:var(--sur);border:1px solid var(--brd2);border-radius:8px;color:var(--acc3);cursor:pointer;font-family:'Montserrat',sans-serif">
-        &#127912; Exportar a Canva
+        <span aria-hidden="true">&#127912;</span> <span class="canva-lbl">Exportar a Canva</span>
       </button>
       <button onclick="exportSinPosicionXlsx()"
               style="flex:1;min-width:130px;padding:10px 16px;font-size:11px;font-weight:700;background:var(--sur);border:1px solid var(--ok);border-radius:8px;color:var(--ok);cursor:pointer;font-family:'Montserrat',sans-serif">
@@ -2640,7 +2654,7 @@ td{padding:10px 16px}
     <div class="cc"><div class="cc-head">Conectividad por grupo</div><div id="bars"></div></div>
     <div class="sec-lbl">Matriz de conectividad por unidad</div>
     <section id="cmCard" aria-label="Matriz de conectividad por unidad">
-      <div class="cm-tools">
+      <div class="cm-tools" data-capture-exclude>
         <input type="search" class="cm-search" id="cmSearch" placeholder="Buscar ECO…" aria-label="Buscar por ECO" autocomplete="off" oninput="renderConnMatrixRows()">
         <select class="cm-select" id="cmFilter" aria-label="Filtrar unidades" onchange="renderConnMatrixRows()">
           <option value="all">Todas las unidades</option>
@@ -2672,6 +2686,10 @@ td{padding:10px 16px}
       <span class="module-title">Uptime Mensual</span>
     </div>
     <div class="module-header-right">
+      <button type="button" class="btn-limpiar-archivos" id="btnLimpiarMensual" onclick="resetUptimeMensual()" disabled title="No hay archivos cargados" aria-label="Limpiar archivos y reiniciar el módulo" data-capture-exclude>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6"/></svg>
+        Limpiar archivos
+      </button>
       <button type="button" class="theme-toggle" aria-label="Modo oscuro" aria-pressed="false" onclick="puTema.alternar()">
         <svg class="ic-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M4.6 4.6l1.6 1.6M17.8 17.8l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.6 19.4l1.6-1.6M17.8 6.2l1.6-1.6"/></svg>
         <svg class="ic-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 14.2A8.5 8.5 0 0 1 9.8 3.5a8.5 8.5 0 1 0 10.7 10.7z"/></svg>
@@ -2715,8 +2733,17 @@ td{padding:10px 16px}
     </div>
   </section>
   <div id="utDash" style="display:none">
+    <!-- ── ACCIONES DE EXPORTACIÓN (al inicio del reporte) ── -->
+    <div class="btn-pdf-wrap ut-acciones" id="utAcciones" role="toolbar" aria-label="Exportar reporte" data-capture-exclude>
+      <button type="button" class="btn-export-canva" id="btnExportCanvaUt" data-canva-btn onclick="exportToCanva('uptime')"><span aria-hidden="true">&#127912;</span> <span class="canva-lbl">Exportar a Canva</span></button>
+      <button class="btn-export-xlsx" id="btnExportXlsxUt" onclick="exportUptimeMensualXlsx()">&#128202; Exportar a Excel</button>
+      <button class="btn-ut-pdf show" id="btnUtPdf" onclick="openBrandModal('uptime')">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+        Exportar PDF →
+      </button>
+    </div>
     <!-- ── FILTROS INTERACTIVOS (Uptime Mensual) ── -->
-    <div class="ut-filters" id="utFilters" role="search" aria-label="Filtros de Uptime Mensual">
+    <div class="ut-filters" id="utFilters" role="search" aria-label="Filtros de Uptime Mensual" data-capture-exclude>
       <div class="ut-fgroup"><label for="utFilterMes">Mes</label>
         <select id="utFilterMes" class="ut-select"><option value="">Todos los meses</option></select></div>
       <div class="ut-fgroup"><label for="utFilterRange">Nivel de uptime</label>
@@ -2798,14 +2825,6 @@ td{padding:10px 16px}
           <th onclick="sortUt('uptime')">Uptime <span class="sort-icon">↕</span></th>
           <th>Nivel</th></tr></thead><tbody id="utTbody"></tbody></table></div>
       </div>
-    </div>
-    <div class="btn-pdf-wrap">
-      <button class="btn-export-canva" id="btnExportCanvaUt" onclick="exportToCanva('uptime')">&#127912; Exportar a Canva</button>
-      <button class="btn-export-xlsx" id="btnExportXlsxUt" onclick="exportUptimeMensualXlsx()">&#128202; Exportar a Excel</button>
-      <button class="btn-ut-pdf show" id="btnUtPdf" onclick="openBrandModal('uptime')">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
-        Exportar PDF →
-      </button>
     </div>
   </div>
 </div><!-- /tab-uptime -->
@@ -3502,8 +3521,10 @@ function load(file){
   document.getElementById('fSize').textContent=fmtBytes(file.size);
   fileBar.classList.add('show');
   setLoader(true);
+  const _seq=++_diaSeq; _actualizarLimpiarDia(true);
   const r=new FileReader();
   r.onload=e=>{
+    if(_seq!==_diaSeq) return;
     try{
       const wb=ext==='csv'?XLSX.read(e.target.result,{type:'string',cellDates:true}):XLSX.read(e.target.result,{type:'array',cellDates:true});
       const sheet=wb.Sheets[wb.SheetNames[0]];
@@ -3513,7 +3534,7 @@ function load(file){
       setLoader(false);openModal();
     }catch(err){setLoader(false);setErr('Error al leer: '+err.message)}
   };
-  r.onerror=()=>{setLoader(false);setErr('No se pudo leer el archivo.')};
+  r.onerror=()=>{if(_seq!==_diaSeq)return;setLoader(false);setErr('No se pudo leer el archivo.')};
   ext==='csv'?r.readAsText(file):r.readAsArrayBuffer(file);
 }
 
@@ -3550,7 +3571,9 @@ function openModal(){
 // ── PROCESS ────────────────────────────────────────────────────────────────────
 function _processSingleFile(){
   setLoader(true);
+  var _seq=_diaSeq;
   setTimeout(()=>{
+    if(_seq!==_diaSeq) return; // se limpió el módulo mientras esperaba
     try{
       /*
         Valores especiales por celda:
@@ -3582,7 +3605,7 @@ function _processSingleFile(){
       }).filter(u=>u.eco);
 
       if(!units.length)throw new Error('No se encontraron filas con ECO válido.');
-      lastUnits=units;
+      lastUnits=units; _actualizarLimpiarDia();
       renderExecDashboard(units);
       renderConnMatrix(units);
 
@@ -3784,6 +3807,55 @@ let utVehModelo={};       // vehículo → modelo (para recalcular modelos con l
 
 // Uptime Mensual — UI refs resolved lazily (avoid null at parse time)
 var _utDz, _utFi, _utDash, _utFileBar, _utErrBox, _utErrMsg;
+var _utSeq = 0;          // PR #30: se incrementa al limpiar; descarta lecturas anteriores
+var _utLeyendo = false;  // lectura de archivo en curso
+function _actualizarLimpiarMensual() {
+  var b = document.getElementById('btnLimpiarMensual'); if (!b) return;
+  var hay = !!(_utLeyendo || (utData && utData.length) ||
+               (_utFileBar && _utFileBar.classList.contains('show')) ||
+               (_utErrBox && _utErrBox.style.display === 'flex'));
+  b.disabled = !hay;
+  b.title = hay ? 'Quitar el archivo y los resultados actuales para analizar otro cliente' : 'No hay archivos cargados';
+}
+// Reinicio centralizado del módulo. Es distinto de «Limpiar filtros» (clearUtFilters), que conserva el archivo.
+function resetUptimeMensual() {
+  _utSeq++; _utLeyendo = false;
+  setLoader(false);
+  var fi = document.getElementById('utFileInput'); if (fi) fi.value = '';
+  // Gráficas: destruir TODAS las instancias de Chart.js del módulo
+  [utBarCh, utDistCh, utModelsCh, utMonthTrendCh, utMonthBarCh2, utMonthCh].forEach(function(ch){
+    try { if (ch && ch.destroy) ch.destroy(); } catch (e) {}
+  });
+  utBarCh = utDistCh = utModelsCh = utMonthTrendCh = utMonthBarCh2 = utMonthCh = null;
+  var dash = document.getElementById('utDash');
+  if (dash && typeof Chart !== 'undefined' && Chart.getChart) {
+    dash.querySelectorAll('canvas').forEach(function(cv){ var ch = Chart.getChart(cv); if (ch) ch.destroy(); });
+  }
+  // Datos, filtros, orden y calidad
+  utData = []; utFiltered = []; utVehModelo = {}; utModeloCounts = {}; utMonthAvgMap = {};
+  utSortActive = false; utSortCol = 'uptime'; utSortDir = -1;
+  resetUtFilterControls(); clearUtModelFilter();
+  var mSel = document.getElementById('utFilterMes'); if (mSel) mSel.innerHTML = '<option value="">Todos los meses</option>';
+  document.querySelectorAll('#tab-uptime .ut-table thead th').forEach(function(th){
+    th.classList.remove('sorted'); var ic = th.querySelector('.sort-icon'); if (ic) ic.textContent = '↕';
+  });
+  var tb = document.getElementById('utTbody'); if (tb) tb.innerHTML = '';
+  var rc = document.getElementById('utRowCount'); if (rc) rc.textContent = '';
+  clearUtQuality();
+  // Archivo, errores y vista inicial de carga
+  var fn = document.getElementById('utFName'); if (fn) fn.textContent = '—';
+  var fs = document.getElementById('utFSize'); if (fs) fs.textContent = '—';
+  if (_utFileBar) _utFileBar.classList.remove('show');
+  clrUtErr();
+  if (dash) dash.style.display = 'none';
+  var dz = document.getElementById('utDz'); if (dz) { dz.style.display = ''; dz.classList.remove('over'); }
+  if (typeof updateUtFilterUi === 'function') updateUtFilterUi();
+  if (typeof canvaCancelarPendiente === 'function') canvaCancelarPendiente('uptime');
+  _actualizarLimpiarMensual();
+  var tab = document.getElementById('tab-uptime');
+  if (tab && tab.scrollIntoView) tab.scrollIntoView({ block: 'start' });
+  if (typeof showCanvaToast === 'function') showCanvaToast('Archivo limpiado. Puedes cargar el de otro cliente.');
+}
 
 const setUtErr = function(m) {
   if (!_utErrMsg) _utErrMsg = document.getElementById('utErrMsg');
@@ -3828,20 +3900,8 @@ function _initUtListeners() {
   }
   if (utFi) utFi.addEventListener('change', function(e) { loadUt(e.target.files[0]); });
 
-  if (btnUtReset) btnUtReset.addEventListener('click', function() {
-    if (utFi) utFi.value = '';
-    utData = []; utFiltered = []; utVehModelo = {}; utSortActive = false;
-    resetUtFilterControls(); clearUtModelFilter();
-    if (utDash)    utDash.style.display = 'none';
-    if (utFileBar) if(_utFileBar)_utFileBar.classList.remove('show');
-    clrUtErr(); clearUtQuality();
-    if(utBarCh){utBarCh.destroy();utBarCh=null;}
-    if(utDistCh){utDistCh.destroy();utDistCh=null;}
-    if(utModelsCh){utModelsCh.destroy();utModelsCh=null;}
-    if(utMonthTrendCh){utMonthTrendCh.destroy();utMonthTrendCh=null;}
-    if(utMonthBarCh2){utMonthBarCh2.destroy();utMonthBarCh2=null;}
-    utModeloCounts={}; utMonthAvgMap={};
-  });
+  // «✕ Cambiar» de la barra del archivo usa el mismo reinicio centralizado
+  if (btnUtReset) btnUtReset.addEventListener('click', function() { resetUptimeMensual(); });
 
   // btnGo (confirm columns modal)
   var btnGo = document.getElementById('btnGo');
@@ -3889,8 +3949,11 @@ function loadUt(file){
   document.getElementById('utFSize').textContent=fmtBytes(file.size);
   if(_utFileBar)_utFileBar.classList.add('show');
   setLoader(true,'PROCESANDO UPTIME...');
+  const _seq=++_utSeq; _utLeyendo=true; _actualizarLimpiarMensual();
   const r=new FileReader();
   r.onload=e=>{
+    if(_seq!==_utSeq) return; // lectura iniciada antes de «Limpiar archivos»: se descarta
+    _utLeyendo=false;
     try{
       const wb=ext==='csv'
         ?XLSX.read(e.target.result,{type:'string',cellDates:false})
@@ -3909,8 +3972,9 @@ function loadUt(file){
       }
       processUptime(raw);
     }catch(err){setLoader(false);setUtErr('Error al leer: '+err.message)}
+    _actualizarLimpiarMensual();
   };
-  r.onerror=()=>{setLoader(false);setUtErr('No se pudo leer el archivo.')};
+  r.onerror=()=>{if(_seq!==_utSeq)return;_utLeyendo=false;setLoader(false);setUtErr('No se pudo leer el archivo.');_actualizarLimpiarMensual();};
   ext==='csv'?r.readAsText(file):r.readAsArrayBuffer(file);
 }
 
@@ -4108,6 +4172,7 @@ function processUptime(raw){
   // Los descartes por % Conectado se informan en el apartado "Calidad de datos" (sin aviso adicional)
 
   setLoader(false);
+  _actualizarLimpiarMensual();
   utDash.scrollIntoView({behavior:'smooth',block:'start'});
 }
 
@@ -5278,338 +5343,396 @@ async function triggerUtPdf(lhImg, brand){
 
 // ══ CANVA CONNECT API CLIENT ══════════════════════════════════
 // ══════════════════════════════════════════════════════════════════
-// UNITPOS — Canva Connect API Client
-// Se inyecta en posicionamiento.html dentro del bloque de JS principal
+// Posicion-Uptime — Exportación a Canva (PR #30)
+// El navegador NUNCA recibe ni guarda tokens de Canva: toda llamada pasa por el
+// Worker de Cloudflare (carpeta canva-worker/), que identifica al usuario con su
+// sesión de Supabase y guarda los tokens cifrados del lado del servidor.
 // ══════════════════════════════════════════════════════════════════
 
-// ── Configuración (ajustar antes de deploy) ───────────────────────
-var CANVA_WORKER_URL       = 'https://TU_WORKER.workers.dev';  // URL de tu Cloudflare Worker
-var CANVA_BRAND_TEMPLATE_ID = '';   // Brand Template ID de Canva (opcional — para autofill)
+// ── Configuración ─────────────────────────────────────────────────
+// URL pública del Worker desplegado, sin barra final. Vacía = integración sin configurar.
+// Ver canva-worker/README.md. La plantilla de marca (opcional) se configura en el Worker.
+var CANVA_WORKER_URL = '';
 
-// ── Estado de sesión Canva ─────────────────────────────────────────
-var _canvaSession = {
-  accessToken : localStorage.getItem('canva_access_token')  || null,
-  userId      : localStorage.getItem('canva_user_id')       || null,
-  expiresAt   : parseInt(localStorage.getItem('canva_expires_at') || '0'),
-};
+// ── Estado compartido por Uptime del Día y Uptime Mensual ─────────
+// Limpieza de la versión anterior, que guardaba tokens de Canva en el navegador
+try { ['canva_access_token', 'canva_user_id', 'canva_expires_at'].forEach(function (k) { localStorage.removeItem(k); }); sessionStorage.removeItem('canva_pending_tab'); } catch (e) {}
+var _canva = { estado: 'desconocido', plantilla: false, ocupado: false, pendiente: null, ventana: null, authUrl: '', esperando: null };
 
-function canvaIsAuthenticated() {
-  return !!_canvaSession.accessToken && Date.now() < _canvaSession.expiresAt;
+function canvaConfigurado() {
+  return /^https:\/\/[a-z0-9.-]+(:\d+)?(\/[^\s?#]*)?$/i.test(String(CANVA_WORKER_URL || '')) || /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(String(CANVA_WORKER_URL || ''));
+}
+function canvaWorkerBase() { return String(CANVA_WORKER_URL || '').replace(/\/+$/, ''); }
+function canvaWorkerOrigin() { try { return new URL(canvaWorkerBase()).origin; } catch (e) { return ''; } }
+function canvaIsAuthenticated() { return _canva.estado === 'conectado'; }
+
+function CanvaError(code, message, status) { var e = new Error(message || code); e.code = code; e.status = status || 0; return e; }
+
+async function _canvaTokenSesion() {
+  var s = null;
+  try { var r = await authClient().auth.getSession(); s = r && r.data && r.data.session; } catch (e) { s = null; }
+  if (!s || !s.access_token) throw CanvaError('sesion_requerida', 'Inicia sesión en el portal para usar Canva.');
+  return s.access_token;
 }
 
-function canvaSaveSession(data) {
-  _canvaSession.accessToken = data.access_token;
-  _canvaSession.userId      = data.user_id;
-  _canvaSession.expiresAt   = Date.now() + (data.expires_in || 3500) * 1000;
-  localStorage.setItem('canva_access_token', _canvaSession.accessToken);
-  localStorage.setItem('canva_user_id',      _canvaSession.userId);
-  localStorage.setItem('canva_expires_at',   String(_canvaSession.expiresAt));
-}
-
-function canvaClearSession() {
-  _canvaSession = { accessToken: null, userId: null, expiresAt: 0 };
-  localStorage.removeItem('canva_access_token');
-  localStorage.removeItem('canva_user_id');
-  localStorage.removeItem('canva_expires_at');
-}
-
-// ── API helpers ────────────────────────────────────────────────────
+// Llamada al Worker con la sesión de Supabase del usuario (nunca con tokens de Canva)
 async function canvaWorkerFetch(path, opts) {
   opts = opts || {};
-  var headers = Object.assign({ 'Content-Type': 'application/json' }, opts.headers || {});
-  if (_canvaSession.accessToken) {
-    headers['Authorization'] = 'Bearer ' + _canvaSession.accessToken;
+  if (!canvaConfigurado()) throw CanvaError('worker_sin_configurar', 'La integración con Canva aún no está configurada.');
+  var headers = Object.assign({}, opts.headers || {});
+  headers['Authorization'] = 'Bearer ' + await _canvaTokenSesion();
+  if (opts.json !== undefined) { headers['Content-Type'] = 'application/json'; opts.body = JSON.stringify(opts.json); }
+  var resp;
+  try {
+    resp = await fetch(canvaWorkerBase() + path, { method: opts.method || 'GET', headers: headers, body: opts.body, credentials: 'omit', cache: 'no-store' });
+  } catch (e) {
+    throw CanvaError('red', 'No se pudo contactar el servicio de Canva. Verifica tu conexión a internet e inténtalo de nuevo.');
   }
-  var resp = await fetch(CANVA_WORKER_URL + path, Object.assign({}, opts, { headers: headers }));
-  var data;
-  try { data = await resp.json(); } catch(e) { data = { error: true, message: resp.statusText }; }
+  var data = null;
+  try { data = await resp.json(); } catch (e) { data = null; }
   if (!resp.ok) {
-    var msg = data.message || data.error || ('HTTP ' + resp.status);
-    if (resp.status === 401) canvaClearSession();
-    throw new Error(msg);
+    var code = (data && data.error) || ('http_' + resp.status);
+    if (code === 'canva_no_conectado') { _canva.estado = 'desconectado'; canvaPintarBotones(); }
+    throw CanvaError(code, (data && data.message) || ('El servicio de Canva respondió con error ' + resp.status + '.'), resp.status);
   }
-  return data;
+  return data || {};
 }
 
-async function canvaEnsureToken() {
-  if (canvaIsAuthenticated()) return;
-  // Try refresh
-  if (_canvaSession.userId) {
-    try {
-      var refreshed = await canvaWorkerFetch('/api/canva/refresh', {
-        method: 'POST',
-        body: JSON.stringify({ user_id: _canvaSession.userId }),
+// ── Estado de conexión y botones ──────────────────────────────────
+var _canvaEstadoProm = null;
+function canvaActualizarEstado() {
+  if (!canvaConfigurado()) { _canva.estado = 'sin_configurar'; canvaPintarBotones(); return Promise.resolve(_canva.estado); }
+  if (_canvaEstadoProm) return _canvaEstadoProm;
+  _canvaEstadoProm = canvaWorkerFetch('/canva/status').then(function (d) {
+    _canva.estado = d.connected ? 'conectado' : 'desconectado';
+    _canva.plantilla = !!d.plantilla;
+    return _canva.estado;
+  }).catch(function (e) {
+    if (e.code !== 'sesion_requerida') console.warn('[Canva] estado:', e.message);
+    if (_canva.estado !== 'conectado') _canva.estado = 'desconocido';
+    return _canva.estado;
+  }).then(function (r) { _canvaEstadoProm = null; canvaPintarBotones(); return r; });
+  return _canvaEstadoProm;
+}
+function canvaPintarBotones() {
+  var conectar = _canva.estado === 'desconectado';
+  document.querySelectorAll('[data-canva-btn]').forEach(function (btn) {
+    var lbl = btn.querySelector('.canva-lbl');
+    if (lbl) lbl.textContent = _canva.ocupado ? 'Exportando a Canva…' : (conectar ? 'Conectar con Canva' : 'Exportar a Canva');
+    btn.setAttribute('aria-busy', _canva.ocupado ? 'true' : 'false');
+    btn.dataset.canvaEstado = _canva.estado;
+    if (!btn.disabled) {
+      btn.title = !canvaConfigurado() ? 'La integración con Canva está pendiente de configurar'
+        : conectar ? 'Se abrirá Canva para autorizar el acceso; después la exportación continúa automáticamente'
+        : 'Crear un diseño en tu cuenta de Canva con el reporte actual';
+    }
+  });
+}
+function updateCanvaButtonStates() { canvaPintarBotones(); if (canvaConfigurado()) canvaActualizarEstado(); }
+
+// Se llama al limpiar un módulo: una exportación pendiente de ese módulo no debe continuar
+function canvaCancelarPendiente(tabId) {
+  if (_canva.pendiente && _canva.pendiente.tab === tabId) _canva.pendiente.cancelado = true;
+}
+function _canvaSeq(tabId) { return tabId === 'uptime' ? _utSeq : _diaSeq; }
+function _canvaVigente(p) {
+  if (!p || p.cancelado || _canvaSeq(p.tab) !== p.seq)
+    throw CanvaError('cancelado', 'La exportación se canceló porque se limpiaron los archivos del reporte.');
+}
+
+// ── Autorización (ventana emergente; el reporte cargado no se pierde) ──
+function _canvaAbrirVentana(url) {
+  var w = 560, h = 720;
+  var left = Math.max(0, (window.screenX || 0) + ((window.outerWidth || w) - w) / 2);
+  var top = Math.max(0, (window.screenY || 0) + ((window.outerHeight || h) - h) / 2);
+  var win = null;
+  try { win = window.open(url || 'about:blank', 'pu-canva-auth', 'popup=yes,width=' + w + ',height=' + h + ',left=' + left + ',top=' + top); } catch (e) { win = null; }
+  if (win && !url) {
+    try { win.document.title = 'Conectando con Canva…'; win.document.body.style.cssText = 'font-family:system-ui,sans-serif;background:#081E43;color:#F2F6FB;display:grid;place-items:center;min-height:100vh;margin:0'; win.document.body.textContent = 'Conectando con Canva…'; } catch (e) {}
+  }
+  return win;
+}
+function canvaReintentarVentana() {
+  var m = document.getElementById('canvaInfoModal'); if (m) m.classList.remove('show');
+  if (!_canva.authUrl) return;
+  _canva.ventana = _canvaAbrirVentana(_canva.authUrl);
+  if (_canva.ventana) showCanvaProgress('Autoriza el acceso en la ventana de Canva. La exportación continuará automáticamente.', 20);
+}
+function canvaEsperarConexion() {
+  return new Promise(function (resolve, reject) {
+    var fin = false, inicio = Date.now(), cerradaDesde = 0, timer = null;
+    function terminar(ok, err) {
+      if (fin) return; fin = true;
+      window.removeEventListener('message', onMsg); clearInterval(timer); _canva.esperando = null;
+      var cb = document.getElementById('canvaCancelarBtn'); if (cb) cb.style.display = 'none';
+      try { if (_canva.ventana && !_canva.ventana.closed) _canva.ventana.close(); } catch (e) {}
+      _canva.ventana = null;
+      ok ? resolve() : reject(err);
+    }
+    function onMsg(ev) {
+      if (ev.origin !== canvaWorkerOrigin() || !ev.data || ev.data.type !== 'pu-canva-oauth') return;
+      if (ev.data.ok) { _canva.estado = 'conectado'; canvaPintarBotones(); terminar(true); }
+      else terminar(false, CanvaError('autorizacion', ev.data.message || 'No se completó la autorización en Canva.'));
+    }
+    window.addEventListener('message', onMsg);
+    var cb = document.getElementById('canvaCancelarBtn'); if (cb) cb.style.display = '';
+    _canva.esperando = { cancelar: function () { terminar(false, CanvaError('cancelado', 'Se canceló la conexión con Canva.')); } };
+    // Respaldo: si la ventana no puede avisar (políticas del navegador), se consulta el estado
+    timer = setInterval(function () {
+      if (fin) return;
+      if (Date.now() - inicio > 5 * 60 * 1000) return terminar(false, CanvaError('tiempo', 'Se agotó el tiempo para autorizar en Canva. Inténtalo de nuevo.'));
+      var cerrada = false; try { cerrada = !_canva.ventana || _canva.ventana.closed; } catch (e) { cerrada = false; }
+      if (cerrada && !cerradaDesde) cerradaDesde = Date.now();
+      canvaActualizarEstado().then(function (st) {
+        if (st === 'conectado') terminar(true);
+        else if (cerradaDesde && Date.now() - cerradaDesde > 2500) terminar(false, CanvaError('cancelado', 'Se cerró la ventana de Canva sin completar la autorización.'));
       });
-      canvaSaveSession(refreshed);
-      return;
-    } catch(e) { /* fall through to re-auth */ }
+    }, 2000);
+  });
+}
+async function canvaConectar(ventana) {
+  var d = await canvaWorkerFetch('/canva/connect/start', { method: 'POST', json: {} });
+  if (!d.auth_url || !/^https:\/\/www\.canva\.com\//.test(d.auth_url)) throw CanvaError('respuesta', 'El servicio de Canva devolvió una dirección de autorización no válida.');
+  _canva.authUrl = d.auth_url;
+  _canva.ventana = ventana && !ventana.closed ? ventana : null;
+  if (_canva.ventana) { try { _canva.ventana.location.replace(d.auth_url); } catch (e) { _canva.ventana = null; } }
+  if (!_canva.ventana) _canva.ventana = _canvaAbrirVentana(d.auth_url);
+  if (!_canva.ventana) {
+    showCanvaModal('Permite la ventana de Canva',
+      'Tu navegador bloqueó la ventana de autorización. Pulsa el botón para abrirla; la exportación continuará al terminar.' +
+      '<br><br><button type="button" class="canva-btn-open" onclick="canvaReintentarVentana()">Abrir autorización de Canva</button>', 'warning');
+  } else {
+    showCanvaProgress('Autoriza el acceso en la ventana de Canva. La exportación continuará automáticamente.', 20);
   }
-  // Need full auth
-  throw new Error('AUTH_REQUIRED');
+  await canvaEsperarConexion();
+}
+async function canvaDesconectar() {
+  try { await canvaWorkerFetch('/canva/disconnect', { method: 'POST', json: {} }); _canva.estado = 'desconectado'; canvaPintarBotones(); showCanvaToast('Se desconectó tu cuenta de Canva.'); }
+  catch (e) { showCanvaToast('No se pudo desconectar Canva: ' + e.message, 'error'); }
 }
 
-// ── Step 1: Capturar dashboard como PNG ───────────────────────────
+// ── Captura del reporte (excluye controles marcados con data-capture-exclude) ──
+function _canvaResumenCaptura(tabId) {
+  var d = document.createElement('div');
+  d.setAttribute('data-capture-temp', '');
+  d.style.cssText = 'padding:14px 18px;margin:0 0 14px;border-radius:12px;background:rgba(8,30,67,.85);color:#F2F6FB;font-family:Montserrat,sans-serif';
+  var hoy = TODAY.toLocaleDateString('es-MX', { year: 'numeric', month: 'long', day: 'numeric' });
+  var t = tabId === 'uptime' ? 'Reporte de Uptime Mensual' : 'Reporte de Uptime del Día';
+  var sub = 'Generado el ' + hoy;
+  if (tabId === 'uptime') {
+    var f = utFiltrosAplicadosTexto();
+    sub += ' · ' + utFiltered.length + ' de ' + utData.length + ' registros' + (f ? ' · Filtros: ' + f : ' · Sin filtros');
+  } else {
+    sub += ' · ' + lastUnits.length + ' tractocamiones analizados';
+  }
+  var h = document.createElement('div'); h.style.cssText = 'font-size:18px;font-weight:800'; h.textContent = t;
+  var s = document.createElement('div'); s.style.cssText = 'font-size:12px;color:#A6DBFF;margin-top:4px'; s.textContent = sub;
+  d.appendChild(h); d.appendChild(s);
+  return d;
+}
+function utFiltrosAplicadosTexto() {
+  var out = [];
+  var sel = function (id) { var e = document.getElementById(id); return e && e.value ? e.options[e.selectedIndex].text : ''; };
+  var mes = sel('utFilterMes'); if (mes) out.push('Mes ' + mes);
+  var niv = sel('utFilterRange'); if (niv) out.push('Nivel ' + niv);
+  var mod = sel('utFilterModelo'); if (mod) out.push('Modelo ' + mod);
+  var q = document.getElementById('utSearch'); if (q && q.value.trim()) out.push('Búsqueda «' + q.value.trim() + '»');
+  return out.join(' · ');
+}
 async function captureReportAsImage(tabId) {
   var el = document.getElementById(tabId === 'uptime' ? 'utDash' : 'dash');
-  if (!el) throw new Error('No hay reporte generado. Procesa un archivo primero.');
-
-  // Expand scrollable tables temporarily
-  var scrollEls = el.querySelectorAll('.ts, .ut-scroll');
-  var origHeights = [];
-  scrollEls.forEach(function(s, i) {
-    origHeights[i] = s.style.maxHeight;
-    s.style.maxHeight = 'none';
-  });
-
-  var canvas;
-  try {
-    canvas = await puConTemaExportacion(function(){ return html2canvas(el, {
-      backgroundColor : '#ffffff',
-      scale           : 1.5,
-      useCORS         : true,
-      logging         : false,
-      windowWidth     : 1280,
-    }); });
-  } finally {
-    scrollEls.forEach(function(s, i) { s.style.maxHeight = origHeights[i]; });
-  }
-  return canvas;
-}
-
-// ── Step 2: PNG blob → Canva Asset ────────────────────────────────
-async function uploadImageToCanva(canvas, reportName) {
-  return new Promise(function(resolve, reject) {
-    canvas.toBlob(async function(blob) {
-      try {
-        var form = new FormData();
-        form.append('file', blob, reportName + '.png');
-        form.append('name', reportName);
-        // Upload (no JSON body — multipart)
-        var resp = await fetch(CANVA_WORKER_URL + '/api/canva/upload-asset', {
-          method  : 'POST',
-          headers : { 'Authorization': 'Bearer ' + _canvaSession.accessToken },
-          body    : form,
-        });
-        var data = await resp.json();
-        if (!resp.ok) throw new Error(data.message || 'Upload failed');
-        resolve(data.asset_id);
-      } catch(e) { reject(e); }
-    }, 'image/png', 0.92);
-  });
-}
-
-// ── Step 3: Construir payload de datos del reporte ────────────────
-function buildReportPayload(tabId) {
-  var today    = TODAY.toLocaleDateString('es-MX', { day:'2-digit', month:'2-digit', year:'numeric' });
-  var todayLng = TODAY.toLocaleDateString('es-MX', { weekday:'long', year:'numeric', month:'long', day:'numeric' });
-
-  if (tabId === 'uptime') {
-    if (!utData || !utData.length) throw new Error('Sin datos de uptime. Carga un archivo primero.');
-    if (!utFiltered.length) throw new Error('No hay registros con los filtros actuales. Ajusta o limpia los filtros para exportar.');
-    var fleet    = getUtFleetSummary(utFiltered);   // mismo criterio que dashboard, Excel y PDF
-    var vehs     = fleet.total;
-    var avgUp    = fleet.avgUptime.toFixed(1);
-    var highN    = fleet.high;
-    var medN     = fleet.med;
-    var lowN     = fleet.low;
-    var pctHigh  = fleet.pctHigh;
-    var pctMed   = fleet.pctMed;
-    var pctLow   = fleet.pctLow;
-    var meses    = fleet.meses;
-    return {
-      titulo_reporte   : 'Reporte de Uptime Mensual',
-      fecha_generacion : today,
-      fecha_larga      : todayLng,
-      total_vehiculos  : String(vehs),
-      uptime_promedio  : avgUp + '%',
-      vehiculos_alto   : String(highN),
-      vehiculos_medio  : String(medN),
-      vehiculos_bajo   : String(lowN),
-      porcentaje_alto  : pctHigh.toFixed(1) + '%',
-      porcentaje_medio : pctMed.toFixed(1) + '%',
-      porcentaje_bajo  : pctLow.toFixed(1) + '%',
-      meses_analizados : String(meses.length),
-      tipo_reporte     : 'Uptime Mensual',
-    };
-  } else {
-    if (!lastUnits || !lastUnits.length) throw new Error('Sin datos de posicionamiento. Carga un archivo primero.');
-    var gpsU  = lastUnits.filter(function(u){ return !u.gpsNA; });
-    var camU  = lastUnits.filter(function(u){ return !u.camNA; });
-    var gPos  = gpsU.filter(function(u){ return u.gpsOk; }).length;
-    var cPos  = camU.filter(function(u){ return u.camOk; }).length;
-    return {
-      titulo_reporte   : 'Reporte de Posicionamiento Diario',
-      fecha_generacion : today,
-      fecha_larga      : todayLng,
-      total_vehiculos  : String(lastUnits.length),
-      gps_posicionando : gPos + ' / ' + gpsU.length,
-      cam_posicionando : cPos + ' / ' + camU.length,
-      pct_gps          : gpsU.length ? ((gPos/gpsU.length)*100).toFixed(1)+'%' : '0%',
-      pct_cam          : camU.length ? ((cPos/camU.length)*100).toFixed(1)+'%' : '0%',
-      tipo_reporte     : 'Posicionamiento GPS y Camara',
-    };
-  }
-}
-
-// ── Step 4: Crear diseño en Canva ─────────────────────────────────
-async function createCanvaDesign(reportPayload, assetId, reportName) {
-  // Build autofill data array (Canva Autofill format)
-  var dataItems = Object.entries(reportPayload).map(function(entry) {
-    return { name: entry[0], type: 'text', text: { text: entry[1] } };
-  });
-
-  // If asset was uploaded, add it as image data item
-  if (assetId) {
-    dataItems.push({
-      name  : 'imagen_grafica',
-      type  : 'image',
-      image : { type: 'asset', asset_id: assetId },
+  if (!el || el.offsetParent === null && getComputedStyle(el).display === 'none') throw CanvaError('sin_reporte', 'No hay reporte generado. Procesa un archivo primero.');
+  var ocultos = [], expandidos = [], recortado = false;
+  var temp = _canvaResumenCaptura(tabId);
+  el.insertBefore(temp, el.firstChild);
+  el.querySelectorAll('[data-capture-exclude]').forEach(function (n) { ocultos.push([n, n.style.display]); n.style.display = 'none'; });
+  function expandir() {
+    el.querySelectorAll('.ts, .ut-scroll, .cm-scroll').forEach(function (s) {
+      expandidos.push([s, s.style.maxHeight, s.style.overflow]); s.style.maxHeight = 'none'; s.style.overflow = 'visible';
     });
   }
-
-  var body = {
-    title : reportName,
-    data  : dataItems,
-  };
-
-  // Use autofill if brand template configured
-  if (CANVA_BRAND_TEMPLATE_ID) {
-    body.brand_template_id = CANVA_BRAND_TEMPLATE_ID;
-  }
-
-  var result = await canvaWorkerFetch('/api/canva/create-design', {
-    method : 'POST',
-    body   : JSON.stringify(body),
-  });
-
-  // If autofill job → poll until done
-  if (result.job_id) {
-    return await pollCanvaJob(result.job_id);
-  }
-  return result;
-}
-
-// ── Step 5: Poll async job ────────────────────────────────────────
-async function pollCanvaJob(jobId) {
-  var maxAttempts = 20;
-  for (var i = 0; i < maxAttempts; i++) {
-    await new Promise(function(r){ setTimeout(r, 2000); });
-    var status = await canvaWorkerFetch('/api/canva/poll/' + jobId);
-    if (status.status === 'success') return status;
-    if (status.status === 'failed')  throw new Error('Canva job failed. Check template configuration.');
-    // still running → continue polling
-  }
-  throw new Error('Timeout: Canva tardó demasiado en crear el diseño.');
-}
-
-// ── MAIN: Exportar a Canva ─────────────────────────────────────────
-async function exportToCanva(tabId) {
-  var reportName = tabId === 'uptime'
-    ? 'Uptime_Mensual_' + TODAY.toLocaleDateString('es-MX').replace(/\//g,'-')
-    : 'Posicionamiento_' + TODAY.toLocaleDateString('es-MX').replace(/\//g,'-');
-
-  // Show progress modal
-  showCanvaProgress('Iniciando exportación...', 0);
-
+  function contraer() { expandidos.forEach(function (x) { x[0].style.maxHeight = x[1]; x[0].style.overflow = x[2]; }); expandidos = []; }
+  var canvas;
   try {
-    // ── Check worker is configured ──
-    if (CANVA_WORKER_URL.includes('TU_WORKER')) {
-      throw new Error('WORKER_NOT_CONFIGURED');
+    expandir();
+    var W = Math.max(el.scrollWidth, 320), H = Math.max(el.scrollHeight, 200);
+    var escala = Math.min(2, 7900 / H, Math.sqrt(24000000 / (W * H)));
+    if (escala < 1) { // demasiado alto para ser legible: las tablas largas quedan con su área visible
+      contraer(); recortado = true;
+      W = Math.max(el.scrollWidth, 320); H = Math.max(el.scrollHeight, 200);
+      escala = Math.min(2, 7900 / H, Math.sqrt(24000000 / (W * H)));
     }
+    canvas = await puConTemaExportacion(function () {
+      return html2canvas(el, { backgroundColor: '#081E43', scale: Math.max(0.5, escala), useCORS: true, logging: false });
+    });
+  } finally {
+    contraer();
+    ocultos.forEach(function (x) { x[0].style.display = x[1]; });
+    if (temp.parentNode) temp.parentNode.removeChild(temp);
+  }
+  canvas._puRecortado = recortado;
+  return canvas;
+}
+function _canvaBlob(canvas) {
+  return new Promise(function (res, rej) { canvas.toBlob(function (b) { b ? res(b) : rej(CanvaError('png', 'No se pudo preparar la imagen PNG del reporte.')); }, 'image/png'); });
+}
+function _canvaPausa(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+async function _canvaSondear(path, p, pctDesde, pctHasta, texto) {
+  var esperas = [700, 1000, 1500, 2000, 2500, 3000], inicio = Date.now();
+  for (var i = 0; ; i++) {
+    await _canvaPausa(esperas[Math.min(i, esperas.length - 1)]);
+    _canvaVigente(p);
+    var d = await canvaWorkerFetch(path);
+    var job = d.job || {};
+    if (job.status === 'success') return job;
+    if (job.status === 'failed') throw CanvaError('job_fallido', 'Canva no pudo completar el proceso' + (job.error && job.error.message ? ': ' + job.error.message : '.'));
+    if (Date.now() - inicio > 120000) throw CanvaError('tiempo', 'Canva tardó demasiado en responder. Inténtalo de nuevo.');
+    showCanvaProgress(texto, Math.min(pctHasta, pctDesde + (i + 1) * 4));
+  }
+}
 
-    // ── Auth check ──
-    showCanvaProgress('Verificando autenticación con Canva...', 10);
-    await canvaEnsureToken();
+// ── Datos del reporte (solo el análisis actual y los filtros activos) ──
+function buildReportPayload(tabId) {
+  var today = TODAY.toLocaleDateString('es-MX', { day: '2-digit', month: '2-digit', year: 'numeric' });
+  var todayLng = TODAY.toLocaleDateString('es-MX', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+  if (tabId === 'uptime') {
+    if (!utData || !utData.length) throw CanvaError('sin_datos', 'Sin datos de uptime. Carga un archivo primero.');
+    if (!utFiltered.length) throw CanvaError('sin_datos', 'No hay registros con los filtros actuales. Ajusta o limpia los filtros para exportar.');
+    var fleet = getUtFleetSummary(utFiltered);   // mismo criterio que dashboard, Excel y PDF
+    return {
+      titulo_reporte: 'Reporte de Uptime Mensual',
+      tipo_reporte: 'Uptime Mensual',
+      fecha_generacion: today,
+      fecha_larga: todayLng,
+      total_vehiculos: String(fleet.total),
+      uptime_promedio: fleet.avgUptime.toFixed(1) + '%',
+      vehiculos_alto: String(fleet.high),
+      vehiculos_medio: String(fleet.med),
+      vehiculos_bajo: String(fleet.low),
+      porcentaje_alto: fleet.pctHigh.toFixed(1) + '%',
+      porcentaje_medio: fleet.pctMed.toFixed(1) + '%',
+      porcentaje_bajo: fleet.pctLow.toFixed(1) + '%',
+      meses_analizados: String(fleet.meses.length),
+      registros_visibles: utFiltered.length + ' de ' + utData.length,
+      filtros_aplicados: utFiltrosAplicadosTexto() || 'Sin filtros',
+    };
+  }
+  if (!lastUnits || !lastUnits.length) throw CanvaError('sin_datos', 'Sin datos de posicionamiento. Carga los archivos y calcula primero.');
+  var gpsU = lastUnits.filter(function (u) { return !u.gpsNA; });
+  var camU = lastUnits.filter(function (u) { return !u.camNA; });
+  var gPos = gpsU.filter(function (u) { return u.gpsOk; }).length;
+  var cPos = camU.filter(function (u) { return u.camOk; }).length;
+  var ambos = lastUnits.filter(function (u) { return u.gpsOk && u.camOk; }).length;
+  var pct = function (a, b) { return b ? ((a / b) * 100).toFixed(1) + '%' : '0%'; };
+  return {
+    titulo_reporte: 'Reporte de Uptime del Día',
+    tipo_reporte: 'Posicionamiento GPS y Cámara',
+    fecha_generacion: today,
+    fecha_larga: todayLng,
+    total_tractocamiones: String(lastUnits.length),
+    gps_posicionando: gPos + ' / ' + gpsU.length,
+    cam_posicionando: cPos + ' / ' + camU.length,
+    gps_sin_posicion: String(gpsU.length - gPos),
+    cam_sin_posicion: String(camU.length - cPos),
+    pct_gps: pct(gPos, gpsU.length),
+    pct_cam: pct(cPos, camU.length),
+    ambos_posicionando: String(ambos),
+    gps_sin_equipo: String(lastUnits.length - gpsU.length),
+    cam_sin_equipo: String(lastUnits.length - camU.length),
+  };
+}
 
-    // ── Capture image ──
-    showCanvaProgress('Capturando reporte como imagen...', 25);
-    var canvas   = await captureReportAsImage(tabId);
-
-    // ── Upload to Canva ──
-    showCanvaProgress('Subiendo imagen a Canva...', 45);
-    var assetId  = await uploadImageToCanva(canvas, reportName);
-
-    // ── Build payload ──
-    showCanvaProgress('Preparando datos del reporte...', 60);
-    var payload  = buildReportPayload(tabId);
-
-    // ── Create design ──
-    showCanvaProgress('Creando diseño en Canva...', 75);
-    var design   = await createCanvaDesign(payload, assetId, reportName);
-
-    // ── Done ──
+// ── Exportación principal ─────────────────────────────────────────
+async function exportToCanva(tabId) {
+  tabId = tabId === 'uptime' ? 'uptime' : 'pos';
+  if (_canva.ocupado) return;
+  if (!canvaConfigurado()) { _canvaAvisoSinConfigurar(); return; }
+  var payload;
+  try { payload = buildReportPayload(tabId); } catch (e) { showCanvaToast(e.message, 'warning'); return; }
+  // La ventana se abre en el mismo clic para que el navegador no la bloquee
+  var ventana = _canva.estado === 'conectado' ? null : _canvaAbrirVentana('');
+  var p = { tab: tabId, seq: _canvaSeq(tabId), cancelado: false };
+  _canva.pendiente = p; _canva.ocupado = true; canvaPintarBotones();
+  var fecha = TODAY.toLocaleDateString('es-MX').replace(/\//g, '-');
+  var nombre = (tabId === 'uptime' ? 'Uptime Mensual ' : 'Uptime del Día ') + fecha;
+  try {
+    showCanvaProgress('Verificando la conexión con Canva…', 5);
+    var st = await canvaActualizarEstado();
+    if (st !== 'conectado') {
+      await canvaConectar(ventana);
+      ventana = null;
+      showCanvaToast('Cuenta de Canva conectada. Continuando con la exportación…', 'success');
+    } else if (ventana) { try { ventana.close(); } catch (e) {} ventana = null; }
+    _canvaVigente(p);
+    payload = buildReportPayload(tabId); // datos vigentes tras la autorización
+    showCanvaProgress('Capturando el reporte…', 30);
+    var canvas = await captureReportAsImage(tabId);
+    _canvaVigente(p);
+    showCanvaProgress('Preparando la imagen PNG…', 40);
+    var blob = await _canvaBlob(canvas);
+    showCanvaProgress('Subiendo la imagen a Canva…', 48);
+    var up = await canvaWorkerFetch('/canva/assets', { method: 'POST', body: blob, headers: { 'Content-Type': 'image/png', 'X-Asset-Name': encodeURIComponent(nombre.slice(0, 50)) } });
+    if (!up.job || !up.job.id) throw CanvaError('respuesta', 'Canva no confirmó la subida de la imagen.');
+    var job = up.job.status === 'success' ? up.job : await _canvaSondear('/canva/assets/jobs/' + encodeURIComponent(up.job.id), p, 52, 70, 'Canva está procesando la imagen…');
+    var assetId = job.asset && job.asset.id;
+    if (!assetId) throw CanvaError('respuesta', 'Canva no devolvió el identificador de la imagen.');
+    _canvaVigente(p);
+    var diseno = null, nota = '';
+    if (_canva.plantilla) {
+      try {
+        showCanvaProgress('Llenando la plantilla de marca…', 75);
+        var af = await canvaWorkerFetch('/canva/autofills', { method: 'POST', json: { title: nombre, asset_id: assetId, valores: payload } });
+        var afJob = af.job && af.job.status === 'success' ? af.job : await _canvaSondear('/canva/autofills/' + encodeURIComponent(af.job.id), p, 78, 92, 'Canva está generando el diseño desde la plantilla…');
+        diseno = afJob.result && afJob.result.design;
+        if (af.omitidos && af.omitidos.length) nota = 'Algunos campos del mapa no se llenaron: ' + af.omitidos.join('; ') + '.';
+      } catch (e) {
+        if (e.code === 'cancelado' || e.code === 'canva_no_conectado') throw e;
+        console.warn('[Canva] plantilla no disponible, se usa la imagen del reporte:', e.message);
+        nota = 'No se pudo usar la plantilla de marca (' + e.message + '). Se creó el diseño con la imagen del reporte.';
+        diseno = null;
+      }
+    }
+    if (!diseno) {
+      showCanvaProgress('Creando el diseño en tu cuenta de Canva…', 85);
+      var dr = await canvaWorkerFetch('/canva/designs', { method: 'POST', json: { asset_id: assetId, title: nombre, width: canvas.width, height: canvas.height } });
+      diseno = dr.design;
+      nota = (nota ? nota + ' ' : '') + 'El diseño contiene el reporte como una imagen (no editable por elementos).';
+    }
+    var url = diseno && diseno.urls && (diseno.urls.edit_url || diseno.urls.view_url);
+    if (!url) throw CanvaError('respuesta', 'Canva no devolvió el enlace del diseño.');
+    if (canvas._puRecortado) nota += ' Las tablas largas aparecen con su área visible; el detalle completo está en las exportaciones a Excel y PDF.';
+    showCanvaProgress('Listo', 100);
     hideCanvaProgress();
-    showCanvaSuccess(design.edit_url || design.view_url, reportName);
-
-  } catch(err) {
+    showCanvaSuccess(url, nombre, nota.trim());
+  } catch (err) {
+    try { if (ventana && !ventana.closed) ventana.close(); } catch (e) {}
     hideCanvaProgress();
     handleCanvaError(err, tabId);
+  } finally {
+    if (_canva.pendiente === p) _canva.pendiente = null;
+    _canva.ocupado = false; canvaPintarBotones();
   }
 }
 
-// ── OAuth callback handler (called on page load if code in URL) ───
-async function handleCanvaOAuthCallback() {
-  var params = new URLSearchParams(window.location.search);
-  var code   = params.get('code');
-  var state  = params.get('state');
-  if (!code || !state) return;
-
-  showCanvaProgress('Completando autenticación con Canva...', 50);
-  try {
-    var data = await canvaWorkerFetch('/api/canva/callback?code=' + code + '&state=' + state);
-    canvaSaveSession(data);
-    hideCanvaProgress();
-    // Clean URL
-    window.history.replaceState({}, document.title, window.location.pathname);
-    showCanvaToast('Conectado con Canva exitosamente. Ahora puedes exportar.', 'success');
-    // Retry pending export if stored
-    var pendingTab = sessionStorage.getItem('canva_pending_tab');
-    if (pendingTab) {
-      sessionStorage.removeItem('canva_pending_tab');
-      setTimeout(function(){ exportToCanva(pendingTab); }, 500);
-    }
-  } catch(e) {
-    hideCanvaProgress();
-    showCanvaToast('Error al conectar con Canva: ' + e.message, 'error');
-  }
+function _canvaAvisoSinConfigurar() {
+  showCanvaModal('Integración con Canva pendiente de configurar',
+    'Para exportar a Canva falta desplegar el Worker de Cloudflare y registrar la integración en el Canva Developer Portal.<br><br>' +
+    'Sigue <strong>canva-worker/README.md</strong> y después asigna la URL del Worker en <code>CANVA_WORKER_URL</code>.', 'warning');
 }
 
-// ── Error handler ─────────────────────────────────────────────────
-async function handleCanvaError(err, tabId) {
-  var msg = err.message || String(err);
-
-  if (msg === 'AUTH_REQUIRED') {
-    // Store pending tab and redirect to auth
-    sessionStorage.setItem('canva_pending_tab', tabId);
-    showCanvaProgress('Redirigiendo a Canva para autenticación...', 15);
-    try {
-      var authData = await canvaWorkerFetch('/api/canva/auth');
-      window.location.href = authData.auth_url;
-    } catch(e2) {
-      hideCanvaProgress();
-      showCanvaToast('No se pudo conectar con el worker: ' + e2.message, 'error');
-    }
-    return;
-  }
-
-  if (msg === 'WORKER_NOT_CONFIGURED') {
-    showCanvaModal(
-      'Worker no configurado',
-      'El Cloudflare Worker no ha sido desplegado aún.<br><br>' +
-      'Sigue las instrucciones del archivo <strong>README.md</strong> para desplegarlo, ' +
-      'luego actualiza la variable <code>CANVA_WORKER_URL</code> en el HTML.',
-      'warning'
-    );
-    return;
-  }
-
-  if (msg.includes('rate limit') || msg.includes('429')) {
-    showCanvaToast('Límite de API de Canva alcanzado. Espera un momento e intenta de nuevo.', 'warning');
-    return;
-  }
-
-  showCanvaToast('Error al exportar a Canva: ' + msg, 'error');
+// ── Errores ───────────────────────────────────────────────────────
+function handleCanvaError(err, tabId) {
+  var code = err && err.code || '', msg = (err && err.message) || String(err);
+  if (code === 'worker_sin_configurar') { _canvaAvisoSinConfigurar(); return; }
+  if (code === 'cancelado') { showCanvaToast(msg, 'warning'); return; }
+  if (code === 'canva_no_conectado') { showCanvaToast('La conexión con Canva ya no es válida. Pulsa «Conectar con Canva» para autorizar de nuevo.', 'warning'); return; }
+  if (code === 'sesion_requerida' || code === 'sesion_invalida') { showCanvaToast('Tu sesión del portal expiró. Vuelve a iniciar sesión e inténtalo de nuevo.', 'error'); return; }
+  if (code === 'canva_limite' || err.status === 429) { showCanvaToast('Canva está limitando las solicitudes. Espera un momento e inténtalo de nuevo.', 'warning'); return; }
+  showCanvaToast('No se pudo exportar a Canva: ' + msg, 'error');
 }
+
+// Compatibilidad: el retorno de Canva ya no llega a esta página (se usa una ventana emergente)
+function handleCanvaOAuthCallback() {}
 
 // ── UI: Progress Modal ─────────────────────────────────────────────
 function showCanvaProgress(message, pct) {
@@ -5619,35 +5742,38 @@ function showCanvaProgress(message, pct) {
   var txt = document.getElementById('canvaProgressTxt');
   var bar = document.getElementById('canvaProgressBar');
   if (txt) txt.textContent = message;
-  if (bar) bar.style.width = pct + '%';
+  if (bar) bar.style.width = Math.max(0, Math.min(100, pct)) + '%';
+  var track = bar && bar.parentNode; if (track) track.setAttribute('aria-valuenow', String(Math.round(pct)));
 }
-
 function hideCanvaProgress() {
   var modal = document.getElementById('canvaProgressModal');
   if (modal) modal.classList.remove('show');
 }
-
-function showCanvaSuccess(url, name) {
+function canvaCancelarConexion() {
+  if (_canva.esperando) _canva.esperando.cancelar();
+}
+function showCanvaSuccess(url, name, nota) {
   var modal = document.getElementById('canvaSuccessModal');
-  if (!modal) { window.open(url, '_blank'); return; }
+  if (!modal) { window.open(url, '_blank', 'noopener'); return; }
   modal.classList.add('show');
   var link = document.getElementById('canvaDesignLink');
-  if (link) { link.href = url; link.textContent = 'Abrir "' + name + '" en Canva'; }
+  if (link) { link.href = url; link.textContent = 'Abrir «' + name + '» en Canva'; }
+  var n = document.getElementById('canvaSuccessNota');
+  if (n) { n.textContent = nota || ''; n.style.display = nota ? '' : 'none'; }
 }
-
 function showCanvaToast(message, type) {
   setToast(true, message);
-  setTimeout(function(){ setToast(false); }, 5000);
+  clearTimeout(showCanvaToast._t);
+  showCanvaToast._t = setTimeout(function () { setToast(false); }, 5000);
 }
-
 function showCanvaModal(title, body, type) {
   var el = document.getElementById('canvaInfoModal');
-  if (!el) { alert(title + '\n\n' + body.replace(/<[^>]+>/g,'')); return; }
+  if (!el) { alert(title + '\n\n' + body.replace(/<[^>]+>/g, '')); return; }
   el.classList.add('show');
   var t = document.getElementById('canvaInfoTitle');
   var b = document.getElementById('canvaInfoBody');
   if (t) t.textContent = title;
-  if (b) b.innerHTML  = body;
+  if (b) b.innerHTML = body;
 }
 
 // ── Run OAuth callback check on page load ─────────────────────────
@@ -6087,19 +6213,11 @@ document.addEventListener('DOMContentLoaded', function() {
     });
   }
   if (fi) fi.addEventListener('change', function(e){ load(e.target.files[0]); });
-  if (btnReset) btnReset.addEventListener('click', function(){
-    if(fi) fi.value=''; rows=[]; cols=[]; lastUnits=[]; renderConnMatrix([]);
-    gMini=cMini=gpsDonutCh=camDonutCh=mainCh=null;
-    var dash=document.getElementById('dash');
-    var fileBar=document.getElementById('fileBar');
-    if(dash)    dash.classList.remove('show');
-    if(fileBar) fileBar.classList.remove('show');
-    clrErr();
-  });
+  // El antiguo ✕ del archivo único usa el mismo reinicio centralizado (destruye las gráficas)
+  if (btnReset) btnReset.addEventListener('click', function(){ resetUptimeDia(); });
 
   // ── Other init ──
-  handleCanvaOAuthCallback();
-  updateCanvaButtonStates();
+  updateCanvaButtonStates();   // estado de conexión con Canva compartido por ambos módulos
   imeiInit();
   _initDosArchivos();   // register two-file upload
   _initUtListeners();   // register Uptime Mensual listeners
@@ -6110,13 +6228,6 @@ document.addEventListener('DOMContentLoaded', function() {
   }).catch(function(e){ console.warn('[DB] init:', e); });
 });
 
-function updateCanvaButtonStates() {
-  var btns = document.querySelectorAll('.btn-export-canva');
-  var authed = canvaIsAuthenticated();
-  btns.forEach(function(btn) {
-    btn.title = authed ? 'Exportar a Canva' : 'Clic para conectar con Canva';
-  });
-}
 
 // ══════════════════════════════════════════════════════════════════
 // UPTIME DEL DÍA — SISTEMA DE DOS ARCHIVOS
@@ -6124,6 +6235,8 @@ function updateCanvaButtonStates() {
 var _rowsUnidades   = null;   // rows from Unidades file (already filtered Tractocamiones)
 var _rowsPosiciones = null;   // rows from Posiciones file
 var _colsPos        = [];     // column names from Posiciones file
+var _diaSeq         = 0;      // PR #30: se incrementa al limpiar; descarta lecturas/cálculos anteriores
+var _diaLecturas    = 0;      // lecturas de archivo en curso
 
 function _initDosArchivos() {
   var dzU  = document.getElementById('dzUnidades');
@@ -6182,8 +6295,12 @@ function _readExcel(file, callback) {
 function loadUnidades(file) {
   clrErr();
   setLoader(true, 'Leyendo archivo de Unidades...');
+  var _seq = _diaSeq; _diaLecturas++; _actualizarLimpiarDia();
   _readExcel(file, function(err, rows) {
+    if (_seq !== _diaSeq) return; // lectura iniciada antes de «Limpiar archivos»: se descarta
+    _diaLecturas = Math.max(0, _diaLecturas - 1);
     setLoader(false);
+    _actualizarLimpiarDia();
     if (err) {
       setErr('No se pudo leer el archivo: ' + err.message);
       return;
@@ -6263,8 +6380,12 @@ function loadUnidades(file) {
 function loadPosiciones(file) {
   clrErr();
   setLoader(true, 'Leyendo archivo de Posiciones...');
+  var _seq = _diaSeq; _diaLecturas++; _actualizarLimpiarDia();
   _readExcel(file, function(err, rows) {
+    if (_seq !== _diaSeq) return; // lectura iniciada antes de «Limpiar archivos»: se descarta
+    _diaLecturas = Math.max(0, _diaLecturas - 1);
     setLoader(false);
+    _actualizarLimpiarDia();
     if (err) { setErr('Error en Posiciones: ' + err.message); return; }
     if (!rows.length) { setErr('El archivo de Posiciones está vacío.'); return; }
 
@@ -6290,6 +6411,69 @@ function _checkBothReady() {
   var ready = _rowsUnidades && _rowsPosiciones;
   var el = document.getElementById('dzBothReady');
   if (el) el.style.display = ready ? '' : 'none';
+  _actualizarLimpiarDia();
+}
+
+// ── PR #30 · «Limpiar archivos» (Uptime del Día) ───────────────────
+// Habilita el botón solo cuando hay algo que limpiar (archivos, lecturas en curso o resultados).
+function _actualizarLimpiarDia(forzar) {
+  var b = document.getElementById('btnLimpiarDia'); if (!b) return;
+  var hay = !!(forzar || _rowsUnidades || _rowsPosiciones || (rows && rows.length) ||
+               (lastUnits && lastUnits.length) || _diaLecturas > 0);
+  b.disabled = !hay;
+  b.title = hay ? 'Quitar los archivos y resultados actuales para analizar otro cliente' : 'No hay archivos cargados';
+}
+function _destruirGrafica(ch) { try { if (ch && typeof ch.destroy === 'function') ch.destroy(); } catch (e) {} return null; }
+// Reinicio centralizado: deja el módulo como recién abierto, sin rastro del cliente anterior.
+function resetUptimeDia() {
+  _diaSeq++;            // invalida lecturas y cálculos que sigan en curso
+  _diaLecturas = 0;
+  setLoader(false);
+  // Gráficas: destruir antes de soltar las referencias
+  gMini = _destruirGrafica(gMini); cMini = _destruirGrafica(cMini);
+  gpsDonutCh = _destruirGrafica(gpsDonutCh); camDonutCh = _destruirGrafica(camDonutCh);
+  mainCh = _destruirGrafica(mainCh);
+  ['gMini','cMini','gpsDonut','camDonut'].forEach(function(id){
+    var cv = document.getElementById(id); if (!cv || typeof Chart === 'undefined' || !Chart.getChart) return;
+    var ch = Chart.getChart(cv); if (ch) ch.destroy();
+  });
+  // Datos y estado de procesamiento
+  _rowsUnidades = null; _rowsPosiciones = null; _colsPos = [];
+  rows = []; cols = []; mEco = ''; mGps = ''; mCam = ''; lastUnits = [];
+  renderConnMatrix([]);
+  // Entradas de archivo (permite volver a elegir el mismo Excel)
+  ['fileInputUnidades','fileInputPosiciones','fileInput'].forEach(function(id){
+    var f = document.getElementById(id); if (f) f.value = '';
+  });
+  // Tarjetas de carga
+  var t = function(id, v){ var el = document.getElementById(id); if (el) el.textContent = v; };
+  ['dzUnidadesOk','dzPosicionesOk'].forEach(function(id){ var el = document.getElementById(id); if (el) el.style.display = 'none'; });
+  t('dzUnidadesName','Cargado'); t('dzPosicionesName','Cargado'); t('dzUnidadesCount',''); t('dzUnidadesInfo','');
+  ['dzUnidades','dzPosiciones'].forEach(function(id){ var el = document.getElementById(id); if (el) { el.style.borderColor = ''; el.classList.remove('over'); } });
+  var grid = document.getElementById('dzGrid'); if (grid) grid.style.display = 'grid';
+  var both = document.getElementById('dzBothReady'); if (both) both.style.display = 'none';
+  clearDetectInfo();
+  // Selector de columnas
+  var mb = document.getElementById('modalBg'); if (mb) mb.classList.remove('show');
+  var hint = document.getElementById('hint'); if (hint) { hint.textContent = ''; hint.classList.remove('show','warn'); }
+  ['sEco','sGps','sCam'].forEach(function(id){ var el = document.getElementById(id); if (el) el.innerHTML = ''; });
+  var chips = document.getElementById('chips'); if (chips) chips.innerHTML = '';
+  // Indicadores, gráficas y matriz
+  ['gTotal','gPosN','gNegN','cTotal','cPosN','cNegN','tAll','tPos','tNeg'].forEach(function(id){ t(id,'—'); });
+  ['gPosPct','gNegPct','cPosPct','cNegPct','tPosPct','tNegPct','gpsChartSub','camChartSub'].forEach(function(id){ t(id,''); });
+  var kc = document.getElementById('kcGrid'); if (kc) kc.style.display = 'none';
+  var ex = document.getElementById('execDash'); if (ex) ex.innerHTML = '';
+  var bars = document.getElementById('bars'); if (bars) bars.innerHTML = '';
+  var dash = document.getElementById('dash'); if (dash) { dash.classList.remove('show'); dash.style.display = ''; }
+  var bp = document.getElementById('btnPdf'); if (bp) bp.classList.remove('show');
+  var fb = document.getElementById('fileBar'); if (fb) fb.classList.remove('show');
+  t('fName',''); t('fSize','');
+  clrErr();
+  if (typeof canvaCancelarPendiente === 'function') canvaCancelarPendiente('pos');
+  _actualizarLimpiarDia();
+  var tab = document.getElementById('tab-pos');
+  if (tab && tab.scrollIntoView) tab.scrollIntoView({ block: 'start' });
+  if (typeof showCanvaToast === 'function') showCanvaToast('Archivos limpiados. Puedes cargar los de otro cliente.');
 }
 
 function openModalDoble() {
@@ -6341,7 +6525,9 @@ function process() {
 
 function processDoble() {
   setLoader(true, 'Calculando Uptime del Día...');
+  var _seq = _diaSeq;
   setTimeout(function() {
+    if (_seq !== _diaSeq) return; // se limpió el módulo mientras esperaba
     try {
       // Validate column mapping
       // mGps and mCam are optional if not available in file
@@ -6520,6 +6706,7 @@ function processDoble() {
       // Also show kcGrid
       var kcEl = document.getElementById('kcGrid');
       if(kcEl) kcEl.style.display = '';
+      _actualizarLimpiarDia();
       console.log('[14] COMPLETADO — unidades procesadas:', units.length,
                   '| dash visible:', dashEl ? dashEl.style.display : 'NULL');
 
@@ -9887,8 +10074,8 @@ function acRenderResults(){
   var d = _ac.data || {}, box = document.getElementById('acResults'), stats = document.getElementById('acStats');
   var kp = [['Total de registros', d.total], ['Clientes identificados', d.clientes], ['Unidades con posición habilitada', d.pos_habilitada], ['Unidades con posición deshabilitada', d.pos_deshabilitada]];
   var kb = document.getElementById('acKpis');
-  if (kb) kb.innerHTML = kp.map(function(x, i){ return '<div class="ac-kpi k' + i + '"><b>' + rnFmtN(x[1]) + '</b><span>' + x[0] + '</span></div>'; }).join('') +
-    (Number(d.pos_sin_dato) ? '<div class="ac-kpi-note">' + rnFmtN(d.pos_sin_dato) + (Number(d.pos_sin_dato) === 1 ? ' registro' : ' registros') + ' sin dato de posición (position_enabled vacío o distinto de true/false).</div>' : '');
+  if (kb) kb.innerHTML = kp.map(function(x, i){ return '<div class="ac-kpi k' + i + '"><b>' + rnFmtN(x[1]) + '</b><span>' + x[0] + '</span></div>'; }).join('');
+    // PR #30: se retiró la nota visual «N registros sin dato de posición»; el dato pos_sin_dato se conserva
   var rows = d.registros || [], total = Number(d.total) || 0, pages = Math.max(1, Math.ceil(total / AC.pageSize));
   if (_ac.page > pages && total) { _ac.page = pages; acSearch(false); return; }
   var from = total ? (_ac.page - 1) * AC.pageSize + 1 : 0, to = Math.min(total, _ac.page * AC.pageSize);
@@ -10375,6 +10562,7 @@ function _authRenderUser() {
     _authRenderCuenta(box, ok ? authState.user : null);
   });
   _authRenderWelcome();
+  if (ok && typeof updateCanvaButtonStates === 'function') updateCanvaButtonStates(); // estado de Canva por usuario
 }
 function authDenyAdmin() {
   if (!authIsAuthorized()) { authShowLogin(); return; }
