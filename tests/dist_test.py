@@ -19,7 +19,7 @@ SIX=['vehiculos_alto','vehiculos_medio','vehiculos_bajo','porcentaje_alto','porc
 def check(tag,pg,sm):
     pl=pg.evaluate("buildReportPayload('uptime')")
     T=sm['veh']
-    chk(tag+': campos exactos (previos + 6)',sorted(pl)==sorted(OLD+SIX),sorted(pl))
+    chk(tag+': campos exactos (previos + 6 + filtros del PR #30)',sorted(pl)==sorted(OLD+SIX+['registros_visibles','filtros_aplicados']),sorted(pl))
     chk(tag+': todos cadenas',all(isinstance(v,str) for v in pl.values()))
     chk(tag+': conteos esperados',[pl['vehiculos_alto'],pl['vehiculos_medio'],pl['vehiculos_bajo']]==[str(sm['high']),str(sm['med']),str(sm['low'])],pl)
     chk(tag+': conteos suman total',int(pl['vehiculos_alto'])+int(pl['vehiculos_medio'])+int(pl['vehiculos_bajo'])==int(pl['total_vehiculos'])==T,pl)
@@ -46,14 +46,12 @@ with sync_playwright() as p:
     pl=go('nivel high',lvl='high'); chk('nivel high: medio y bajo en 0/0.0%',pl['vehiculos_medio']=='0' and pl['porcentaje_medio']=='0.0%' and pl['vehiculos_bajo']=='0' and pl['porcentaje_alto']=='100.0%',pl)
     go('nivel med',lvl='med'); go('nivel low',lvl='low')
     go('búsqueda PE250',q='PE250'); go('combinado',mes='2026-11',lvl='low'); go('3 filtros',mes='2026-09',lvl='low',q='PE2504')
-    # autofill: el cuerpo enviado al worker incluye los seis campos
+    # PR #30: los datos viajan al Worker como «valores» del reporte; el Worker solo llena campos reales de la plantilla
+    # (el cuerpo real del autollenado se valida con el simulador en canva_test.py y canva-worker/test/worker.test.mjs)
     pg.select_option('#utFilterMes',''); pg.select_option('#utFilterRange',''); pg.fill('#utSearch',''); pg.wait_for_timeout(500)
-    body=pg.evaluate("""async()=>{let b=null;window.canvaWorkerFetch=async(u,o)=>{b=JSON.parse(o.body);return {ok:1}};
-      await createCanvaDesign(buildReportPayload('uptime'),null,'t');return b}""")
-    names={d['name']:d['text']['text'] for d in body['data']}
-    chk('Autofill recibe los 6 campos como texto',all(k in names for k in SIX) and all(body['data'][i]['type']=='text' for i in range(len(body['data']))),names)
     pl=pg.evaluate("buildReportPayload('uptime')")
-    chk('Autofill: valores = payload',all(names[k]==pl[k] for k in SIX))
+    chk('Valores para Canva: incluyen los 6 campos como texto',all(k in pl and isinstance(pl[k],str) for k in SIX),pl)
+    chk('Valores para Canva: sin nombres de campo inventados para la plantilla',pg.evaluate("typeof createCanvaDesign==='undefined'"))
     # vacío
     pg.fill('#utSearch','NOEXISTE'); pg.wait_for_timeout(500)
     m=pg.evaluate("(()=>{try{buildReportPayload('uptime');return 'ok'}catch(e){return e.message}})()")
