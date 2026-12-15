@@ -813,6 +813,36 @@ td{padding:10px 16px}
     border-radius:8px;padding:16px}
   .canva-info-body code{background:var(--sur2);padding:2px 6px;
     border-radius:4px;font-size:11px}
+  /* PR #30 · Ventana «Tu reporte está listo para Claude» (reutiliza el fondo de los modales de exportación) */
+  .claude-modal-box{max-width:760px;max-height:calc(100dvh - 32px);display:flex;flex-direction:column;gap:12px;text-align:left;padding:26px 28px;overflow:hidden}
+  .claude-modal-box h3{margin:0;padding-right:36px}
+  .claude-modal-desc{font-size:13px;color:var(--txt2);line-height:1.6;margin:0}
+  .claude-modal-box p.claude-modal-desc,.claude-modal-box p.claude-aviso{margin:0}
+  .claude-modal-meta{display:flex;flex-wrap:wrap;gap:6px}
+  .claude-modal-meta span{font-size:11px;font-weight:700;color:var(--acc3);background:var(--acc-soft);border:1px solid var(--brd);border-radius:20px;padding:3px 10px}
+  .claude-json{flex:1 1 auto;min-height:180px;height:46vh;width:100%;resize:vertical;box-sizing:border-box;padding:12px 14px;border-radius:10px;border:1px solid var(--brd2);
+    background:var(--sur2-solid);color:var(--txt);font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;line-height:1.5;white-space:pre;overflow:auto;tab-size:2}
+  .claude-json:focus-visible{outline:2px solid var(--acc-ring);outline-offset:2px}
+  .claude-aviso{display:none;font-size:12px;line-height:1.5;border-radius:8px;padding:8px 12px;margin:0}
+  .claude-aviso.show{display:block}
+  .claude-aviso.ok{color:var(--ok);background:var(--ok-bg)}
+  .claude-aviso.warn{color:var(--warn);background:var(--warn-bg)}
+  .claude-aviso.info{color:var(--acc3);background:var(--acc-soft)}
+  .claude-modal-acciones{display:flex;flex-wrap:wrap;gap:10px;justify-content:flex-end}
+  .claude-btn-prim,.claude-btn-sec{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:10px 20px;border-radius:8px;font-family:'Montserrat',sans-serif;font-size:12px;font-weight:700;cursor:pointer;letter-spacing:.3px;transition:all .2s}
+  .claude-btn-prim{background:var(--acc);color:var(--on-acc);border:1px solid var(--acc)}
+  .claude-btn-prim:hover{background:var(--acc-h)}
+  .claude-btn-sec{background:var(--sur);color:var(--acc3);border:1px solid var(--acc)}
+  .claude-btn-sec:hover{background:var(--acc-soft)}
+  .claude-btn-prim:focus-visible,.claude-btn-sec:focus-visible,.claude-cerrar:focus-visible{outline:2px solid var(--acc-ring);outline-offset:2px}
+  .claude-cerrar{position:absolute;top:14px;right:14px;width:32px;height:32px;border-radius:50%;border:1px solid var(--brd);background:transparent;color:var(--txt2);font-size:18px;line-height:1;cursor:pointer}
+  .claude-cerrar:hover{color:var(--txt);border-color:var(--brd2)}
+  @media(max-width:640px){
+    .canva-modal-bg:has(.claude-modal-box){align-items:flex-end}
+    .claude-modal-box{max-width:none;border-radius:16px 16px 0 0;padding:20px 16px;max-height:94dvh}
+    .claude-json{height:42dvh;font-size:11px}
+    .claude-modal-acciones>button{flex:1 1 100%}
+  }
 
   /* ── RESUMEN EJECUTIVO (estilo Fleet Intelligence) ─────────────── */
   .exec-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:24px}
@@ -2454,6 +2484,24 @@ td{padding:10px 16px}
     <h3 id="canvaInfoTitle">Informacion</h3>
     <div class="canva-info-body" id="canvaInfoBody"></div>
     <button class="canva-btn-close" onclick="document.getElementById('canvaInfoModal').classList.remove('show')">Entendido</button>
+  </div>
+</div>
+
+<!-- PR #30 · Preparar para Claude: el JSON se muestra aquí; copiar y descargar solo a petición del usuario -->
+<div class="canva-modal-bg" id="claudeModal" onclick="if(event.target===this)cerrarModalClaude()">
+  <div class="canva-modal-box claude-modal-box" role="dialog" aria-modal="true" aria-labelledby="claudeModalTitulo" aria-describedby="claudeModalDesc" style="position:relative">
+    <button type="button" class="claude-cerrar" id="claudeCerrarX" onclick="cerrarModalClaude()" aria-label="Cerrar">&times;</button>
+    <h3 id="claudeModalTitulo">Tu reporte está listo para Claude</h3>
+    <p class="claude-modal-desc" id="claudeModalDesc"></p>
+    <div class="claude-modal-meta" id="claudeModalMeta"></div>
+    <label for="claudeJson" class="sr-only">Paquete JSON del reporte</label>
+    <textarea id="claudeJson" class="claude-json" readonly spellcheck="false" autocomplete="off" wrap="off"></textarea>
+    <p class="claude-aviso" id="claudeAviso" role="status" aria-live="polite"></p>
+    <div class="claude-modal-acciones">
+      <button type="button" class="claude-btn-sec" id="claudeCerrarBtn" onclick="cerrarModalClaude()">Cerrar</button>
+      <button type="button" class="claude-btn-sec" id="claudeDescargarBtn" onclick="descargarJsonClaude()">Descargar JSON</button>
+      <button type="button" class="claude-btn-prim" id="claudeCopiarBtn" onclick="copiarJsonClaude()">Copiar JSON</button>
+    </div>
   </div>
 </div>
 
@@ -5495,32 +5543,124 @@ function buildAIReportPackage(tabId) {
   });
 }
 
-// Botón «Preparar para Claude»: valida, genera, copia al portapapeles y descarga el .json
-async function prepararParaClaude(tabId) {
+// Botón «Preparar para Claude»: valida y genera el paquete (buildAIReportPackage, sin cambios) y lo
+// muestra en una ventana. Copiar y descargar ocurren SOLO cuando el usuario los pide; nada se envía fuera.
+var _claude = { texto: '', nombre: '', origen: null };
+function _claudeAviso(tipo, msg) {
+  var el = document.getElementById('claudeAviso'); if (!el) return;
+  el.className = 'claude-aviso' + (msg ? ' show ' + tipo : '');
+  el.textContent = msg || '';
+}
+function prepararParaClaude(tabId) {
   tabId = tabId === 'uptime' ? 'uptime' : 'pos';
   var pkg;
   try { pkg = buildAIReportPackage(tabId); }
   catch (e) { showCanvaToast(e.message, 'warning'); return { ok: false, error: e.code || 'error' }; }
-  var texto = JSON.stringify(pkg, null, 2);
-  var copiado = false, descargado = false;
+  _claude.texto = JSON.stringify(pkg, null, 2);
+  _claude.nombre = 'uptime-position-' + (tabId === 'uptime' ? 'mensual' : 'dia') + '-' + pkg.report_date + '.json';
+  _claude.origen = document.activeElement;
+  var m = pkg.metrics, desc, meta = [];
+  if (tabId === 'uptime') {
+    desc = 'Indicadores agregados de Uptime Mensual: ' + m.unique_vehicles + ' vehículos únicos, uptime promedio de ' + m.avg_uptime_pct +
+      ' %, distribución por nivel y tendencia de ' + m.months_analyzed + (m.months_analyzed === 1 ? ' mes' : ' meses') + '.';
+    meta.push(pkg.filters.any_active ? 'Con filtros activos' : 'Sin filtros');
+    meta.push(pkg.data_scope.records_included + ' de ' + pkg.data_scope.records_total + ' registros');
+  } else {
+    desc = 'Indicadores agregados de Uptime del Día: ' + m.total_units + ' unidades analizadas, posicionamiento de GPS (' + (m.gps.positioning_pct == null ? '—' : m.gps.positioning_pct + ' %') +
+      ') y de cámaras (' + (m.camera.positioning_pct == null ? '—' : m.camera.positioning_pct + ' %') + '), distinguiendo equipos sin dispositivo de equipos sin reporte.';
+    meta.push('Fecha de referencia ' + pkg.report_date);
+  }
+  meta.push('Sin identificadores individuales ni datos personales');
+  document.getElementById('claudeModalDesc').textContent = desc + ' Copia el JSON y pégalo en Claude, o descárgalo para adjuntarlo.';
+  var box = document.getElementById('claudeModalMeta'); box.textContent = '';
+  meta.forEach(function (t) { var sp = document.createElement('span'); sp.textContent = t; box.appendChild(sp); });
+  var ta = document.getElementById('claudeJson');
+  ta.value = _claude.texto; ta.scrollTop = 0; ta.setSelectionRange(0, 0);
+  _claudeAviso('', '');
+  var modal = document.getElementById('claudeModal');
+  modal.classList.add('show');
+  document.addEventListener('keydown', _claudeTeclas);
+  setTimeout(function () { var b = document.getElementById('claudeCopiarBtn'); if (b) b.focus(); }, 30);
+  return { ok: true, nombre: _claude.nombre, bytes: _claude.texto.length };
+}
+function _claudeTeclas(ev) {
+  if (ev.key === 'Escape') { ev.preventDefault(); cerrarModalClaude(); return; }
+  if (ev.key !== 'Tab') return;
+  // Foco contenido en la ventana mientras está abierta
+  var f = [].slice.call(document.querySelectorAll('#claudeModal button, #claudeModal textarea')).filter(function (x) { return x.offsetParent !== null && !x.disabled; });
+  if (!f.length) return;
+  var i = f.indexOf(document.activeElement);
+  if (ev.shiftKey && (i <= 0)) { ev.preventDefault(); f[f.length - 1].focus(); }
+  else if (!ev.shiftKey && i === f.length - 1) { ev.preventDefault(); f[0].focus(); }
+}
+function cerrarModalClaude() {
+  var modal = document.getElementById('claudeModal'); if (!modal) return;
+  modal.classList.remove('show');
+  document.removeEventListener('keydown', _claudeTeclas);
+  try { if (_claude.origen && _claude.origen.focus) _claude.origen.focus(); } catch (e) {}
+}
+function _claudeSeleccionar() {
+  var ta = document.getElementById('claudeJson');
+  ta.focus(); ta.select(); ta.setSelectionRange(0, ta.value.length);
+  return ta;
+}
+async function copiarJsonClaude() {
+  if (!_claude.texto) return { ok: false };
   try {
-    if (navigator.clipboard && window.isSecureContext !== false) { await navigator.clipboard.writeText(texto); copiado = true; }
-  } catch (e) { copiado = false; }
+    if (!navigator.clipboard || typeof navigator.clipboard.writeText !== 'function') throw new Error('sin Clipboard API');
+    await navigator.clipboard.writeText(_claude.texto);
+    _claudeAviso('ok', 'JSON copiado al portapapeles. Pégalo en Claude para analizar el reporte.');
+    return { ok: true, via: 'clipboard' };
+  } catch (e) {
+    // Alternativa: el contenido queda seleccionado para copiarlo manualmente
+    _claudeSeleccionar();
+    var copiado = false;
+    try { copiado = document.execCommand && document.execCommand('copy') === true; } catch (e2) { copiado = false; }
+    if (copiado) { _claudeAviso('ok', 'JSON copiado al portapapeles. Pégalo en Claude para analizar el reporte.'); return { ok: true, via: 'execCommand' }; }
+    _claudeAviso('warn', 'El portapapeles no está disponible en este entorno. El JSON quedó seleccionado: presiona Ctrl + C (⌘ + C en Mac) para copiarlo.');
+    return { ok: false, via: 'manual' };
+  }
+}
+// Capacidad de descargas del entorno de artefactos de Claude (si existe). Fuera de él, window.claude no existe.
+function _claudeDescargasArtefacto() {
+  var c = window.claude;
+  if (!c || typeof c.use !== 'function') return Promise.resolve(undefined);   // no es un artefacto: descarga normal
+  return Promise.race([
+    Promise.resolve().then(function () { return c.use('downloads'); }).catch(function () { return null; }),
+    new Promise(function (r) { setTimeout(function () { r(null); }, 4000); }),
+  ]);
+}
+async function descargarJsonClaude() {
+  if (!_claude.texto) return { ok: false };
+  var datos = _claude.texto + '\n';
+  var dl = await _claudeDescargasArtefacto();
+  if (dl === null) {
+    _claudeAviso('warn', 'Las descargas no están disponibles en este entorno. El JSON sigue visible: usa «Copiar JSON» o selecciónalo y cópialo.');
+    return { ok: false, via: 'no_disponible' };
+  }
+  if (dl) {
+    try {
+      await dl.save({ filename: _claude.nombre, data: datos });
+      _claudeAviso('ok', 'Archivo «' + _claude.nombre + '» guardado.');
+      return { ok: true, via: 'artefacto' };
+    } catch (e) {
+      _claudeAviso('warn', 'La descarga no se completó (se canceló o el entorno no la permitió). El JSON sigue visible para copiarlo.');
+      return { ok: false, via: 'artefacto_rechazada' };
+    }
+  }
   try {
-    var nombre = 'uptime-position-' + (tabId === 'uptime' ? 'mensual' : 'dia') + '-' + pkg.report_date + '.json';
-    var blob = new Blob([texto + '\n'], { type: 'application/json;charset=utf-8' });
-    var url = URL.createObjectURL(blob);
+    var url = URL.createObjectURL(new Blob([datos], { type: 'application/json;charset=utf-8' }));
     var a = document.createElement('a');
-    a.href = url; a.download = nombre; a.rel = 'noopener'; a.style.display = 'none';
+    a.href = url; a.download = _claude.nombre; a.rel = 'noopener'; a.style.display = 'none';
     document.body.appendChild(a); a.click(); document.body.removeChild(a);
     setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
-    descargado = true;
-  } catch (e) { descargado = false; }
-  if (copiado && descargado) showCanvaToast('Paquete para Claude copiado al portapapeles y descargado (.json). Pégalo o adjúntalo en Claude.', 'success');
-  else if (descargado) showCanvaToast('Paquete para Claude descargado (.json). No se pudo copiar al portapapeles; adjunta el archivo en Claude.', 'success');
-  else if (copiado) showCanvaToast('Paquete para Claude copiado al portapapeles. No se pudo descargar el archivo; pégalo en Claude.', 'success');
-  else showCanvaToast('No se pudo copiar ni descargar el paquete para Claude. Inténtalo de nuevo.', 'error');
-  return { ok: copiado || descargado, copiado: copiado, descargado: descargado };
+    // El navegador no confirma si la descarga se guardó: el mensaje no afirma éxito
+    _claudeAviso('info', 'Se solicitó la descarga de «' + _claude.nombre + '». Si no aparece en tus descargas, el navegador la bloqueó: usa «Copiar JSON».');
+    return { ok: true, via: 'enlace', confirmada: false };
+  } catch (e) {
+    _claudeAviso('warn', 'No se pudo iniciar la descarga en este entorno. El JSON sigue visible: usa «Copiar JSON».');
+    return { ok: false, via: 'error' };
+  }
 }
 
 // ══ CANVA CONNECT API CLIENT ══════════════════════════════════

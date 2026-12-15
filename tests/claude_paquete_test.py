@@ -57,6 +57,16 @@ def igual_dashboard(pg, p):
     return ok, (d, m)
 def pkg(pg, tab): return pg.evaluate(f"JSON.parse(JSON.stringify(buildAIReportPackage('{tab}')))")
 def toast(pg): return pg.evaluate("document.getElementById('toastTxt').textContent")
+MODAL = """()=>{const m=document.getElementById('claudeModal'), ta=document.getElementById('claudeJson'), av=document.getElementById('claudeAviso');
+  return {abierto:m.classList.contains('show'), visible:getComputedStyle(m).display!=='none', titulo:claudeModalTitulo.textContent, desc:claudeModalDesc.textContent,
+    meta:[...claudeModalMeta.children].map(x=>x.textContent), texto:ta.value, readonly:ta.readOnly, aviso:av.textContent, avisoClase:av.className,
+    botones:[...m.querySelectorAll('.claude-modal-acciones button')].map(b=>b.textContent.trim()), foco:document.activeElement&&document.activeElement.id}}"""
+def modal(pg): return pg.evaluate(MODAL)
+def sin_gen(x): return {k: v for k, v in x.items() if k != 'generated_at'}
+def descargas_en(pg, accion, ms=1200):
+    """Ejecuta la acción y devuelve las descargas que el navegador haya iniciado en ese lapso."""
+    lst = []; h = lambda d: lst.append(d); pg.on('download', h)
+    accion(); pg.wait_for_timeout(ms); pg.remove_listener('download', h); return lst
 
 with sync_playwright() as pw:
     br = pw.chromium.launch()
@@ -106,29 +116,70 @@ with sync_playwright() as pw:
     chk('Día: declaración de privacidad agregada', d['privacy']['level'] == 'agregado' and d['privacy']['contains_individual_identifiers'] is False and d['privacy']['contains_source_rows'] is False)
     chk('Día: tendencia mensual vacía (no aplica)', d['monthly_trend'] == [])
 
-    # Copia + descarga + sin peticiones de red
+    # ── Ventana «Tu reporte está listo para Claude» (Día) ──
     reqs = []; pg.on('request', lambda q: reqs.append(q.url))
-    with pg.expect_download(timeout=10000) as dl: pg.click('#btnClaudePos')
-    pg.wait_for_timeout(400)
-    ruta = FIX + 'cl_dia_paquete.json'; dl.value.save_as(ruta)
-    archivo = open(ruta, encoding='utf-8').read(); portapapeles = pg.evaluate("navigator.clipboard.readText()")
-    chk('Día: descarga un .json con nombre del reporte y fecha', re.match(r'^uptime-position-dia-\d{4}-\d\d-\d\d\.json$', dl.value.suggested_filename), dl.value.suggested_filename)
-    jd = json.loads(archivo)
-    chk('Día: el archivo es JSON legible (indentado) con el mismo contenido', archivo.startswith('{\n  "schema_version"') and {k: v for k, v in jd.items() if k != 'generated_at'} == {k: v for k, v in d.items() if k != 'generated_at'})
-    chk('Día: el portapapeles contiene el mismo JSON', portapapeles.strip() == archivo.strip())
-    chk('Día: notificación de listo para Claude', 'copiado al portapapeles y descargado' in toast(pg), toast(pg))
-    chk('Día: no hubo peticiones de red al preparar el paquete', not [u for u in reqs if re.match(r'^(https?|wss?):', u)], reqs)
-
-    # Portapapeles no disponible → descarga igualmente
-    pg.evaluate("()=>{ window.__clip0=navigator.clipboard.writeText.bind(navigator.clipboard); navigator.clipboard.writeText=()=>Promise.reject(new Error('denegado')); }")
-    with pg.expect_download(timeout=10000) as dl2: pg.click('#btnClaudePos')
+    pg.evaluate("navigator.clipboard.writeText('contenido-previo')")
+    dls = descargas_en(pg, lambda: pg.click('#btnClaudePos'))
+    v = modal(pg)
+    chk('Día: al pulsar el botón se abre la ventana con el título indicado', v['abierto'] and v['visible'] and v['titulo'] == 'Tu reporte está listo para Claude', v['titulo'])
+    chk('Día: descripción breve del contenido generado', 'Uptime del Día' in v['desc'] and '10 unidades' in v['desc'] and 'sin dispositivo' in v['desc'], v['desc'])
+    chk('Día: botones Cerrar, Descargar JSON y Copiar JSON; foco en «Copiar JSON»', v['botones'] == ['Cerrar', 'Descargar JSON', 'Copiar JSON'] and v['foco'] == 'claudeCopiarBtn', (v['botones'], v['foco']))
+    jd = json.loads(v['texto'])
+    chk('Día: el área de texto es de solo lectura y muestra el JSON íntegro e indentado', v['readonly'] and v['texto'].startswith('{\n  "schema_version"') and sin_gen(jd) == sin_gen(d) and list(jd.keys()) == CLAVES)
+    chk('Día: el JSON visible no contiene identificadores ni datos personales', not privacidad(v['texto']), privacidad(v['texto']))
+    chk('Día: no se descarga ni se copia nada automáticamente', not dls and pg.evaluate("navigator.clipboard.readText()") == 'contenido-previo', [x.suggested_filename for x in dls])
+    pg.click('#claudeCopiarBtn'); pg.wait_for_timeout(300)
+    v = modal(pg)
+    chk('Día: «Copiar JSON» copia exactamente el JSON mostrado', pg.evaluate("navigator.clipboard.readText()") == v['texto'] and 'copiado' in v['aviso'] and 'ok' in v['avisoClase'], v['aviso'])
+    # Descarga solo a petición, sin afirmar éxito no confirmado
+    with pg.expect_download(timeout=10000) as dl: pg.click('#claudeDescargarBtn')
     pg.wait_for_timeout(300)
-    chk('sin portapapeles: descarga el archivo y lo informa', dl2.value.suggested_filename.endswith('.json') and 'No se pudo copiar al portapapeles' in toast(pg), toast(pg))
-    pg.evaluate("()=>{ navigator.clipboard.writeText=window.__clip0; }")
-    pg.evaluate("()=>{ window.__blob0=URL.createObjectURL; URL.createObjectURL=()=>{throw new Error('x')}; }")
-    r = pg.evaluate("prepararParaClaude('pos')")
-    chk('sin descarga: copia al portapapeles y lo informa', r == {'ok': True, 'copiado': True, 'descargado': False} and 'No se pudo descargar' in toast(pg), (r, toast(pg)))
+    ruta = FIX + 'cl_dia_paquete.json'; dl.value.save_as(ruta); archivo = open(ruta, encoding='utf-8').read()
+    v = modal(pg)
+    chk('Día: «Descargar JSON» descarga el mismo JSON con nombre del reporte y fecha', re.match(r'^uptime-position-dia-\d{4}-\d\d-\d\d\.json$', dl.value.suggested_filename) and archivo.strip() == v['texto'].strip(), dl.value.suggested_filename)
+    chk('Día: tras la descarga el aviso no afirma un éxito que el navegador no confirma', 'Se solicitó la descarga' in v['aviso'] and not re.search(r'descargado|guardado', v['aviso'], re.I) and v['abierto'], v['aviso'])
+    chk('Día: no hubo peticiones de red al generar, copiar o descargar', not [u for u in reqs if re.match(r'^(https?|wss?):', u)], reqs)
+
+    # Portapapeles bloqueado → contenido seleccionado para copia manual (Ctrl + C)
+    pg.evaluate("()=>{ window.__clip0=navigator.clipboard.writeText.bind(navigator.clipboard); navigator.clipboard.writeText=()=>Promise.reject(new Error('denegado')); window.__exec0=document.execCommand; document.execCommand=()=>false; }")
+    r = pg.evaluate("copiarJsonClaude()"); pg.wait_for_timeout(200)
+    sel = pg.evaluate("(()=>{const t=claudeJson;return {foco:document.activeElement===t, ini:t.selectionStart, fin:t.selectionEnd, total:t.value.length, sel:String(t.value.substring(t.selectionStart,t.selectionEnd)).length}})()")
+    v = modal(pg)
+    chk('portapapeles bloqueado: selecciona todo el JSON e indica Ctrl + C', r == {'ok': False, 'via': 'manual'} and sel['foco'] and sel['ini'] == 0 and sel['fin'] == sel['total'] and 'Ctrl + C' in v['aviso'] and 'warn' in v['avisoClase'], (r, sel, v['aviso']))
+    pg.evaluate("()=>{ Object.defineProperty(navigator,'clipboard',{value:undefined,configurable:true}); }")
+    r = pg.evaluate("copiarJsonClaude()")
+    chk('sin Clipboard API: misma alternativa de selección manual', r == {'ok': False, 'via': 'manual'} and 'Ctrl + C' in modal(pg)['aviso'], r)
+    pg.evaluate("()=>{ document.execCommand=()=>true; }")
+    r = pg.evaluate("copiarJsonClaude()")
+    chk('sin Clipboard API pero con copia del documento: se informa copiado', r == {'ok': True, 'via': 'execCommand'}, r)
+    pg.evaluate("()=>{ delete navigator.clipboard; document.execCommand=window.__exec0; navigator.clipboard.writeText=window.__clip0; }")
+    chk('se restablece el portapapeles real para las siguientes pruebas', pg.evaluate("typeof navigator.clipboard.writeText==='function'"))
+
+    # Descarga bloqueada (falla al crear el archivo) → aviso y JSON visible
+    pg.evaluate("()=>{ window.__blob0=URL.createObjectURL; URL.createObjectURL=()=>{throw new Error('bloqueado')}; }")
+    r = pg.evaluate("descargarJsonClaude()"); v = modal(pg)
+    chk('descarga bloqueada: aviso dentro de la plataforma y JSON visible', r == {'ok': False, 'via': 'error'} and 'No se pudo iniciar la descarga' in v['aviso'] and v['abierto'] and json.loads(v['texto'])['report_type'] == 'uptime_del_dia', (r, v['aviso']))
     pg.evaluate("()=>{ URL.createObjectURL=window.__blob0; }")
+    # Entorno de artefactos sin capacidad de descargas → no intenta el enlace (evita el aviso del entorno)
+    pg.evaluate("()=>{ window.claude={ use: async (n)=>null }; }")
+    dls = descargas_en(pg, lambda: pg.evaluate("descargarJsonClaude().then(r=>window.__r=r)"))
+    v = modal(pg)
+    chk('artefacto sin descargas: no dispara la descarga y avisa que copie el JSON', not dls and pg.evaluate("window.__r") == {'ok': False, 'via': 'no_disponible'} and 'no están disponibles' in v['aviso'] and v['abierto'] and len(v['texto']) > 500, (v['aviso'], len(dls)))
+    pg.evaluate("()=>{ window.claude={ use: async (n)=>n==='downloads'?{save: async ()=>{ throw Object.assign(new Error('declined'),{code:'declined'}); }}:null }; }")
+    r = pg.evaluate("descargarJsonClaude()")
+    chk('artefacto: descarga rechazada o cancelada → aviso y JSON visible', r == {'ok': False, 'via': 'artefacto_rechazada'} and 'no se completó' in modal(pg)['aviso'], r)
+    pg.evaluate("()=>{ window.__guardado=null; window.claude={ use: async (n)=>n==='downloads'?{save: async (o)=>{ window.__guardado=o; }}:null }; }")
+    r = pg.evaluate("descargarJsonClaude()")
+    g = pg.evaluate("window.__guardado")
+    chk('artefacto con descargas: guarda el mismo JSON con su nombre y lo confirma', r == {'ok': True, 'via': 'artefacto'} and g['filename'].startswith('uptime-position-dia-') and g['data'].strip() == modal(pg)['texto'].strip() and 'guardado' in modal(pg)['aviso'], r)
+    pg.evaluate("()=>{ delete window.claude; }")
+    # Cerrar: Esc y botón; el foco vuelve al botón que la abrió
+    pg.keyboard.press('Escape'); pg.wait_for_timeout(300)
+    chk('Esc cierra la ventana y devuelve el foco al botón', not modal(pg)['abierto'] and pg.evaluate("document.activeElement && document.activeElement.id") == 'btnClaudePos', pg.evaluate("document.activeElement && document.activeElement.id"))
+    pg.click('#btnClaudePos'); pg.wait_for_timeout(200); pg.click('#claudeCerrarBtn'); pg.wait_for_timeout(300)
+    chk('el botón «Cerrar» cierra la ventana', not modal(pg)['abierto'])
+    pg.click('#btnClaudePos'); pg.wait_for_timeout(200); pg.click('#claudeCerrarX'); pg.wait_for_timeout(300)
+    chk('el botón × cierra la ventana', not modal(pg)['abierto'])
 
     # Limpiar → ya no hay paquete del cliente anterior
     pg.evaluate("resetUptimeDia()")
@@ -191,15 +242,28 @@ with sync_playwright() as pw:
     chk('agregación: el mismo vehículo en el mismo mes cuenta una vez (promedio 80 → medio)', agg['t'][0]['vehicles'] == 2 and agg['t'][0]['records'] == 3 and agg['t'][0]['levels'] == {'high': 1, 'medium': 1, 'low': 0} and agg['t'][0]['avg_uptime_pct'] == 87.5 and agg['t'][0]['levels_pct'] == {'high': 50.0, 'medium': 50.0, 'low': 0.0}, agg)
     chk('agregación: el resumen de flota usa vehículos únicos (2, no 3 registros)', agg['m']['unique_vehicles'] == 2 and agg['s']['records_included'] == 3, agg['m'])
 
-    # Copia y descarga (Mensual)
+    # Ventana, copia y descarga (Mensual) con filtros activos
+    pg.select_option('#utFilterMes', '2026-10'); pg.wait_for_timeout(400)
+    esperado = pkg(pg, 'uptime')
     reqs2 = []; pg.on('request', lambda q: reqs2.append(q.url))
-    with pg.expect_download(timeout=10000) as dl: pg.click('#btnClaudeUt')
-    pg.wait_for_timeout(400)
+    dls = descargas_en(pg, lambda: pg.click('#btnClaudeUt'))
+    v = modal(pg); jm = json.loads(v['texto'])
+    chk('Mensual: la ventana muestra el JSON íntegro con los filtros vigentes', v['abierto'] and not dls and sin_gen(jm) == sin_gen(esperado) and jm['filters']['month']['value'] == '2026-10' and jm['metrics']['unique_vehicles'] == 3, jm['filters'])
+    chk('Mensual: descripción y etiquetas del alcance (filtros y registros)', 'Uptime Mensual' in v['desc'] and '3 vehículos únicos' in v['desc'] and 'Con filtros activos' in v['meta'] and '3 de 7 registros' in v['meta'], (v['desc'], v['meta']))
+    ok, det = igual_dashboard(pg, jm)
+    chk('Mensual: el JSON de la ventana coincide con el dashboard filtrado', ok, det)
+    pg.click('#claudeCopiarBtn'); pg.wait_for_timeout(300)
+    chk('Mensual: «Copiar JSON» copia el JSON mostrado', pg.evaluate("navigator.clipboard.readText()") == v['texto'])
+    with pg.expect_download(timeout=10000) as dl: pg.click('#claudeDescargarBtn')
+    pg.wait_for_timeout(300)
     ruta = FIX + 'cl_ut_paquete.json'; dl.value.save_as(ruta); archivo = open(ruta, encoding='utf-8').read()
-    chk('Mensual: descarga y copia el mismo JSON', re.match(r'^uptime-position-mensual-\d{4}-\d\d-\d\d\.json$', dl.value.suggested_filename) and pg.evaluate("navigator.clipboard.readText()").strip() == archivo.strip() and json.loads(archivo)['report_type'] == 'uptime_mensual', dl.value.suggested_filename)
-    chk('Mensual: no hubo peticiones de red al preparar el paquete', not [u for u in reqs2 if re.match(r'^(https?|wss?):', u)], reqs2)
+    chk('Mensual: «Descargar JSON» descarga el mismo JSON', re.match(r'^uptime-position-mensual-\d{4}-\d\d-\d\d\.json$', dl.value.suggested_filename) and archivo.strip() == v['texto'].strip(), dl.value.suggested_filename)
+    chk('Mensual: no hubo peticiones de red', not [u for u in reqs2 if re.match(r'^(https?|wss?):', u)], reqs2)
+    pg.keyboard.press('Escape'); pg.wait_for_timeout(300)
+    chk('Mensual: los filtros siguen activos tras cerrar la ventana', pg.evaluate("utFilterMes.value") == '2026-10' and pg.evaluate("utFiltered.length") == 3)
     json.dump(json.loads(archivo), open(FIX + 'ejemplo_paquete_mensual.json', 'w', encoding='utf-8'), ensure_ascii=False, indent=2)
     json.dump(jd, open(FIX + 'ejemplo_paquete_dia.json', 'w', encoding='utf-8'), ensure_ascii=False, indent=2)
+    pg.select_option('#utFilterMes', ''); pg.wait_for_timeout(300)
 
     # Los cálculos y exportaciones existentes no cambian
     chk('existentes: «Limpiar archivos» sigue reiniciando el módulo', pg.evaluate("resetUptimeMensual(), utData.length===0 && prepararParaClaude && btnLimpiarMensual.disabled"))
@@ -212,6 +276,31 @@ with sync_playwright() as pw:
     pg.set_viewport_size({'width': 390, 'height': 844}); pg.wait_for_timeout(300)
     mv = pg.evaluate("(()=>{const r=btnClaudeUt.getBoundingClientRect();return {l:r.left,r:r.right,w:innerWidth,sw:document.documentElement.scrollWidth}})()")
     chk('móvil: el botón cabe sin desbordar la pantalla', mv['l'] >= 0 and mv['r'] <= mv['w'] + 1 and mv['sw'] <= mv['w'] + 1, mv)
+    COLORES = """(()=>{const b=document.querySelector('#claudeModal .claude-modal-box'), t=claudeJson, h=claudeModalTitulo, p=claudeCopiarBtn;
+      const c=x=>getComputedStyle(x); return {fondo:c(b).backgroundColor, titulo:c(h).color, taFondo:c(t).backgroundColor, taTexto:c(t).color, prim:c(p).backgroundColor, primTxt:c(p).color}})()"""
+    def lum(c):
+        v = [int(x) for x in re.findall(r'[\d.]+', c)[:3]]
+        f = lambda x: (x/255)/12.92 if x/255 <= 0.03928 else ((x/255+0.055)/1.055)**2.4
+        return 0.2126*f(v[0]) + 0.7152*f(v[1]) + 0.0722*f(v[2])
+    def contraste(a, b):
+        la, lb = lum(a), lum(b); return (max(la, lb)+0.05)/(min(la, lb)+0.05)
+    for vp, nombre in (({'width': 1366, 'height': 900}, 'escritorio'), ({'width': 390, 'height': 844}, 'móvil')):
+        pg.set_viewport_size(vp); pg.wait_for_timeout(200)
+        col = {}
+        for tema in ('light', 'dark'):
+            pg.evaluate(f"puTema.aplicar('{tema}')"); pg.wait_for_timeout(150)
+            pg.click('#btnClaudeUt'); pg.wait_for_timeout(350)
+            g = pg.evaluate("""(()=>{const b=document.querySelector('#claudeModal .claude-modal-box').getBoundingClientRect(), t=claudeJson.getBoundingClientRect();
+              const bs=[...document.querySelectorAll('#claudeModal .claude-modal-acciones button')].map(x=>x.getBoundingClientRect());
+              return {b:[b.left,b.top,b.right,b.bottom], w:innerWidth, h:innerHeight, taH:t.height, ta_scroll:claudeJson.scrollHeight>claudeJson.clientHeight,
+                botones:bs.every(r=>r.width>0&&r.left>=-1&&r.right<=innerWidth+1&&r.bottom<=innerHeight+1), sw:document.documentElement.scrollWidth}})()""")
+            col[tema] = pg.evaluate(COLORES)
+            chk(f'{nombre} · tema {tema}: la ventana cabe en pantalla con el JSON desplazable y los botones visibles',
+                g['b'][0] >= -1 and g['b'][1] >= -1 and g['b'][2] <= g['w'] + 1 and g['b'][3] <= g['h'] + 1 and g['taH'] >= 150 and g['ta_scroll'] and g['botones'] and g['sw'] <= g['w'] + 1, g)
+            cc = col[tema]
+            chk(f'{nombre} · tema {tema}: contraste legible (texto del JSON y botón principal ≥ 4.5:1)', contraste(cc['taTexto'], cc['taFondo']) >= 4.5 and contraste(cc['primTxt'], cc['prim']) >= 4.5, cc)
+            pg.keyboard.press('Escape'); pg.wait_for_timeout(250)
+        chk(f'{nombre}: la ventana cambia con el tema claro/oscuro', col['light']['taFondo'] != col['dark']['taFondo'] and col['light']['titulo'] != col['dark']['titulo'], col)
     chk('sin errores de página', not errs, errs)
     br.close()
 
