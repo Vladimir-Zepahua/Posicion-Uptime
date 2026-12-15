@@ -31,6 +31,7 @@ const SCOPES_BASE = ['asset:read', 'asset:write', 'design:content:write', 'desig
 const SCOPES_PLANTILLA = ['brandtemplate:meta:read', 'brandtemplate:content:read'];
 
 const STATE_TTL_S = 600;               // 10 min para completar la autorización
+const COOKIE_NAVEGADOR = 'pu_canva_nav'; // vincula la ventana de autorización con el navegador que la inició
 const MAX_PNG_BYTES = 25 * 1024 * 1024; // límite propio, por debajo del de Canva
 const MIN_DIM = 40, MAX_DIM = 8000, MAX_AREA = 25000000;
 
@@ -92,6 +93,8 @@ function config(env) {
     superadmin: String(env.SUPERADMIN_EMAIL || '').trim().toLowerCase(),
     encKey: String(env.TOKEN_ENC_KEY || ''),
     kv: env.CANVA_KV,
+    returnUrl: String(env.CANVA_RETURN_URL || '').trim(),
+    tx: env.OAUTH_TX,
   };
 }
 function missingConfig(c) {
@@ -106,6 +109,9 @@ function missingConfig(c) {
   if (!/^[^@\s]+@[^@\s]+$/.test(c.superadmin)) faltan.push('SUPERADMIN_EMAIL');
   if (!c.encKey || c.encKey.length < 32) faltan.push('TOKEN_ENC_KEY');
   if (!c.kv) faltan.push('CANVA_KV (enlace de KV)');
+  if (!c.tx) faltan.push('OAUTH_TX (enlace de Durable Object)');
+  let ru = null; try { ru = new URL(c.returnUrl); } catch (e) { ru = null; }
+  if (!ru || !c.origins.includes(ru.origin)) faltan.push('CANVA_RETURN_URL (página canva-retorno.html en un origen de ALLOWED_ORIGINS)');
   return faltan;
 }
 function scopesFor(c) {
@@ -364,29 +370,123 @@ export function buildAutofillData(dataset, fieldMap, valores, assetId) {
   return { data, omitidos, usados };
 }
 
-// ── Página de retorno del OAuth (se abre en la ventana emergente) ─────────
-function callbackPage(ok, mensaje, targetOrigin) {
-  const payload = JSON.stringify({ type: 'pu-canva-oauth', ok: !!ok, message: mensaje });
-  const target = JSON.stringify(targetOrigin || '');
-  const esc = (s) => String(s).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
-  const nonce = randomB64url(16);
+// ── Página de error del OAuth (solo se muestra en la ventana de autorización) ──
+function paginaError(mensaje, status, extraHeaders) {
+  const esc = (x) => String(x).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
   const html = '<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
     '<title>Canva · Posicion-Uptime</title><style>body{font-family:system-ui,sans-serif;background:#081E43;color:#F2F6FB;display:grid;place-items:center;min-height:100vh;margin:0}' +
-    'main{max-width:420px;padding:28px;text-align:center}h1{font-size:18px}p{color:#A6DBFF;font-size:14px;line-height:1.5}</style></head><body><main>' +
-    '<h1>' + (ok ? 'Cuenta de Canva conectada' : 'No se pudo conectar con Canva') + '</h1><p>' + esc(mensaje) + '</p>' +
-    '<p>Puedes cerrar esta ventana y volver al portal.</p></main>' +
-    '<script nonce="' + nonce + '">(function(){try{var t=' + target + ';if(window.opener&&t){window.opener.postMessage(' + payload + ',t);}}catch(e){}' +
-    'setTimeout(function(){try{window.close();}catch(e){}},' + (ok ? 600 : 4000) + ');})();</script></body></html>';
+    'main{max-width:440px;padding:28px;text-align:center}h1{font-size:18px}p{color:#A6DBFF;font-size:14px;line-height:1.5}</style></head><body><main>' +
+    '<h1>No se pudo conectar con Canva</h1><p>' + esc(mensaje) + '</p><p>Cierra esta ventana y vuelve a intentarlo desde el portal.</p></main></body></html>';
   return new Response(html, {
-    status: ok ? 200 : 400,
-    headers: {
+    status: status || 400,
+    headers: Object.assign({
       'Content-Type': 'text/html; charset=utf-8',
       'Cache-Control': 'no-store',
-      'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-" + nonce + "'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+      'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
       'Referrer-Policy': 'no-referrer',
       'X-Content-Type-Options': 'nosniff',
-    },
+    }, extraHeaders || {}),
   });
+}
+function leerCookie(req, nombre) {
+  const h = req.headers.get('Cookie') || '';
+  const m = h.split(/;\s*/).find((x) => x.startsWith(nombre + '='));
+  return m ? m.slice(nombre.length + 1) : '';
+}
+function cookieNavegador(url, valor, maxAge) {
+  const segura = url.protocol === 'https:';
+  return COOKIE_NAVEGADOR + '=' + valor + '; Path=/oauth; HttpOnly; SameSite=Lax; Max-Age=' + maxAge + (segura ? '; Secure' : '');
+}
+const hashB64 = async (x) => b64url(await sha256('pu|' + String(x || '')));
+function igualSeguro(a, b) {
+  a = String(a || ''); b = String(b || '');
+  if (!a || a.length !== b.length) return false;
+  let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return d === 0;
+}
+async function txOp(c, tx, cuerpo) {
+  if (!/^[A-Za-z0-9_-]{43}$/.test(String(tx || ''))) return { ok: false, motivo: 'tx_invalida' };
+  const stub = c.tx.get(c.tx.idFromName(tx));
+  const r = await stub.fetch('https://oauth-tx/op', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo) });
+  return r.json();
+}
+
+// ── Durable Object: una instancia por transacción OAuth ───────────────────
+// Un Durable Object procesa sus solicitudes de una en una y sus operaciones de almacenamiento son
+// consistentes, así que cada fase (lanzar → callback → autorizada → completar) se consume UNA sola vez.
+// Fases: creada → lanzada (cookie del navegador fijada) → canjeando → autorizada (tokens PENDIENTES)
+//        → completada (tokens activos en el perfil del iniciador). Nunca se reutiliza ni retrocede.
+export class TransaccionOAuth {
+  constructor(state, env) { this.state = state; this.env = env; }
+  async fetch(req) {
+    const b = await req.json();
+    const st = this.state.storage;
+    const t = await st.get('t');
+    const ahora = Date.now();
+    const res = (o) => new Response(JSON.stringify(o), { headers: { 'Content-Type': 'application/json' } });
+    if (b.op === 'crear') {
+      if (t) return res({ ok: false, motivo: 'existe' });
+      await st.put('t', { fase: 'creada', uid: b.uid, origin: b.origin, verifier: b.verifier, bindingHash: b.bindingHash,
+        launchHash: b.launchHash, challenge: b.challenge, exp: ahora + STATE_TTL_S * 1000, intentos: 0 });
+      await st.setAlarm(ahora + STATE_TTL_S * 1000);
+      return res({ ok: true });
+    }
+    if (!t) return res({ ok: false, motivo: 'no_existe' });
+    if (t.exp < ahora) { await this._terminar(t); return res({ ok: false, motivo: 'expirada' }); }
+    if (b.op === 'lanzar') {
+      if (t.fase !== 'creada') return res({ ok: false, motivo: 'ya_usada' });
+      if (!igualSeguro(t.launchHash, b.launchHash)) return res({ ok: false, motivo: 'enlace_invalido' });
+      t.fase = 'lanzada'; t.browserHash = b.browserHash;
+      await st.put('t', t);
+      return res({ ok: true, challenge: t.challenge });
+    }
+    if (b.op === 'callback') {
+      if (t.fase !== 'lanzada') return res({ ok: false, motivo: 'ya_usada' });
+      if (!igualSeguro(t.browserHash, b.browserHash)) { await this._terminar(t); return res({ ok: false, motivo: 'otro_navegador' }); }
+      t.fase = 'canjeando';
+      await st.put('t', t);
+      return res({ ok: true, verifier: t.verifier, uid: t.uid });
+    }
+    if (b.op === 'autorizada') {
+      if (t.fase !== 'canjeando') return res({ ok: false, motivo: 'fase' });
+      t.fase = 'autorizada'; t.tokens = b.tokensSellados; t.completionHash = b.completionHash; delete t.verifier;
+      await st.put('t', t);
+      return res({ ok: true });
+    }
+    if (b.op === 'fallar') { await this._terminar(t); return res({ ok: true }); }
+    if (b.op === 'completar') {
+      if (t.fase !== 'autorizada') return res({ ok: false, motivo: t.fase === 'completada' ? 'ya_usada' : 'no_autorizada' });
+      const valido = t.uid === b.uid && igualSeguro(t.bindingHash, b.bindingHash) && igualSeguro(t.completionHash, b.completionHash);
+      if (!valido) {
+        t.intentos = (t.intentos || 0) + 1;
+        if (t.intentos >= 3) { await this._terminar(t); return res({ ok: false, motivo: 'vinculacion_invalida' }); }
+        await st.put('t', t);
+        return res({ ok: false, motivo: 'vinculacion_invalida' });
+      }
+      const tokens = t.tokens;
+      await st.put('t', { fase: 'completada', exp: t.exp });
+      return res({ ok: true, tokensSellados: tokens });
+    }
+    return res({ ok: false, motivo: 'op' });
+  }
+  // Transacción abandonada o rechazada: se revocan en Canva los tokens que nunca se vincularon
+  async _terminar(t) {
+    if (t && t.tokens && t.uid) {
+      try {
+        const tok = await unseal(String(this.env.TOKEN_ENC_KEY || ''), t.tokens, 'pend|' + t.uid);
+        await fetch(CANVA_API + '/oauth/revoke', {
+          method: 'POST',
+          headers: { Authorization: 'Basic ' + btoa(String(this.env.CANVA_CLIENT_ID || '').trim() + ':' + String(this.env.CANVA_CLIENT_SECRET || '')), 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: new URLSearchParams({ token: tok.refresh_token }).toString(),
+        });
+      } catch (e) { /* se descarta igualmente */ }
+    }
+    await this.state.storage.deleteAll();
+  }
+  async alarm() {
+    const t = await this.state.storage.get('t');
+    await this._terminar(t);
+  }
 }
 
 // ── Rutas ─────────────────────────────────────────────────────────────────
@@ -402,33 +502,53 @@ async function route(req, c, url) {
   const faltan = missingConfig(c);
   if (faltan.length) throw new HttpError(503, 'worker_sin_configurar', 'El Worker de Canva no está configurado: falta ' + faltan.join(', ') + '.');
 
-  // Retorno de Canva (sin sesión de Supabase: se identifica por el state)
+  // Paso 2 (ventana emergente): fija la cookie que liga la autorización a ESTE navegador y redirige a Canva
+  if (p === '/oauth/launch' && M === 'GET') {
+    const tx = url.searchParams.get('tx') || '';
+    const navegador = randomB64url(32);
+    const r = await txOp(c, tx, { op: 'lanzar', launchHash: await hashB64(url.searchParams.get('k')), browserHash: await hashB64(navegador) });
+    if (!r.ok) return paginaError(r.motivo === 'ya_usada' ? 'Este enlace de autorización ya se utilizó. Los enlaces son de un solo uso y no deben compartirse.' : 'El enlace de autorización no es válido o expiró.');
+    const q = new URLSearchParams({
+      client_id: c.clientId, response_type: 'code',
+      code_challenge: r.challenge, code_challenge_method: 's256',
+      scope: scopesFor(c).join(' '), state: tx, redirect_uri: c.redirectUri,
+    });
+    return new Response(null, { status: 302, headers: {
+      Location: CANVA_AUTHORIZE_URL + '?' + q.toString().replace(/\+/g, '%20'),
+      'Set-Cookie': cookieNavegador(url, navegador, STATE_TTL_S), 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' } });
+  }
+
+  // Paso 3: retorno de Canva. Solo se acepta en el navegador que abrió el enlace (cookie) y una sola vez.
+  // Los tokens quedan PENDIENTES; no se activan hasta que el portal del iniciador complete la vinculación.
   if (p === '/oauth/callback' && M === 'GET') {
-    const state = url.searchParams.get('state') || '';
-    const stKey = 'st:' + b64url(await sha256(state));
-    const raw = state ? await c.kv.get(stKey) : null;
-    if (raw) await c.kv.delete(stKey); // un solo uso
-    let st = null;
-    if (raw) { try { st = await unseal(c.encKey, raw, 'state'); } catch (e) { st = null; } }
-    if (!st || !st.exp || st.exp < Date.now()) return callbackPage(false, 'La solicitud de autorización no es válida o expiró. Vuelve a intentarlo desde el portal.', '');
-    const target = c.origins.includes(st.origin) ? st.origin : '';
-    const err = url.searchParams.get('error');
-    if (err) return callbackPage(false, err === 'access_denied' ? 'Cancelaste la autorización en Canva.' : 'Canva devolvió un error (' + err + ').', target);
-    const code = url.searchParams.get('code');
-    if (!code) return callbackPage(false, 'Canva no devolvió un código de autorización.', target);
-    try {
-      const data = await canvaToken(c, { grant_type: 'authorization_code', code, code_verifier: st.verifier, redirect_uri: c.redirectUri });
-      await saveTokens(c, st.uid, {
-        access_token: data.access_token,
-        refresh_token: data.refresh_token,
-        expires_at: Date.now() + (Number(data.expires_in) || 3600) * 1000,
-        scope: data.scope || '',
-        connected_at: Date.now(),
-      });
-    } catch (e) {
-      return callbackPage(false, e.message || 'No se pudo completar la autorización.', target);
+    const tx = url.searchParams.get('state') || '';
+    const borrar = { 'Set-Cookie': cookieNavegador(url, '', 0) };
+    const nav = leerCookie(req, COOKIE_NAVEGADOR);
+    const r = await txOp(c, tx, { op: 'callback', browserHash: await hashB64(nav) });
+    if (!r.ok) {
+      const msg = r.motivo === 'otro_navegador' || !nav
+        ? 'Esta autorización no se inició en este navegador. Por seguridad no se vinculó ninguna cuenta de Canva.'
+        : r.motivo === 'ya_usada' ? 'Esta autorización ya se procesó.' : 'La solicitud de autorización no es válida o expiró.';
+      return paginaError(msg, 400, borrar);
     }
-    return callbackPage(true, 'Ya puedes exportar tus reportes a Canva.', target);
+    const volver = (frag) => new Response(null, { status: 302, headers: Object.assign({ Location: c.returnUrl + '#' + new URLSearchParams(frag).toString(), 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' }, borrar) });
+    const err = url.searchParams.get('error');
+    const code = url.searchParams.get('code');
+    if (err || !code) { await txOp(c, tx, { op: 'fallar' }); return volver({ tx, ok: '0', error: err === 'access_denied' ? 'cancelado' : 'canva' }); }
+    let data;
+    try {
+      data = await canvaToken(c, { grant_type: 'authorization_code', code, code_verifier: r.verifier, redirect_uri: c.redirectUri });
+    } catch (e) { await txOp(c, tx, { op: 'fallar' }); return volver({ tx, ok: '0', error: 'canje' }); }
+    const completion = randomB64url(32);
+    const uidTx = r.uid;
+    const sellados = await seal(c.encKey, {
+      access_token: data.access_token, refresh_token: data.refresh_token,
+      expires_at: Date.now() + (Number(data.expires_in) || 3600) * 1000, scope: data.scope || '', connected_at: Date.now(),
+    }, 'pend|' + uidTx);
+    const a = await txOp(c, tx, { op: 'autorizada', tokensSellados: sellados, completionHash: await hashB64(completion) });
+    if (!a.ok) return volver({ tx, ok: '0', error: 'estado' });
+    // El código de finalización viaja en el fragmento (#): no llega a ningún servidor
+    return volver({ tx, ok: '1', c: completion });
   }
 
   const user = await requireUser(req, c);
@@ -438,23 +558,35 @@ async function route(req, c, url) {
     return json({ connected: !!t, plantilla: !!c.templateId, scope: t ? t.scope : '' });
   }
 
+  // Paso 1: el portal del usuario autenticado crea la transacción. Recibe en memoria el secreto de
+  // vinculación (binding) y un enlace de lanzamiento de un solo uso para la ventana emergente.
   if (p === '/canva/connect/start' && M === 'POST') {
     const origin = req.headers.get('Origin') || '';
     if (!c.origins.includes(origin)) throw new HttpError(403, 'origen_no_permitido', 'Origen no permitido.');
-    const state = randomB64url(32);
-    const verifier = randomB64url(96); // 128 caracteres (43–128 permitidos)
-    const st = { uid: user.id, verifier, origin, exp: Date.now() + STATE_TTL_S * 1000 };
-    await c.kv.put('st:' + b64url(await sha256(state)), await seal(c.encKey, st, 'state'), { expirationTtl: STATE_TTL_S });
-    const q = new URLSearchParams({
-      client_id: c.clientId,
-      response_type: 'code',
-      code_challenge: await pkceChallenge(verifier),
-      code_challenge_method: 's256',
-      scope: scopesFor(c).join(' '),
-      state,
-      redirect_uri: c.redirectUri,
-    });
-    return json({ auth_url: CANVA_AUTHORIZE_URL + '?' + q.toString().replace(/\+/g, '%20') });
+    const tx = randomB64url(32);            // también es el "state" de OAuth
+    const verifier = randomB64url(96);      // 128 caracteres (43–128 permitidos); nunca sale del servidor
+    const binding = randomB64url(32);
+    const launch = randomB64url(32);
+    const r = await txOp(c, tx, { op: 'crear', uid: user.id, origin, verifier, bindingHash: await hashB64(binding), launchHash: await hashB64(launch), challenge: await pkceChallenge(verifier) });
+    if (!r.ok) throw new HttpError(500, 'transaccion', 'No se pudo iniciar la autorización.');
+    const base = url.origin;
+    const lq = new URLSearchParams({ tx, k: launch });
+    return json({ tx, binding, launch_url: base + '/oauth/launch?' + lq.toString(), expira_en: STATE_TTL_S });
+  }
+
+  // Paso 4: el MISMO portal que inició (sesión de Supabase + binding en memoria) entrega el código de
+  // finalización que recibió de su ventana emergente. Solo entonces los tokens quedan activos.
+  if (p === '/canva/connect/complete' && M === 'POST') {
+    const origin = req.headers.get('Origin') || '';
+    if (!c.origins.includes(origin)) throw new HttpError(403, 'origen_no_permitido', 'Origen no permitido.');
+    const b = await readJson(req);
+    const r = await txOp(c, String(b.tx || ''), { op: 'completar', uid: user.id, bindingHash: await hashB64(b.binding), completionHash: await hashB64(b.code) });
+    if (!r.ok) throw new HttpError(403, 'vinculacion_invalida', 'La autorización de Canva no corresponde a esta sesión. No se vinculó ninguna cuenta.');
+    let tokens;
+    try { tokens = await unseal(c.encKey, r.tokensSellados, 'pend|' + user.id); }
+    catch (e) { throw new HttpError(403, 'vinculacion_invalida', 'La autorización de Canva no corresponde a esta sesión.'); }
+    await saveTokens(c, user.id, tokens);
+    return json({ connected: true });
   }
 
   if (p === '/canva/disconnect' && M === 'POST') {

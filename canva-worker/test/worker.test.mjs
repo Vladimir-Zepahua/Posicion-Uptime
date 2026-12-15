@@ -25,14 +25,35 @@ function preparar(extraEnv, simOpts) {
     const ct = res.headers.get('Content-Type') || '';
     return { res, status: res.status, data: ct.includes('json') ? await res.json() : await res.text() };
   };
-  const conectar = async (token = 'sb-token-ana') => {
-    const s = await call('/canva/connect/start', { method: 'POST', token });
-    assert.equal(s.status, 200, JSON.stringify(s.data));
-    const cb = sim.autorizar(s.data.auth_url);
-    const r = await call(new URL(cb).pathname + new URL(cb).search, { token: null, origin: null });
-    return { start: s, cb: r };
+  // Flujo OAuth completo en un "navegador" simulado (tarro de cookies propio)
+  const ruta = (u) => { const x = new URL(u); return x.pathname + x.search; };
+  const iniciar = async (token = 'sb-token-ana') => call('/canva/connect/start', { method: 'POST', token });
+  const lanzar = async (launchUrl, nav) => {
+    const r = await call(ruta(launchUrl), { token: null, origin: null, headers: nav.cookie ? { Cookie: nav.cookie } : {} });
+    const sc = r.res.headers.get('Set-Cookie') || '';
+    if (sc) nav.cookie = sc.split(';')[0];
+    return { status: r.status, location: r.res.headers.get('Location'), data: r.data, setCookie: sc };
   };
-  return { sim, kv, env, call, conectar };
+  const volverDeCanva = async (authUrl, nav, transformar) => {
+    const cb = sim.autorizar(transformar ? transformar(authUrl) : authUrl);
+    const r = await call(ruta(cb), { token: null, origin: null, headers: nav.cookie ? { Cookie: nav.cookie } : {} });
+    const loc = r.res.headers.get('Location') || '';
+    return { status: r.status, location: loc, frag: new URLSearchParams(loc.split('#')[1] || ''), data: r.data, setCookie: r.res.headers.get('Set-Cookie') || '' };
+  };
+  const completar = (token, tx, binding, code) => call('/canva/connect/complete', { method: 'POST', token, body: JSON.stringify({ tx, binding, code }) });
+  const conectar = async (token = 'sb-token-ana') => {
+    const nav = {};
+    const s = await iniciar(token);
+    assert.equal(s.status, 200, JSON.stringify(s.data));
+    const l = await lanzar(s.data.launch_url, nav);
+    assert.equal(l.status, 302, String(l.data));
+    const v = await volverDeCanva(l.location, nav);
+    assert.equal(v.status, 302, String(v.data));
+    const c = await completar(token, s.data.tx, s.data.binding, v.frag.get('c'));
+    assert.equal(c.status, 200, JSON.stringify(c.data));
+    return { start: s, authUrl: l.location, cb: v, completo: c, nav };
+  };
+  return { sim, kv, env, call, conectar, iniciar, lanzar, volverDeCanva, completar };
 }
 
 test('health informa configuración faltante sin exponer secretos', async () => {
@@ -67,70 +88,210 @@ test('exige sesión válida de Supabase y dominio institucional', async () => {
   assert.equal(ok.data.connected, false);
 });
 
-test('inicio OAuth: PKCE S256, state aleatorio, scopes mínimos y origen validado', async () => {
-  const { call, kv } = preparar();
-  const r = await call('/canva/connect/start', { method: 'POST' });
-  const u = new URL(r.data.auth_url);
+test('inicio OAuth: transacción, secreto de vinculación y enlace de lanzamiento de un solo uso', async () => {
+  const { iniciar, lanzar, call } = preparar();
+  const r = await iniciar();
+  assert.equal(r.status, 200);
+  assert.match(r.data.tx, /^[A-Za-z0-9_-]{43}$/);
+  assert.match(r.data.binding, /^[A-Za-z0-9_-]{43}$/);
+  assert.ok(r.data.launch_url.startsWith(W + '/oauth/launch?'));
+  assert.ok(!/canva\.com|verifier|code_challenge/.test(r.data.launch_url), 'el portal no recibe la URL de Canva ni datos PKCE');
+  assert.ok(!r.data.launch_url.includes(r.data.binding), 'el secreto de vinculación no viaja en la URL');
+  const nav = {};
+  const l = await lanzar(r.data.launch_url, nav);
+  assert.equal(l.status, 302);
+  const u = new URL(l.location);
   assert.equal(u.origin + u.pathname, 'https://www.canva.com/api/oauth/authorize');
   assert.equal(u.searchParams.get('client_id'), SIM.clientId);
   assert.equal(u.searchParams.get('response_type'), 'code');
   assert.equal(u.searchParams.get('code_challenge_method').toLowerCase(), 's256');
   assert.match(u.searchParams.get('code_challenge'), /^[A-Za-z0-9_-]{43}$/);
-  assert.ok(u.searchParams.get('state').length >= 40);
+  assert.equal(u.searchParams.get('state'), r.data.tx);
   assert.deepEqual(u.searchParams.get('scope').split(' ').sort(), ['asset:read', 'asset:write', 'design:content:write', 'design:meta:read']);
-  assert.ok(!r.data.auth_url.includes('+'), 'scope codificado con %20');
-  // El verificador PKCE no viaja al navegador y el estado se guarda cifrado
-  const guardado = [...kv._m.values()][0].val;
-  assert.ok(guardado.startsWith('v1.'));
-  assert.ok(!r.data.auth_url.includes('verifier'));
-  const r2 = await call('/canva/connect/start', { method: 'POST' });
-  assert.notEqual(new URL(r2.data.auth_url).searchParams.get('state'), u.searchParams.get('state'));
+  assert.ok(!l.location.includes('+'), 'scope codificado con %20');
+  assert.match(l.setCookie, /^pu_canva_nav=[A-Za-z0-9_-]{43}; Path=\/oauth; HttpOnly; SameSite=Lax/);
+  // El enlace de lanzamiento es de un solo uso (aunque se reenvíe a otra persona)
+  const otra = await lanzar(r.data.launch_url, {});
+  assert.equal(otra.status, 400);
+  assert.match(otra.data, /un solo uso/);
   const malo = await call('/canva/connect/start', { method: 'POST', origin: 'https://otro.example' });
   assert.equal(malo.status, 403);
+  const r2 = await iniciar();
+  assert.notEqual(r2.data.tx, r.data.tx);
 });
 
-test('callback: intercambia código con PKCE, guarda tokens cifrados y avisa al portal', async () => {
-  const { call, conectar, kv, sim } = preparar();
-  const { cb } = await conectar();
-  assert.equal(cb.status, 200);
-  assert.match(cb.data, /pu-canva-oauth/);
-  assert.match(cb.data, /"https:\/\/portal\.sim"/);
-  assert.match(cb.res.headers.get('Content-Security-Policy'), /frame-ancestors 'none'/);
-  // Tokens: nunca en claro en KV
-  const vals = [...kv._m.values()].map((v) => v.val).join('|');
-  sim.accesos.forEach((_, acc) => assert.ok(!vals.includes(acc)));
-  sim.refresh.forEach((_, ref) => assert.ok(!vals.includes(ref)));
+test('callback: tokens PENDIENTES hasta completar; luego cifrados y activos', async () => {
+  const { call, iniciar, lanzar, volverDeCanva, completar, kv, sim, env } = preparar();
+  const nav = {};
+  const s = await iniciar();
+  const l = await lanzar(s.data.launch_url, nav);
+  const v = await volverDeCanva(l.location, nav);
+  assert.equal(v.status, 302);
+  assert.ok(v.location.startsWith('https://portal.sim/canva-retorno.html#'), v.location);
+  assert.equal(v.frag.get('tx'), s.data.tx);
+  assert.equal(v.frag.get('ok'), '1');
+  assert.match(v.frag.get('c'), /^[A-Za-z0-9_-]{43}$/);
+  assert.ok(!v.location.includes('acc') && !v.location.includes('ref0'), 'la redirección no lleva tokens');
+  assert.match(v.setCookie, /Max-Age=0/, 'la cookie del navegador se elimina');
+  assert.equal((await call('/canva/status')).data.connected, false, 'sin completar no hay conexión activa');
+  assert.equal(kv._m.size, 0, 'nada guardado en KV antes de completar');
+  const c = await completar('sb-token-ana', s.data.tx, s.data.binding, v.frag.get('c'));
+  assert.equal(c.status, 200);
   const st = await call('/canva/status');
   assert.equal(st.data.connected, true);
-  assert.ok(!JSON.stringify(st.data).match(/acc0|ref0/i), 'status no expone tokens');
+  const vals = [...kv._m.values()].map((x) => x.val).join('|');
+  sim.accesos.forEach((_, acc) => assert.ok(!vals.includes(acc)));
+  sim.refresh.forEach((_, ref) => assert.ok(!vals.includes(ref)));
+  // La transacción se consumió: completar otra vez no vuelve a vincular
+  assert.equal((await completar('sb-token-ana', s.data.tx, s.data.binding, v.frag.get('c'))).status, 403);
+  void env;
 });
 
-test('callback rechaza state reutilizado, desconocido o de error', async () => {
-  const { call, sim } = preparar();
-  const s = await call('/canva/connect/start', { method: 'POST' });
-  const cb = new URL(sim.autorizar(s.data.auth_url));
-  const p = cb.pathname + cb.search;
-  assert.equal((await call(p, { token: null, origin: null })).status, 200);
-  const otra = await call(p, { token: null, origin: null });
-  assert.equal(otra.status, 400, 'state de un solo uso');
-  const falso = await call('/oauth/callback?code=x&state=inventado', { token: null, origin: null });
-  assert.equal(falso.status, 400);
-  const s2 = await call('/canva/connect/start', { method: 'POST' });
-  const st2 = new URL(s2.data.auth_url).searchParams.get('state');
-  const den = await call('/oauth/callback?error=access_denied&state=' + st2, { token: null, origin: null });
-  assert.equal(den.status, 400);
-  assert.match(den.data, /Cancelaste/);
+test('callback: sin la cookie del navegador que inició, no se canjea el código', async () => {
+  const { call, iniciar, lanzar, volverDeCanva, sim } = preparar();
+  const s = await iniciar();
+  const l = await lanzar(s.data.launch_url, {});
+  const tokensAntes = sim.accesos.size;
+  const v = await volverDeCanva(l.location, {});   // otro navegador (sin cookie)
+  assert.equal(v.status, 400);
+  assert.match(v.data, /no se inició en este navegador/);
+  assert.equal(sim.accesos.size, tokensAntes, 'no se pidió ningún token a Canva');
+  assert.ok(!sim.llamadas.some((x) => x.url.endsWith('/oauth/token')));
+  // y la transacción queda anulada aunque después llegue el navegador correcto
+  const nav2 = { cookie: 'pu_canva_nav=valor-adivinado' };
+  assert.equal((await volverDeCanva(l.location, nav2)).status, 400);
+  assert.equal((await call('/canva/status')).data.connected, false);
+});
+
+test('callback: state desconocido, reutilizado o cancelación en Canva', async () => {
+  const { call, iniciar, lanzar, volverDeCanva } = preparar();
+  const s = await iniciar(); const nav = {};
+  const l = await lanzar(s.data.launch_url, nav);
+  const v = await volverDeCanva(l.location, nav);
+  assert.equal(v.status, 302);
+  const cbRepetido = await call('/oauth/callback?code=otro&state=' + s.data.tx, { token: null, origin: null, headers: { Cookie: nav.cookie || '' } });
+  assert.equal(cbRepetido.status, 400, 'state de un solo uso');
+  assert.equal((await call('/oauth/callback?code=x&state=inventado', { token: null, origin: null })).status, 400);
+  const s2 = await iniciar(); const nav2 = {};
+  await lanzar(s2.data.launch_url, nav2);
+  const den = await call('/oauth/callback?error=access_denied&state=' + s2.data.tx, { token: null, origin: null, headers: { Cookie: nav2.cookie } });
+  assert.equal(den.status, 302);
+  const f = new URLSearchParams(den.res.headers.get('Location').split('#')[1]);
+  assert.equal(f.get('ok'), '0'); assert.equal(f.get('error'), 'cancelado');
 });
 
 test('verificador PKCE alterado es rechazado por el simulador de Canva', async () => {
-  const { call, sim } = preparar();
-  const s = await call('/canva/connect/start', { method: 'POST' });
-  const u = new URL(s.data.auth_url);
-  u.searchParams.set('code_challenge', await pkceChallenge('otro-verificador-que-no-corresponde-000000000000'));
-  const cb = new URL(sim.autorizar(u.toString()));
-  const r = await call(cb.pathname + cb.search, { token: null, origin: null });
-  assert.equal(r.status, 400);
+  const { call, iniciar, lanzar, volverDeCanva } = preparar();
+  const s = await iniciar(); const nav = {};
+  const l = await lanzar(s.data.launch_url, nav);
+  const otro = await pkceChallenge('otro-verificador-que-no-corresponde-000000000000');
+  const v = await volverDeCanva(l.location, nav, (u) => { const x = new URL(u); x.searchParams.set('code_challenge', otro); return x.toString(); });
+  assert.equal(v.status, 302);
+  assert.equal(v.frag.get('ok'), '0');
   assert.equal((await call('/canva/status')).data.connected, false);
+});
+
+// ── Escenario de dos usuarios (SIMULADO): A inicia, B autoriza con su propia cuenta de Canva ──
+function dosUsuarios() {
+  const ctx = preparar({}, {
+    usuarios: {
+      'sb-token-ana': { id: 'uid-ana', email: 'ana@tecnomotum.com', app_metadata: { provider: 'google' } },
+      'sb-token-beto': { id: 'uid-beto', email: 'beto@tecnomotum.com', app_metadata: { provider: 'google' } },
+    },
+    perfiles: [
+      { auth_user_id: 'uid-ana', email: 'ana@tecnomotum.com', role: 'user', is_active: true },
+      { auth_user_id: 'uid-beto', email: 'beto@tecnomotum.com', role: 'user', is_active: true },
+    ],
+  });
+  return ctx;
+}
+
+test('dos usuarios: B abre el enlace de lanzamiento de A y autoriza → no se vincula a A', async () => {
+  const { call, iniciar, lanzar, volverDeCanva, completar, sim, env } = dosUsuarios();
+  const a = await iniciar('sb-token-ana');                 // A obtiene su transacción
+  const navB = {};                                        // navegador de B
+  const l = await lanzar(a.data.launch_url, navB);        // A comparte el enlace; B lo abre primero
+  assert.equal(l.status, 302);
+  const v = await volverDeCanva(l.location, navB);        // B autoriza con su cuenta de Canva
+  assert.equal(v.status, 302);
+  const codigoEnNavegadorB = v.frag.get('c');             // el código solo llega a la página de B
+  // A no tiene el código: con su sesión y su binding no puede completar
+  for (const code of ['', 'adivinado', undefined]) {
+    assert.equal((await completar('sb-token-ana', a.data.tx, a.data.binding, code)).status, 403);
+  }
+  assert.equal((await call('/canva/status', { token: 'sb-token-ana' })).data.connected, false, 'A no quedó con la cuenta de B');
+  // Aunque B entregara el código, B no puede completarlo con su sesión (la transacción es de A y ya se anuló)
+  assert.equal((await completar('sb-token-beto', a.data.tx, a.data.binding, codigoEnNavegadorB)).status, 403);
+  assert.equal((await call('/canva/status', { token: 'sb-token-beto' })).data.connected, false);
+  // Los tokens de B nunca se activaron y se revocan en Canva al anular la transacción
+  assert.ok(sim.revocados.length >= 1, 'los permisos de B se revocan');
+  void env;
+});
+
+test('dos usuarios: B abre la URL de Canva de A (sin la cookie) → rechazado sin canjear el código', async () => {
+  const { call, iniciar, lanzar, volverDeCanva, sim } = dosUsuarios();
+  const a = await iniciar('sb-token-ana');
+  const navA = {};
+  const l = await lanzar(a.data.launch_url, navA);        // A abre su ventana (cookie en el navegador de A)
+  const v = await volverDeCanva(l.location, {});          // B abre la URL de Canva en su navegador
+  assert.equal(v.status, 400);
+  assert.match(v.data, /no se inició en este navegador/);
+  assert.ok(!sim.llamadas.some((x) => x.url.endsWith('/oauth/token')), 'el código de B no se canjeó');
+  assert.equal((await call('/canva/status', { token: 'sb-token-ana' })).data.connected, false);
+  assert.equal((await call('/canva/status', { token: 'sb-token-beto' })).data.connected, false);
+});
+
+test('dos usuarios: B no puede completar con su sesión una transacción de A aunque tenga todo', async () => {
+  const { call, iniciar, lanzar, volverDeCanva, completar } = dosUsuarios();
+  const a = await iniciar('sb-token-ana'); const navA = {};
+  const l = await lanzar(a.data.launch_url, navA);
+  const v = await volverDeCanva(l.location, navA);
+  const r = await completar('sb-token-beto', a.data.tx, a.data.binding, v.frag.get('c'));
+  assert.equal(r.status, 403);
+  assert.equal((await call('/canva/status', { token: 'sb-token-beto' })).data.connected, false);
+  // A, que sí la inició en su navegador, puede completarla (si no se agotaron los intentos)
+  assert.equal((await completar('sb-token-ana', a.data.tx, a.data.binding, v.frag.get('c'))).status, 200);
+});
+
+test('completar: binding incorrecto se rechaza y tras 3 intentos la transacción se anula y se revoca', async () => {
+  const { call, iniciar, lanzar, volverDeCanva, completar, sim } = preparar();
+  const s = await iniciar(); const nav = {};
+  const v = await volverDeCanva((await lanzar(s.data.launch_url, nav)).location, nav);
+  for (let i = 0; i < 3; i++) assert.equal((await completar('sb-token-ana', s.data.tx, 'binding-falso', v.frag.get('c'))).status, 403);
+  assert.equal((await completar('sb-token-ana', s.data.tx, s.data.binding, v.frag.get('c'))).status, 403, 'anulada');
+  assert.equal((await call('/canva/status')).data.connected, false);
+  assert.equal(sim.revocados.length, 1);
+});
+
+test('Durable Object: callbacks y lanzamientos simultáneos se consumen una sola vez', async () => {
+  const { call, iniciar, lanzar, sim } = preparar();
+  const s = await iniciar();
+  const lanz = await Promise.all([1, 2, 3, 4, 5].map(() => lanzar(s.data.launch_url, {})));
+  assert.equal(lanz.filter((x) => x.status === 302).length, 1, 'un solo lanzamiento válido');
+  const nav = { cookie: lanz.find((x) => x.status === 302).setCookie.split(';')[0] };
+  const cb = new URL(sim.autorizar(lanz.find((x) => x.status === 302).location));
+  const resp = await Promise.all([1, 2, 3, 4, 5].map(() => call(cb.pathname + cb.search, { token: null, origin: null, headers: { Cookie: nav.cookie } })));
+  assert.equal(resp.filter((x) => x.status === 302).length, 1, 'un solo callback procesado');
+  assert.equal(sim.llamadas.filter((x) => x.url.endsWith('/oauth/token')).length, 1, 'un solo canje del código');
+});
+
+test('transacción abandonada: al expirar se borran y revocan los tokens pendientes', async () => {
+  const { call, iniciar, lanzar, volverDeCanva, sim, env } = preparar();
+  const s = await iniciar(); const nav = {};
+  await volverDeCanva((await lanzar(s.data.launch_url, nav)).location, nav);
+  await env.OAUTH_TX.dispararAlarmas();
+  assert.equal(sim.revocados.length, 1);
+  assert.equal([...env.OAUTH_TX._inst.values()].every((x) => x.mem.size === 0), true);
+  assert.equal((await call('/canva/status')).data.connected, false);
+});
+
+test('configuración: sin Durable Object o CANVA_RETURN_URL válida el Worker no atiende', async () => {
+  for (const extra of [{ OAUTH_TX: undefined }, { CANVA_RETURN_URL: '' }, { CANVA_RETURN_URL: 'https://otro.example/canva-retorno.html' }]) {
+    const { call } = preparar(extra);
+    const h = await call('/health', { token: null });
+    assert.equal(h.data.ok, false, JSON.stringify(extra));
+    assert.equal((await call('/canva/status')).status, 503);
+  }
 });
 
 test('subida de PNG, sondeo del trabajo y creación del diseño', async () => {
@@ -224,7 +385,7 @@ test('plantilla: lee el dataset real y solo llena campos existentes', async () =
   const mapa = JSON.stringify({ 'Titulo': 'titulo_reporte', 'Total unidades': 'total_unidades', 'Grafica': '@captura', 'Campo inventado': 'x' });
   const { call, conectar, sim } = preparar({ CANVA_BRAND_TEMPLATE_ID: 'EAFsim', CANVA_TEMPLATE_FIELD_MAP: mapa });
   const s = await conectar();
-  const scope = new URL(s.start.data.auth_url).searchParams.get('scope');
+  const scope = new URL(s.authUrl).searchParams.get('scope');
   assert.ok(scope.includes('brandtemplate:content:read'));
   const ds = await call('/canva/template/dataset');
   assert.deepEqual(Object.keys(ds.data.dataset).sort(), ['Grafica', 'Titulo', 'Total unidades']);

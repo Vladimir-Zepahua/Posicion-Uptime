@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Canva · Posicion-Uptime</title>
+<style>
+  body{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;background:#081E43;color:#F2F6FB;display:grid;place-items:center;min-height:100vh;margin:0}
+  main{max-width:440px;padding:28px;text-align:center}
+  h1{font-size:18px;margin:0 0 10px}
+  p{color:#A6DBFF;font-size:14px;line-height:1.5}
+</style>
+</head>
+<body>
+<main>
+  <h1 id="t">Conectando con Canva…</h1>
+  <p id="m">Volviendo al portal para terminar la conexión.</p>
+</main>
+<script>
+// Página de retorno de la autorización de Canva (PR #30).
+// El Worker redirige aquí con #tx=…&ok=1&c=<código de finalización>. Esta página NO activa nada:
+// solo entrega el código al portal que inició la conexión en ESTE navegador. El portal lo combina con su
+// sesión de Supabase y el secreto de vinculación que tiene en memoria; si la conexión no se inició aquí,
+// nadie puede usar el código y los permisos de Canva se descartan al expirar la transacción.
+(function () {
+  var q = new URLSearchParams(location.hash.slice(1));
+  try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}   // el código no queda en el historial
+  var msg = { type: 'pu-canva-retorno', tx: q.get('tx') || '', ok: q.get('ok') === '1', code: q.get('c') || '', error: q.get('error') || '' };
+  var t = document.getElementById('t'), m = document.getElementById('m');
+  if (!/^[A-Za-z0-9_-]{43}$/.test(msg.tx)) { t.textContent = 'Enlace no válido'; m.textContent = 'Cierra esta ventana y vuelve a intentarlo desde el portal.'; return; }
+  var recibido = false, bc = null;
+  try { bc = new BroadcastChannel('pu-canva'); bc.onmessage = function (ev) { if (ev.data && ev.data.type === 'pu-canva-ack' && ev.data.tx === msg.tx) recibido = true; }; } catch (e) {}
+  // 1) Ventana que abrió esta (mismo origen que el portal)
+  try { if (window.opener) window.opener.postMessage(msg, location.origin); } catch (e) {}
+  // 2) Respaldo: si el navegador cortó la relación con la ventana original, canal del mismo origen
+  try { if (bc) bc.postMessage(msg); } catch (e) {}
+  setTimeout(function () {
+    if (recibido) { t.textContent = msg.ok ? 'Listo' : 'Autorización no completada'; m.textContent = 'Puedes cerrar esta ventana.'; try { window.close(); } catch (e) {} return; }
+    t.textContent = 'No se encontró la sesión que inició esta conexión';
+    m.textContent = 'Esta autorización no se inició desde el portal abierto en este navegador. Por seguridad no se vinculó ninguna cuenta de Canva. Cierra esta ventana.';
+  }, 2500);
+})();
+</script>
+</body>
+</html>

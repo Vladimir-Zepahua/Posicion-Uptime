@@ -13,18 +13,21 @@ import worker from '../src/index.js';
 import { crearSimulador, envSimulado, kvMemoria } from './simulador.mjs';
 
 const [pPortal, pWorker, html] = process.argv.slice(2);
+const RETORNO = new URL('../../canva-retorno.html', import.meta.url);
 const PORTAL = 'http://127.0.0.1:' + pPortal;
 const WORKER = 'http://127.0.0.1:' + pWorker;
 
 let sim, kv, env;
 function reiniciar(extra = {}) {
   const SA = { id: '00000000-0000-0000-0000-000000000001', email: 'vladimirzepahua@tecnomotum.com' };
+  const B = { id: '00000000-0000-0000-0000-0000000000b2', email: 'beto.user@tecnomotum.com' };   // segundo usuario (escenario de dos usuarios)
   sim = crearSimulador({
-    usuarios: { mock: Object.assign({ app_metadata: { provider: 'google' } }, SA) },
-    perfiles: [{ auth_user_id: SA.id, email: SA.email, role: 'superadmin', is_active: true }],
+    usuarios: { mock: Object.assign({ app_metadata: { provider: 'google' } }, SA), 'mock-b': Object.assign({ app_metadata: { provider: 'google' } }, B) },
+    perfiles: [{ auth_user_id: SA.id, email: SA.email, role: 'superadmin', is_active: true },
+               { auth_user_id: B.id, email: B.email, role: 'user', is_active: true }],
   });
   kv = kvMemoria();
-  env = envSimulado(kv, Object.assign({ CANVA_REDIRECT_URI: WORKER + '/oauth/callback', ALLOWED_ORIGINS: PORTAL, SUPERADMIN_EMAIL: 'vladimirzepahua@tecnomotum.com' }, extra));
+  env = envSimulado(kv, Object.assign({ CANVA_REDIRECT_URI: WORKER + '/oauth/callback', CANVA_RETURN_URL: PORTAL + '/canva-retorno.html', ALLOWED_ORIGINS: PORTAL, SUPERADMIN_EMAIL: 'vladimirzepahua@tecnomotum.com' }, extra));
   globalThis.fetch = sim.fetch; // el Worker solo "ve" el simulador
 }
 reiniciar();
@@ -40,6 +43,10 @@ http.createServer((req, res) => {
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
     return res.end(s);
   }
+  if (req.url.startsWith('/canva-retorno.html')) {
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+    return res.end(readFileSync(RETORNO));
+  }
   res.writeHead(404); res.end();
 }).listen(+pPortal, '127.0.0.1');
 
@@ -50,6 +57,10 @@ http.createServer(async (req, res) => {
     catch (e) { res.writeHead(400); res.end(String(e.message)); return; }
     return res.end();
   }
+  if (url.pathname === '/__sim/espera') {   // "Canva" mientras el usuario aún no autoriza
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+    return res.end('<!doctype html><title>Canva (simulado)</title><p>Esperando al usuario…</p>');
+  }
   if (url.pathname === '/__sim/estado') {
     const cuerpo = {
       disenos: sim.disenos.map((d) => d.body),
@@ -57,6 +68,7 @@ http.createServer(async (req, res) => {
       subidas: [...sim.jobs.values()].map((j) => ({ name: j.name, bytes: j.bytes })),
       llamadas: sim.llamadas.map((l) => l.method + ' ' + l.url),
       refrescos: sim.llamadas.filter((l) => l.url.endsWith('/oauth/token')).length,
+      canjes: sim.llamadas.filter((l) => l.url.endsWith('/oauth/token')).length,
       revocados: sim.revocados.length,
       kv: [...kv._m.values()].map((v) => v.val),
     };
@@ -67,6 +79,7 @@ http.createServer(async (req, res) => {
     const b = JSON.parse((await leer(req)).toString() || '{}');
     if (b.accion === 'reiniciar') reiniciar(b.env || {});
     if (b.accion === 'expirar') sim.expirarAccesos();
+    if (b.accion === 'alarmas') await env.OAUTH_TX.dispararAlarmas();
     if (b.accion === 'fallaSubida') sim.fallaSubida = !!b.valor;
     if (b.accion === 'autofillPermitido') sim.autofillPermitido = !!b.valor;
     res.writeHead(200, { 'Content-Type': 'application/json' });

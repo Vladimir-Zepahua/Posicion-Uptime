@@ -67,8 +67,17 @@ with sync_playwright() as pw:
     br=pw.chromium.launch(); ctx=br.new_context(timezone_id='UTC',accept_downloads=True)
     ctx.add_init_script('window.__SB_MOCK__='+json.dumps(auth_mock())+';')
     autorizaciones=[]; modo={'autorizar':'ok'}
+    def lanzar_interceptado(r,lista,esperar):
+        # Playwright no intercepta la petición tras una redirección: se sigue aquí el 302 del Worker hacia Canva
+        resp=r.fetch(max_redirects=0); loc=resp.headers.get('location','')
+        if not loc.startswith('https://www.canva.com/api/oauth/authorize'): return r.fulfill(response=resp)
+        lista.append(loc)
+        h={'Location':(WORKER+'/__sim/espera' if esperar() else WORKER+'/__sim/autorizar?u='+urllib.parse.quote(loc,safe='')),'Cache-Control':'no-store'}
+        if resp.headers.get('set-cookie'): h['Set-Cookie']=resp.headers['set-cookie']
+        return r.fulfill(status=302,headers=h)
     def enrutar(r):
         u=r.request.url
+        if u.startswith(WORKER+'/oauth/launch'): return lanzar_interceptado(r,autorizaciones,lambda: modo['autorizar']=='esperar')
         if u.startswith('https://www.canva.com/api/oauth/authorize'):
             autorizaciones.append(u)
             if modo['autorizar']=='esperar':
@@ -179,20 +188,89 @@ with sync_playwright() as pw:
     # ── Ventana cerrada sin autorizar ──
     sim('/__sim/control',{'accion':'reiniciar'}); pg.evaluate("_canva.estado='desconocido'"); modo['autorizar']='esperar'
     with ctx.expect_page(timeout=10000) as pop: pg.click('#btnExportCanvaUt')
-    pop.value.wait_for_load_state(); pg.wait_for_timeout(500); pop.value.close()
-    pg.wait_for_function("!_canva.ocupado",timeout=15000)
-    chk('ventana cerrada sin autorizar: se informa y no queda bloqueado',('cerró la ventana' in toast(pg)) and len(sim('/__sim/estado')['disenos'])==0,toast(pg))
+    pop.value.wait_for_url('**/__sim/espera',timeout=10000); pop.value.close(); pg.wait_for_timeout(2500)
+    aviso=pg.evaluate("canvaProgressTxt.textContent"); visible=pg.evaluate("getComputedStyle(canvaCancelarBtn).display!=='none'")
+    chk('ventana cerrada sin autorizar: se avisa y se ofrece «Cancelar conexión» (no se da por conectado)',('Cancelar conexión' in aviso) and visible and pg.evaluate("_canva.estado")!='conectado',aviso)
+    pg.click('#canvaCancelarBtn'); pg.wait_for_function("!_canva.ocupado",timeout=15000)
+    chk('cancelar conexión: se informa, no queda bloqueado y no se crea diseño',('cancel' in toast(pg).lower()) and len(sim('/__sim/estado')['disenos'])==0,toast(pg))
     # ── Limpiar el módulo durante la autorización cancela la exportación pendiente ──
     with ctx.expect_page(timeout=10000) as pop: pg.click('#btnExportCanvaUt')
-    p2=pop.value; p2.wait_for_load_state(); pg.evaluate("resetUptimeMensual()")
+    p2=pop.value; p2.wait_for_url('**/__sim/espera',timeout=10000); pg.evaluate("resetUptimeMensual()")
     try: p2.goto(WORKER+'/__sim/autorizar?u='+urllib.parse.quote(autorizaciones[-1],safe=''))
     except Exception: pass   # la ventana se cierra sola al terminar la autorización
     pg.wait_for_function("!_canva.ocupado",timeout=15000)
     chk('limpiar durante la autorización: no se exporta el cliente anterior',len(sim('/__sim/estado')['disenos'])==0 and 'cancel' in toast(pg).lower(),toast(pg))
     chk('la conexión sí quedó hecha para el siguiente reporte',pg.evaluate("_canva.estado")=='conectado')
+    # ── El portal solo acepta el retorno de SU ventana emergente y de SU transacción ──
+    recargar_ut()
+    modo['autorizar']='esperar'; pg.evaluate("canvaDesconectar()"); pg.wait_for_timeout(600)
+    with ctx.expect_page(timeout=10000) as pop: pg.click('#btnExportCanvaUt')
+    p3=pop.value; p3.wait_for_url('**/__sim/espera',timeout=10000); pg.wait_for_timeout(300)
+    txActual=pg.evaluate("_canva.tx && _canva.tx.tx")
+    llamadas_antes=len(sim('/__sim/estado')['llamadas'])
+    # a) mensaje con la transacción correcta pero desde otra ventana (no la emergente)
+    otra=ctx.new_page(); otra.goto(PORTAL+'/canva-retorno.html#tx=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA&ok=1&c=x'); otra.wait_for_timeout(300)
+    pg.evaluate("(tx)=>{ const w=window.open('about:blank','otra'); window.postMessage({type:'pu-canva-retorno',tx,ok:true,code:'falso'}, location.origin); if(w) w.close(); }",txActual); pg.wait_for_timeout(600)
+    # b) transacción distinta por el canal del mismo origen
+    otra.evaluate("()=>{ const bc=new BroadcastChannel('pu-canva'); bc.postMessage({type:'pu-canva-retorno',tx:'BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB',ok:true,code:'x'}); }"); pg.wait_for_timeout(600)
+    completes=[l for l in sim('/__sim/estado')['llamadas'][llamadas_antes:] if 'connect/complete' in l]
+    chk('retorno: se ignoran mensajes que no vienen de la ventana emergente o de otra transacción',pg.evaluate("_canva.ocupado && _canva.estado!=='conectado' && !!_canva.tx") and not completes,(completes,pg.evaluate("_canva.estado")))
+    otra.close()
+    # c) la ventana correcta completa la vinculación
+    try: p3.goto(WORKER+'/__sim/autorizar?u='+urllib.parse.quote(autorizaciones[-1],safe=''))
+    except Exception: pass
+    r=esperar_exito(pg); cerrar_exito(pg)
+    chk('retorno válido desde la ventana emergente: vincula y continúa la exportación',r['ok'] and pg.evaluate("_canva.estado")=='conectado' and pg.evaluate("_canva.tx")==None,r)
+
+    # ── Dos usuarios: A inicia, B autoriza con su propia cuenta de Canva ──
+    sim('/__sim/control',{'accion':'reiniciar'}); pg.evaluate("_canva.estado='desconocido'; canvaActualizarEstado()"); pg.wait_for_timeout(600)
+    B={'id':'00000000-0000-0000-0000-0000000000b2','email':'beto.user@tecnomotum.com','app_metadata':{'provider':'google','providers':['google']}}
+    ctxB=br.new_context(timezone_id='UTC')
+    ctxB.add_init_script('window.__SB_MOCK__='+json.dumps(auth_mock(session_user=B,users={B['id']:{'auth_user_id':B['id'],'email':B['email'],'role':'user','active':True}},initSession={'access_token':'mock-b','user':B}))+';')
+    autB=[]
+    def enrutarB(r):
+        u=r.request.url
+        if u.startswith(WORKER+'/oauth/launch'): return lanzar_interceptado(r,autB,lambda: False)
+        if u.startswith('https://www.canva.com/api/oauth/authorize'):
+            autB.append(u); return r.fulfill(status=302,headers={'Location':WORKER+'/__sim/autorizar?u='+urllib.parse.quote(u,safe='')})
+        if u.startswith('https://'): return route(r,'load')
+        return r.continue_()
+    ctxB.route('**/*',enrutarB)
+    pgB=ctxB.new_page(); pgB.goto(PORTAL+'/'); pgB.wait_for_function("window.authState && authState.ready",timeout=10000)
+    chk('dos usuarios: B tiene su propia sesión autorizada en el portal',pgB.evaluate("authState.user && authState.user.email")==B['email'])
+    # 1) A inicia la conexión y obtiene el enlace (como lo vería en las herramientas del navegador)
+    a=pg.evaluate("canvaWorkerFetch('/canva/connect/start',{method:'POST',json:{}})")
+    # 2) B abre ese enlace en su navegador y autoriza con su cuenta de Canva
+    vB=ctxB.new_page(); vB.goto(a['launch_url']); vB.wait_for_url('**/canva-retorno.html*',timeout=10000); vB.wait_for_timeout(3200)
+    txtB=vB.evaluate("document.body.innerText")
+    chk('dos usuarios: el retorno en el navegador de B no encuentra la sesión iniciadora y no vincula',('no se vinculó ninguna cuenta' in txtB),txtB)
+    # 3) A intenta completar sin el código (solo existe en el navegador de B)
+    rA=pg.evaluate("(a)=>canvaWorkerFetch('/canva/connect/complete',{method:'POST',json:{tx:a.tx,binding:a.binding,code:''}}).then(()=>'ok',e=>e.code)",a)
+    rB=pgB.evaluate("(a)=>canvaWorkerFetch('/canva/connect/complete',{method:'POST',json:{tx:a.tx,binding:a.binding,code:'x'}}).then(()=>'ok',e=>e.code)",a)
+    stA=pg.evaluate("canvaWorkerFetch('/canva/status')"); stB=pgB.evaluate("canvaWorkerFetch('/canva/status')")
+    chk('dos usuarios: los permisos de Canva de B NO quedan vinculados al perfil de A',rA=='vinculacion_invalida' and not stA['connected'],(rA,stA))
+    chk('dos usuarios: B tampoco queda conectado con la transacción de A',rB=='vinculacion_invalida' and not stB['connected'],(rB,stB))
+    sim('/__sim/control',{'accion':'alarmas'})
+    chk('dos usuarios: los tokens de B que quedaron pendientes se revocan en Canva',sim('/__sim/estado')['revocados']>=1)
+    # 4) Variante: B abre directamente la URL de Canva que A obtuvo (sin la cookie del navegador de A)
+    canjes=sim('/__sim/estado')['canjes']
+    a2=pg.evaluate("canvaWorkerFetch('/canva/connect/start',{method:'POST',json:{}})")
+    pa=ctx.new_page(); autorizaciones_antes=len(autorizaciones); modo['autorizar']='esperar'
+    pa.goto(a2['launch_url']); pa.wait_for_timeout(500)                    # A abre su enlace (cookie en el navegador de A)
+    urlCanvaA=autorizaciones[-1] if len(autorizaciones)>autorizaciones_antes else None
+    vB2=ctxB.new_page(); vB2.goto(urlCanvaA); vB2.wait_for_timeout(500)
+    txtB2=vB2.evaluate("document.body.innerText")
+    chk('dos usuarios: la URL de Canva de A abierta por B se rechaza sin canjear el código',urlCanvaA and 'no se inició en este navegador' in txtB2 and sim('/__sim/estado')['canjes']==canjes,txtB2[:200])
+    chk('dos usuarios: A sigue sin conexión',not pg.evaluate("canvaWorkerFetch('/canva/status')")['connected'])
+    pa.close(); ctxB.close(); modo['autorizar']='ok'
+    pg.evaluate("_canva.estado='desconocido'; canvaActualizarEstado()"); pg.wait_for_timeout(500)
+    with ctx.expect_page(timeout=10000): pg.click('#btnExportCanvaUt')
+    r=esperar_exito(pg); cerrar_exito(pg)
+    chk('tras los intentos: A conecta su propia cuenta normalmente',r['ok'] and pg.evaluate("_canva.estado")=='conectado',r)
+
     # ── Desconectar ──
     pg.evaluate("canvaDesconectar()"); pg.wait_for_timeout(800)
-    chk('desconectar: revoca en Canva y vuelve a «Conectar con Canva»',sim('/__sim/estado')['revocados']==1 and pg.evaluate("btnExportCanvaUt.querySelector('.canva-lbl').textContent")=='Conectar con Canva')
+    chk('desconectar: revoca en Canva y vuelve a «Conectar con Canva»',sim('/__sim/estado')['revocados']>=1 and pg.evaluate("btnExportCanvaUt.querySelector('.canva-lbl').textContent")=='Conectar con Canva')
     chk('sin errores de página',not errs,errs)
     br.close()
 

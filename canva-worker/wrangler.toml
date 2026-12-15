@@ -8,17 +8,30 @@ name = "posicion-uptime-canva"
 main = "src/index.js"
 compatibility_date = "2026-12-01"
 
-# Espacio de nombres KV para estados OAuth temporales y tokens cifrados.
+# Espacio de nombres KV para los tokens cifrados de las conexiones ya completadas.
 # Sustituye el id por el del namespace que crees en Workers & Pages › KV.
 [[kv_namespaces]]
 binding = "CANVA_KV"
 id = "PEGAR_AQUI_EL_ID_DEL_NAMESPACE_KV"
+
+# Durable Object: transacciones OAuth de un solo uso (consistencia fuerte; KV no garantiza atomicidad).
+# SQLite-backed: disponible también en el plan gratuito de Workers.
+[[durable_objects.bindings]]
+name = "OAUTH_TX"
+class_name = "TransaccionOAuth"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["TransaccionOAuth"]
 
 [vars]
 # Client ID de la integración (Canva Developer Portal › Your integrations › Configuration).
 CANVA_CLIENT_ID = ""
 # URL de retorno registrada en Canva. Debe ser exactamente: https://<URL-del-Worker>/oauth/callback
 CANVA_REDIRECT_URI = ""
+# OBLIGATORIO. URL pública de canva-retorno.html (junto a index.html), en un origen de ALLOWED_ORIGINS.
+# Ej.: https://<usuario>.github.io/Posicion-Uptime/canva-retorno.html
+CANVA_RETURN_URL = ""
 # Orígenes del portal autorizados a llamar al Worker (separados por coma, sin barra final).
 ALLOWED_ORIGINS = ""
 # Proyecto de Supabase del portal (valores públicos, los mismos de AUTH_CFG en index.html).

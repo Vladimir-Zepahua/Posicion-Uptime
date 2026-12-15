@@ -3,6 +3,7 @@
 // (token/PKCE, refresh de un solo uso, asset-uploads, designs, dataset, autofills)
 // para validar el Worker sin credenciales reales.
 import { createHash } from 'node:crypto';
+import { TransaccionOAuth } from '../src/index.js';
 
 export const SIM = {
   clientId: 'SIM-CLIENT-ID',
@@ -173,10 +174,11 @@ export function crearSimulador(opts = {}) {
 }
 
 export function envSimulado(kv, extra = {}) {
-  return Object.assign({
+  const env = Object.assign({
     CANVA_CLIENT_ID: SIM.clientId,
     CANVA_CLIENT_SECRET: SIM.clientSecret,
     CANVA_REDIRECT_URI: 'https://worker.sim/oauth/callback',
+    CANVA_RETURN_URL: 'https://portal.sim/canva-retorno.html',
     ALLOWED_ORIGINS: 'https://portal.sim',
     SUPABASE_URL: SIM.supabaseUrl,
     SUPABASE_PUBLISHABLE_KEY: SIM.supabaseKey,
@@ -185,6 +187,37 @@ export function envSimulado(kv, extra = {}) {
     TOKEN_ENC_KEY: 'clave-de-prueba-larga-0123456789abcdef-NO-REAL',
     CANVA_KV: kv,
   }, extra);
+  if (!('OAUTH_TX' in extra)) env.OAUTH_TX = doNamespace(TransaccionOAuth, env);
+  return env;
+}
+
+// SIMULACIÓN de un namespace de Durable Objects: una instancia por nombre, solicitudes procesadas
+// de una en una (como el modelo de un solo hilo de Cloudflare) y almacenamiento en memoria.
+export function doNamespace(Clase, env) {
+  const inst = new Map();
+  return {
+    _inst: inst,
+    idFromName: (n) => String(n),
+    get(id) {
+      if (!inst.has(id)) {
+        const mem = new Map(); let alarma = null;
+        const clon = (v) => (v === undefined ? undefined : JSON.parse(JSON.stringify(v)));
+        const state = { storage: {
+          get: async (k) => clon(mem.get(k)), put: async (k, v) => { mem.set(k, clon(v)); },
+          delete: async (k) => mem.delete(k), deleteAll: async () => { mem.clear(); alarma = null; },
+          setAlarm: async (t) => { alarma = t; },
+        } };
+        const obj = new Clase(state, env);
+        let cola = Promise.resolve();
+        inst.set(id, {
+          mem, obj, alarma: () => alarma,
+          fetch(u, init) { const p = cola.then(() => obj.fetch(new Request(u, init))); cola = p.catch(() => {}); return p; },
+        });
+      }
+      return inst.get(id);
+    },
+    async dispararAlarmas() { for (const v of inst.values()) if (v.alarma()) { const p = v.obj.alarm(); await p; } },
+  };
 }
 
 export function kvMemoria() {

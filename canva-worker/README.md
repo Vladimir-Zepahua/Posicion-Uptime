@@ -8,27 +8,49 @@ Intermediario seguro entre el portal (`index.html`) y **Canva Connect**. Permite
 
 ## 1. Cómo funciona
 
+### Vinculación segura de la cuenta de Canva
+
+El objetivo es que los permisos de una cuenta de Canva **solo** queden vinculados al perfil del portal de la persona que inició la conexión, en el mismo navegador y la misma sesión. Por eso la conexión pasa por cuatro pasos, y **los tokens no se activan hasta el último**.
+
 ```
-Portal (navegador)                Worker (Cloudflare)                     Canva / Supabase
-──────────────────                ───────────────────                     ────────────────
-Sesión de Supabase  ──Bearer──▶   valida la sesión  ───────────────────▶  /auth/v1/user
-«Conectar con Canva» ─────────▶   /canva/connect/start
-                                  · genera state + PKCE (S256)
-                                  · guarda el verificador cifrado en KV (10 min)
-ventana emergente  ◀── auth_url ─
-       └──────────────────────────────────────────────────────────────▶  www.canva.com/api/oauth/authorize
-                                  /oauth/callback  ◀──── code + state ──  (el usuario autoriza)
-                                  · valida state (un solo uso)
-                                  · canjea el código con PKCE + Client Secret ─▶ /rest/v1/oauth/token
-                                  · guarda access/refresh token CIFRADOS en KV
-postMessage ◀── página de cierre ─
+Portal de A (navegador de A)        Worker                                    Canva
+────────────────────────────        ──────                                    ─────
+1. POST /canva/connect/start  ───▶  valida sesión + app_users de A
+   (sesión de Supabase de A)        crea transacción tx en un Durable Object:
+                                      uid A, verificador PKCE, hash(binding), hash(launch)
+   ◀── tx, binding, launch_url ──   (binding queda SOLO en la memoria de la página de A)
+2. ventana emergente → launch_url ▶ GET /oauth/launch  (un solo uso)
+                                    fija cookie HttpOnly «pu_canva_nav» en ESTE navegador
+                                    ─── 302 ──────────────────────────────▶  /api/oauth/authorize
+3.                                  GET /oauth/callback ◀── code + state ──  (autoriza)
+                                    exige la cookie de este navegador
+                                    canjea el código (PKCE) → tokens PENDIENTES en la transacción
+   canva-retorno.html#tx&c  ◀─ 302  (c = código de finalización, solo en el fragmento #)
+   la ventana avisa a su opener (postMessage, mismo origen) o, si el navegador cortó esa
+   relación, por BroadcastChannel del mismo origen
+4. POST /canva/connect/complete ──▶ exige: sesión de A + binding + código c + misma transacción
+   {tx, binding, c}                 → tokens ACTIVOS (cifrados en KV) en el perfil de A
+```
+
+Por qué un tercero no puede vincular su cuenta al perfil de A:
+
+- **A comparte su enlace de lanzamiento (`launch_url`) con B.** El enlace es de un solo uso. Si B lo abre antes, la autorización termina en el navegador de B. El código de finalización llega a la `canva-retorno.html` de B, donde no existe la transacción de A, así que la página lo descarta y le dice a B que no se vinculó nada. A no tiene ese código, de modo que no puede completar. Tras 3 intentos fallidos o al expirar (10 min), la transacción se anula y los tokens pendientes de B **se revocan en Canva**.
+- **A comparte la URL de Canva (la del 302) con B.** En el navegador de B no existe la cookie `pu_canva_nav`. El callback se rechaza **sin canjear el código**, y la transacción se anula.
+- **B intenta completar con su propia sesión.** La transacción pertenece al usuario A (`uid`) y además exige el binding y el código. Se rechaza.
+- **Mensajes falsos al portal.** El portal solo acepta el retorno de **su** ventana emergente (`event.source` y mismo origen) o del canal del mismo origen, y solo si el `tx` coincide con la transacción en curso. Además, el Worker exige el binding y el código. Ningún mensaje puede marcar la conexión como activa por sí solo: el portal confirma el estado con `/canva/status` después de completar.
+
+**Consumo único y consistencia:** el estado OAuth ya no está en KV, que es eventualmente consistente y no garantiza un consumo único. Cada transacción vive en su propia instancia de **Durable Object** (`TransaccionOAuth`). Cloudflare procesa sus solicitudes de una en una y con almacenamiento consistente. Cada fase avanza solo una vez y nunca retrocede: creada → lanzada → canjeando → autorizada → completada. Una alarma borra la transacción al expirar y revoca los tokens pendientes.
+
+### Exportación
+
+```
 «Exportar a Canva»: PNG ──────▶   /canva/assets ──────────────────────▶  /rest/v1/asset-uploads
 sondeo ───────────────────────▶   /canva/assets/jobs/:id ─────────────▶  /rest/v1/asset-uploads/:id
 crear diseño ─────────────────▶   /canva/designs ─────────────────────▶  /rest/v1/designs
 enlace de edición ◀───────────
 ```
 
-- **Los tokens de Canva nunca salen del Worker.** Se guardan cifrados (AES-GCM) en KV, asociados al usuario de Supabase. El navegador solo envía su sesión de Supabase.
+- **Los tokens de Canva nunca salen del Worker.** Las conexiones activas se guardan cifradas (AES-GCM) en KV, asociadas al usuario de Supabase. El navegador solo envía su sesión de Supabase.
 - **El Client Secret** de Canva es un *Secret* de Cloudflare. No está en el repositorio ni en el HTML.
 - El token de acceso de Canva dura unas horas; el Worker lo **renueva** con el refresh token (de un solo uso) cuando hace falta.
 - La autorización se abre en una **ventana emergente**, así el reporte cargado en el portal no se pierde y la exportación continúa sola al terminar.
@@ -39,8 +61,10 @@ enlace de edición ◀───────────
 |---|---|---|
 | GET | `/health` | Indica qué configuración falta (sin mostrar valores). |
 | GET | `/canva/status` | ¿El usuario tiene Canva conectado? ¿Hay plantilla? |
-| POST | `/canva/connect/start` | Devuelve la URL de autorización de Canva (PKCE + state). |
-| GET | `/oauth/callback` | Retorno de Canva: canjea el código y guarda los tokens. |
+| POST | `/canva/connect/start` | Crea la transacción. Devuelve `tx`, `binding` y el enlace de lanzamiento de un solo uso. |
+| GET | `/oauth/launch` | Ventana emergente: fija la cookie del navegador y redirige a Canva. |
+| GET | `/oauth/callback` | Retorno de Canva: exige la cookie y canjea el código. Deja los tokens **pendientes** y redirige a `canva-retorno.html`. |
+| POST | `/canva/connect/complete` | Activa la conexión con sesión + `binding` + código de finalización. |
 | POST | `/canva/disconnect` | Revoca el acceso en Canva y borra los tokens. |
 | POST | `/canva/assets` | Sube el PNG del reporte (máx. 25 MB). |
 | GET | `/canva/assets/jobs/:id` | Estado de la subida. |
@@ -48,7 +72,7 @@ enlace de edición ◀───────────
 | GET | `/canva/template/dataset` | Campos reales de la plantilla de marca (si hay). |
 | POST | `/canva/autofills` · GET `/canva/autofills/:id` | Autollenado de la plantilla (opcional). |
 
-Todas, salvo `/health` y `/oauth/callback`, exigen `Authorization: Bearer <token de sesión de Supabase>`. El Worker aplica **las mismas reglas que `authValidate()` del portal**:
+Todas, salvo `/health`, `/oauth/launch` y `/oauth/callback`, exigen `Authorization: Bearer <token de sesión de Supabase>`. El Worker aplica **las mismas reglas que `authValidate()` del portal**:
 
 1. Sesión válida en Supabase Auth (`/auth/v1/user`).
 2. Proveedor de inicio de sesión **Google**.
@@ -71,6 +95,7 @@ Cualquier incumplimiento responde 403. La autorización se guarda en caché 30 s
 | **Client Secret** de Canva | Mismo lugar, botón *Generate secret* (solo se muestra una vez) | **Secret** `CANVA_CLIENT_SECRET` del Worker |
 | **URL del Worker** | Cloudflare, al crear el Worker (p. ej. `https://posicion-uptime-canva.<tu-subdominio>.workers.dev`) | `CANVA_WORKER_URL` en `index.html` |
 | **URL de retorno OAuth** | `https://<URL del Worker>/oauth/callback` | `CANVA_REDIRECT_URI` del Worker **y** *Redirect URLs* en Canva (idénticas) |
+| **Página de retorno** | `canva-retorno.html`, publicada junto a `index.html` (p. ej. `https://<usuario>.github.io/Posicion-Uptime/canva-retorno.html`) | `CANVA_RETURN_URL` del Worker |
 | **Origen del portal** | Dirección donde se abre el portal, sin ruta ni barra final (p. ej. `https://<usuario>.github.io`) | `ALLOWED_ORIGINS` del Worker |
 | **Supabase URL y clave pública** | Ya están en `AUTH_CFG` de `index.html` (son públicas) | `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` (precargadas en `wrangler.toml`) |
 | **Clave de cifrado** | Una cadena aleatoria de 40+ caracteres generada con tu gestor de contraseñas | **Secret** `TOKEN_ENC_KEY` |
@@ -100,17 +125,23 @@ Cualquier incumplimiento responde 403. La autorización se guarda en caché 30 s
 
 ---
 
-## 4. Paso a paso en el panel de Cloudflare (sin terminal)
+## 4. Paso a paso en Cloudflare
+
+> **Durable Object:** el Worker define la clase `TransaccionOAuth` (SQLite). Cloudflare la crea mediante una *migración* que se aplica al desplegar con la configuración de `wrangler.toml` (sección `[[migrations]]`, `new_sqlite_classes`). Hay dos caminos:
+> - **Recomendado, sin instalar nada:** en el panel de Cloudflare, *Workers & Pages › Create › Import a repository*. Conecta el repositorio de GitHub y usa `canva-worker` como directorio raíz. Cloudflare despliega con `wrangler.toml`, que ya trae el enlace del Durable Object y su migración.
+> - **Con terminal:** `npx wrangler deploy` dentro de `canva-worker/`.
+>
+> Pegar el código en *Edit code* **no basta por sí solo** para crear la clase del Durable Object. Verifica en el panel que el enlace `OAUTH_TX` aparece en *Settings › Bindings* antes de probar. Este paso no se ha probado contra una cuenta real de Cloudflare.
 
 ### 4.1 Crear el espacio KV
 1. **Workers & Pages › KV** (o *Storage & Databases › KV*) › **Create namespace**.
 2. Nombre: `posicion-uptime-canva`. Créalo.
+3. Copia el id del namespace en `wrangler.toml` (`[[kv_namespaces]] id`). Si despliegas desde el repositorio, ese archivo se usa tal cual. El id del namespace no es un secreto.
 
 ### 4.2 Crear el Worker
-1. **Workers & Pages › Create › Create Worker**.
-2. Nombre: `posicion-uptime-canva`. Pulsa **Deploy** (con el código de ejemplo).
-3. Anota la URL que muestra Cloudflare (`https://posicion-uptime-canva.<tu-subdominio>.workers.dev`).
-4. Pulsa **Edit code**, borra el contenido del archivo y **pega completo** `canva-worker/src/index.js`. Pulsa **Deploy**.
+1. Despliega con uno de los dos caminos anteriores. El nombre del Worker es `posicion-uptime-canva`, como en `wrangler.toml`.
+2. Anota la URL que muestra Cloudflare (`https://posicion-uptime-canva.<tu-subdominio>.workers.dev`).
+3. En **Settings › Bindings**, confirma que existen `CANVA_KV` (KV) y `OAUTH_TX` (Durable Object `TransaccionOAuth`).
 
 ### 4.3 Enlazar el KV
 1. En el Worker: **Settings › Bindings › Add › KV namespace**.
@@ -125,6 +156,7 @@ En **Settings › Variables and Secrets › Add**:
 | **Secret** | `CANVA_CLIENT_SECRET` | Client Secret de Canva |
 | **Secret** | `TOKEN_ENC_KEY` | Cadena aleatoria de 40+ caracteres |
 | Text | `CANVA_REDIRECT_URI` | `https://<URL del Worker>/oauth/callback` |
+| Text | `CANVA_RETURN_URL` | URL pública de `canva-retorno.html` (**obligatorio**; su origen debe estar en `ALLOWED_ORIGINS`) |
 | Text | `ALLOWED_ORIGINS` | Origen del portal, p. ej. `https://<usuario>.github.io` (varios separados por coma) |
 | Text | `SUPABASE_URL` | `https://uyidmdpvzxwfdifgcjyz.supabase.co` |
 | Text | `SUPABASE_PUBLISHABLE_KEY` | La clave `sb_publishable_…` de `AUTH_CFG` |
@@ -146,12 +178,13 @@ Abre `https://<URL del Worker>/health`. Debe responder `{"ok":true,"falta_config
 
 ## 5. Activar en el portal
 
-1. En `index.html`, asigna la URL del Worker (sin barra final):
+1. Publica `canva-retorno.html` junto a `index.html`; ya está en la raíz del repositorio.
+2. En `index.html`, asigna la URL del Worker (sin barra final):
    ```js
    var CANVA_WORKER_URL = 'https://posicion-uptime-canva.<tu-subdominio>.workers.dev';
    ```
-2. Publica el portal en el mismo origen que pusiste en `ALLOWED_ORIGINS`.
-3. Prueba real:
+3. Publica el portal en el mismo origen que pusiste en `ALLOWED_ORIGINS`.
+4. Prueba real:
    1. Inicia sesión.
    2. Genera un reporte y pulsa **Conectar con Canva**.
    3. Autoriza en la ventana de Canva.
@@ -206,10 +239,18 @@ Claves del reporte disponibles:
 
 - **Autorización** con las reglas de `authValidate()`. La lectura de `public.app_users` es la misma que ya hace el portal con la sesión del usuario. Si las políticas RLS no permitieran leer la propia fila, el portal tampoco dejaría entrar; en ese caso el Worker también rechaza (403), nunca concede.
 - **CORS** solo para `ALLOWED_ORIGINS`. `connect/start` exige además que el `Origin` sea uno de ellos.
-- **state** aleatorio de 256 bits, de un solo uso, que caduca a los 10 minutos.
-- **Verificador PKCE** de 128 caracteres, guardado cifrado y nunca enviado al navegador.
+- **Transacción OAuth en un Durable Object:**
+  - `state` = `tx` aleatorio de 256 bits.
+  - Cada fase (lanzar, callback, completar) se consume **una sola vez**, incluso con solicitudes simultáneas, y caduca a los 10 minutos.
+  - Los tokens pendientes no vinculados se revocan.
+- **Vinculación al navegador y a la sesión:**
+  - cookie `pu_canva_nav` (HttpOnly, `SameSite=Lax`, Secure en HTTPS, `Path=/oauth`);
+  - secreto `binding` solo en memoria de la página que inició;
+  - código de finalización solo en el fragmento `#` de la página de retorno;
+  - sesión de Supabase del iniciador.
+- **Verificador PKCE** de 128 caracteres, que nunca sale del servidor.
 - **Tokens** cifrados con AES-GCM. Los datos autenticados incluyen el usuario, así que el blob de un usuario no sirve para otro. La clave de KV es un hash del id del usuario.
-- **Página de retorno** con CSP estricta (`script-src` con nonce, `frame-ancestors 'none'`). Avisa al portal con `postMessage` dirigido solo al origen registrado.
+- **Páginas de error del Worker** con CSP estricta (sin scripts, `frame-ancestors 'none'`). La página de retorno del portal borra el fragmento del historial y solo avisa a su propio origen.
 - **Validación de entradas:**
   - solo PNG, hasta 25 MB;
   - ids con formato estricto;
@@ -220,15 +261,27 @@ Claves del reporte disponibles:
 
 ## 8. Pruebas
 
-- `node --test canva-worker/test/worker.test.mjs`: 31 pruebas **simuladas** del Worker:
-  - OAuth/PKCE, state y refresh;
-  - subida, diseño y plantilla;
-  - errores y aislamiento entre usuarios;
-  - secretos;
-  - **autorización contra `app_users`**: sin registro, inactivo, rol inválido, correo distinto, proveedor distinto de Google, regla del SuperAdministrador, y configuración sin `ALLOWED_EMAIL_DOMAINS` o `SUPERADMIN_EMAIL`.
+> **Ninguna prueba se ha realizado contra Canva ni Cloudflare reales.** Todas las de esta carpeta y `tests/canva_test.py` son **simuladas**.
 
-  Canva, Supabase Auth y PostgREST con RLS se sustituyen por `test/simulador.mjs`.
-- `python tests/canva_test.py`: pruebas **simuladas** de extremo a extremo. El navegador usa el portal real y el Worker real (en Node) contra el simulador de Canva.
+- `node --test canva-worker/test/worker.test.mjs`: 39 pruebas **simuladas** del Worker.
+  - OAuth: lanzamiento de un solo uso, cookie del navegador, tokens pendientes hasta completar, PKCE, `state` reutilizado.
+  - **Escenarios de dos usuarios:**
+    - B abre el enlace de lanzamiento de A y autoriza con su cuenta;
+    - B abre la URL de Canva de A;
+    - B intenta completar la transacción de A.
+
+    En ningún caso los permisos de B quedan en el perfil de A.
+  - Consumo único con solicitudes simultáneas (Durable Object simulado), revocación al expirar.
+  - Autorización contra `app_users`, subida, diseño, plantilla, refresh, errores y secretos.
+- `python tests/canva_test.py`: 54 pruebas **simuladas** de extremo a extremo. Corren en un navegador real (Chromium) con el portal real y el Worker real en Node. Canva, Supabase Auth, PostgREST y el Durable Object son simulados. Incluyen:
+  - el escenario de dos usuarios con dos navegadores independientes;
+  - el rechazo de mensajes que no vienen de la ventana emergente o de la transacción actual.
+- Sustituciones del simulador (`test/simulador.mjs`):
+  - Canva Connect;
+  - Supabase Auth y `public.app_users` con RLS;
+  - el namespace de Durable Objects: una instancia por nombre, solicitudes procesadas de una en una, almacenamiento en memoria y alarmas disparadas a mano.
+
+  Reproduce el modelo de consistencia documentado de Cloudflare, **no** el servicio real.
 - Las pruebas simuladas **no** sustituyen la prueba real del punto 5.
 
 Contratos de la API verificados en canva.dev (diciembre de 2026):
