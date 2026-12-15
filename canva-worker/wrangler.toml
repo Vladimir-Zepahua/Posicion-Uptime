@@ -12,7 +12,7 @@ compatibility_date = "2026-12-01"
 # Sustituye el id por el del namespace que crees en Workers & Pages › KV.
 [[kv_namespaces]]
 binding = "CANVA_KV"
-id = "PEGAR_AQUI_EL_ID_DEL_NAMESPACE_KV"
+id = "75d47ba14a2e4e75ae2fff4b4b3e0f4a"
 
 # Durable Object: transacciones OAuth de un solo uso (consistencia fuerte; KV no garantiza atomicidad).
 # SQLite-backed: disponible también en el plan gratuito de Workers.
