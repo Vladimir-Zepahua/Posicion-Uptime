@@ -774,6 +774,11 @@ td{padding:10px 16px}
   .btn-pdf-wrap{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
   .btn-export-xlsx{display:inline-flex;align-items:center;gap:8px;padding:10px 20px;background:var(--sur);border:1px solid var(--ok);border-radius:8px;color:var(--ok);font-family:'Montserrat',sans-serif;font-size:12px;font-weight:700;cursor:pointer;transition:all .2s;letter-spacing:.4px}
   .btn-export-xlsx:hover{background:var(--ok-bg)}
+  /* PR #30 · «Preparar para Claude»: mismo formato que los botones de exportación, en azul institucional */
+  .btn-claude{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:10px 20px;background:var(--sur);border:1px solid var(--acc);border-radius:8px;color:var(--acc3);font-family:'Montserrat',sans-serif;font-size:12px;font-weight:700;cursor:pointer;transition:all .2s;letter-spacing:.4px}
+  .btn-claude:hover:not(:disabled){background:var(--acc-soft)}
+  .btn-claude:focus-visible{outline:2px solid var(--acc-ring);outline-offset:2px}
+  .btn-claude svg{width:14px;height:14px;flex:none}
   .btn-export-canva{display:inline-flex;align-items:center;gap:8px;padding:10px 20px;
     background:#7d2ae8;color:#fff;border:none;border-radius:8px;
     font-family:'Montserrat',sans-serif;font-size:12px;font-weight:700;
@@ -2633,6 +2638,10 @@ td{padding:10px 16px}
               style="flex:1;min-width:130px;padding:10px 16px;font-size:11px;font-weight:700;background:var(--acc);border:none;border-radius:8px;color:var(--on-acc);cursor:pointer;font-family:'Montserrat',sans-serif">
         &#128196; Exportar PDF &#x2192;
       </button>
+      <button type="button" class="btn-claude" id="btnClaudePos" onclick="prepararParaClaude('pos')" title="Copiar y descargar los indicadores agregados en JSON para analizarlos en Claude"
+              style="flex:1;min-width:130px;padding:10px 16px;font-size:11px">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H7a2 2 0 0 0-2 2v5a2 2 0 0 1-2 2 2 2 0 0 1 2 2v5a2 2 0 0 0 2 2h1M16 3h1a2 2 0 0 1 2 2v5a2 2 0 0 0 2 2 2 2 0 0 0-2 2v5a2 2 0 0 1-2 2h-1"/></svg> Preparar para Claude
+      </button>
     </div>
     <div id="execDash"></div>
     <div class="cc-grid">
@@ -2741,6 +2750,7 @@ td{padding:10px 16px}
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
         Exportar PDF →
       </button>
+      <button type="button" class="btn-claude" id="btnClaudeUt" onclick="prepararParaClaude('uptime')" title="Copiar y descargar los indicadores agregados en JSON para analizarlos en Claude"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H7a2 2 0 0 0-2 2v5a2 2 0 0 1-2 2 2 2 0 0 1 2 2v5a2 2 0 0 0 2 2h1M16 3h1a2 2 0 0 1 2 2v5a2 2 0 0 0 2 2 2 2 0 0 0-2 2v5a2 2 0 0 1-2 2h-1"/></svg> Preparar para Claude</button>
     </div>
     <!-- ── FILTROS INTERACTIVOS (Uptime Mensual) ── -->
     <div class="ut-filters" id="utFilters" role="search" aria-label="Filtros de Uptime Mensual" data-capture-exclude>
@@ -4369,7 +4379,7 @@ function updateUtFilterUi(){
   const ct=document.getElementById('utContent'), em=document.getElementById('utEmpty');
   if(ct)ct.style.display=empty?'none':'';
   if(em)em.style.display=empty?'block':'none';
-  ['btnUtPdf','btnExportCanvaUt','btnExportXlsxUt'].forEach(id=>{
+  ['btnUtPdf','btnExportCanvaUt','btnExportXlsxUt','btnClaudeUt'].forEach(id=>{
     const b=document.getElementById(id); if(!b)return;
     b.disabled=!vis; b.style.opacity=vis?'':'.45'; b.style.cursor=vis?'':'not-allowed';
     b.title=vis?'':'No hay registros con los filtros actuales';
@@ -5341,6 +5351,177 @@ async function triggerUtPdf(lhImg, brand){
   }
 }  // end triggerUtPdf
 
+
+// ══ PREPARAR PARA CLAUDE (PR #30) ══════════════════════════════════
+// Genera un paquete JSON EJECUTIVO Y AGREGADO de los indicadores del reporte vigente, para pegarlo o
+// adjuntarlo en Claude. No envía nada a ningún servicio: solo copia al portapapeles y descarga un archivo.
+// Reutiliza las estructuras y cálculos existentes (lastUnits, utData/utFiltered, getUtFleetSummary);
+// no modifica ningún indicador. No incluye identificadores individuales (números económicos, IMEI, ICCID,
+// VIN, series), datos personales, filas de Excel ni información de sesión.
+var AI_PKG_SCHEMA = '1.0';
+var AI_PKG_TZ = 'America/Mexico_City';
+function _aiRed(x) { return Math.round(x * 10) / 10; }                 // misma precisión (1 decimal) que los reportes
+function _aiPct(n, d) { return d ? _aiRed(n / d * 100) : null; }
+function _aiFechaMx(d) {
+  // AAAA-MM-DD en la zona de México
+  var p = new Intl.DateTimeFormat('en-CA', { timeZone: AI_PKG_TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(d);
+  var g = function (t) { return (p.find(function (x) { return x.type === t; }) || {}).value; };
+  return g('year') + '-' + g('month') + '-' + g('day');
+}
+function _aiIsoMx(d) {
+  // Fecha y hora ISO 8601 con el desfase de America/Mexico_City
+  var p = new Intl.DateTimeFormat('en-CA', { timeZone: AI_PKG_TZ, year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).formatToParts(d);
+  var g = function (t) { return (p.find(function (x) { return x.type === t; }) || {}).value; };
+  var local = Date.UTC(+g('year'), +g('month') - 1, +g('day'), +g('hour'), +g('minute'), +g('second'));
+  var off = Math.round((local - Math.floor(d.getTime() / 1000) * 1000) / 60000);
+  var s = off < 0 ? '-' : '+', a = Math.abs(off);
+  return g('year') + '-' + g('month') + '-' + g('day') + 'T' + g('hour') + ':' + g('minute') + ':' + g('second') +
+    s + String(Math.floor(a / 60)).padStart(2, '0') + ':' + String(a % 60).padStart(2, '0');
+}
+function _aiMesEtiqueta(monthKey) {
+  var a = String(monthKey).split('-');
+  return new Date(+a[0], +a[1] - 1, 1).toLocaleDateString('es-MX', { month: 'long', year: 'numeric' });
+}
+function _aiError(code, msg) { var e = new Error(msg); e.code = code; return e; }
+
+function buildAIReportPackage(tabId) {
+  var ahora = new Date();
+  var base = {
+    schema_version: AI_PKG_SCHEMA,
+    source: { application: 'Uptime Position', organization: 'MOTUM', module: tabId === 'uptime' ? 'Uptime Mensual' : 'Uptime del Día',
+              generator: 'buildAIReportPackage', delivery: 'manual (portapapeles y archivo descargado)' },
+    report_type: tabId === 'uptime' ? 'uptime_mensual' : 'uptime_del_dia',
+    generated_at: _aiIsoMx(ahora),
+    timezone: AI_PKG_TZ,
+  };
+  var privacy = {
+    level: 'agregado',
+    contains_individual_identifiers: false,
+    contains_personal_data: false,
+    contains_source_rows: false,
+    excluded: ['IMEI', 'ICCID', 'VIN', 'números de serie', 'números económicos e identificadores de unidades',
+               'teléfonos, correos y nombres de operadores', 'tokens, credenciales y sesiones', 'filas originales del Excel'],
+    note: 'Paquete ejecutivo con indicadores agregados de la flotilla. Generado localmente en el navegador; no se envía a ningún servicio.',
+  };
+
+  if (tabId === 'uptime') {
+    if (!utData || !utData.length) throw _aiError('sin_datos', 'No hay un reporte de Uptime Mensual procesado. Carga un archivo primero.');
+    if (!utFiltered || !utFiltered.length) throw _aiError('sin_registros', 'No hay registros con los filtros actuales. Ajusta o limpia los filtros.');
+    var fleet = getUtFleetSummary(utFiltered);                 // mismo criterio que dashboard, Excel, PDF y Canva
+    var totalVeh = new Set(utData.map(function (r) { return r.vehiculo; })).size;
+    var sel = function (id) { var e = document.getElementById(id); return e && e.value ? { value: e.value, label: e.options[e.selectedIndex].text } : null; };
+    var q = document.getElementById('utSearch');
+    var mesF = sel('utFilterMes'), nivF = sel('utFilterRange'), modF = sel('utFilterModelo');
+    var busqueda = !!(q && q.value.trim());
+    // Tendencia: por mes, se agrupan los registros por vehículo, se promedian los de cada vehículo en ese mes
+    // y luego se calculan los indicadores de la flotilla con getUtFleetSummary (umbrales 90 / 70).
+    var porMes = {};
+    utFiltered.forEach(function (r) { (porMes[r.monthKey] = porMes[r.monthKey] || []).push(r); });
+    var trend = Object.keys(porMes).sort().map(function (mk) {
+      var f = getUtFleetSummary(porMes[mk]);
+      return {
+        month: mk, label: _aiMesEtiqueta(mk), vehicles: f.total, records: porMes[mk].length,
+        avg_uptime_pct: _aiRed(f.avgUptime),
+        levels: { high: f.high, medium: f.med, low: f.low },
+        levels_pct: { high: _aiRed(f.pctHigh), medium: _aiRed(f.pctMed), low: _aiRed(f.pctLow) },
+      };
+    });
+    return Object.assign(base, {
+      report_date: _aiFechaMx(TODAY),
+      filters: {
+        month: mesF, level: nivF, equipment_model: modF,
+        search_applied: busqueda,                              // el texto de búsqueda se omite: puede contener un identificador de unidad
+        any_active: !!(mesF || nivF || modF || busqueda),
+      },
+      data_scope: {
+        records_included: utFiltered.length, records_total: utData.length,
+        vehicles_included: fleet.total, vehicles_total: totalVeh,
+        months: fleet.meses.map(function (mk) { return { month: mk, label: _aiMesEtiqueta(mk) }; }),
+        record_unit: 'registro vehículo-mes (promedio diario de % Conectado del vehículo en el mes)',
+      },
+      metrics: {
+        unique_vehicles: fleet.total,
+        avg_uptime_pct: _aiRed(fleet.avgUptime),
+        levels: { high: fleet.high, medium: fleet.med, low: fleet.low },
+        levels_pct: { high: _aiRed(fleet.pctHigh), medium: _aiRed(fleet.pctMed), low: _aiRed(fleet.pctLow) },
+        months_analyzed: fleet.meses.length,
+      },
+      monthly_trend: trend,
+      methodology: {
+        uptime: 'Por vehículo se promedia su % Conectado de los registros incluidos; el uptime de la flotilla es el promedio de esos promedios.',
+        levels: { high: 'uptime >= 90%', medium: 'uptime >= 70% y < 90%', low: 'uptime < 70%' },
+        distribution_denominator: 'vehículos únicos incluidos (no registros vehículo-mes)',
+        monthly_trend: 'Para cada mes: se agrupan los registros por vehículo, se promedian los de cada vehículo en ese mes y después se calculan los indicadores de la flotilla con los mismos umbrales.',
+        filters: 'Todos los indicadores respetan los filtros activos al momento de generar el paquete.',
+        rounding: 'Porcentajes redondeados a 1 decimal.',
+      },
+      privacy: privacy,
+    });
+  }
+
+  if (!lastUnits || !lastUnits.length) throw _aiError('sin_datos', 'No hay un reporte de Uptime del Día procesado. Carga los archivos y calcula primero.');
+  var u = lastUnits;
+  var gps = u.filter(function (x) { return !x.gpsNA; }), cam = u.filter(function (x) { return !x.camNA; });
+  var gPos = gps.filter(function (x) { return x.gpsOk; }).length, cPos = cam.filter(function (x) { return x.camOk; }).length;
+  var ambos = u.filter(function (x) { return x.gpsOk && x.camOk; }).length;
+  var ambosEq = u.filter(function (x) { return !x.gpsNA && !x.camNA; }).length;
+  return Object.assign(base, {
+    report_date: _aiFechaMx(TODAY),
+    filters: { any_active: false, note: 'Los indicadores del día consideran todas las unidades analizadas; los filtros de la matriz solo cambian la vista.' },
+    data_scope: { units_analyzed: u.length, unit_type: 'tractocamiones', reference_date: _aiFechaMx(TODAY) },
+    metrics: {
+      total_units: u.length,
+      gps: {
+        with_device: gps.length, positioning: gPos, not_positioning: gps.length - gPos, without_device: u.length - gps.length,
+        positioning_pct: _aiPct(gPos, gps.length), positioning_pct_denominator: 'unidades con equipo GPS',
+      },
+      camera: {
+        with_device: cam.length, positioning: cPos, not_positioning: cam.length - cPos, without_device: u.length - cam.length,
+        positioning_pct: _aiPct(cPos, cam.length), positioning_pct_denominator: 'unidades con cámara',
+      },
+      gps_and_camera_positioning: ambos,
+      gps_and_camera_with_device: ambosEq,
+    },
+    monthly_trend: [],
+    methodology: {
+      positioning: 'Una unidad posiciona cuando su última posición corresponde a la fecha de referencia del reporte.',
+      without_device: 'Sin equipo: la unidad no tiene dispositivo registrado (valor N/A). No se cuenta en el denominador del porcentaje.',
+      not_positioning: 'Sin posición: la unidad tiene dispositivo pero no reportó en la fecha de referencia (incluye unidades sin registro en el archivo de posiciones).',
+      percentages: 'Porcentaje de posicionamiento = posicionando / unidades con equipo, redondeado a 1 decimal.',
+      monthly_trend: 'No aplica para el reporte del día.',
+    },
+    privacy: privacy,
+  });
+}
+
+// Botón «Preparar para Claude»: valida, genera, copia al portapapeles y descarga el .json
+async function prepararParaClaude(tabId) {
+  tabId = tabId === 'uptime' ? 'uptime' : 'pos';
+  var pkg;
+  try { pkg = buildAIReportPackage(tabId); }
+  catch (e) { showCanvaToast(e.message, 'warning'); return { ok: false, error: e.code || 'error' }; }
+  var texto = JSON.stringify(pkg, null, 2);
+  var copiado = false, descargado = false;
+  try {
+    if (navigator.clipboard && window.isSecureContext !== false) { await navigator.clipboard.writeText(texto); copiado = true; }
+  } catch (e) { copiado = false; }
+  try {
+    var nombre = 'uptime-position-' + (tabId === 'uptime' ? 'mensual' : 'dia') + '-' + pkg.report_date + '.json';
+    var blob = new Blob([texto + '\n'], { type: 'application/json;charset=utf-8' });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url; a.download = nombre; a.rel = 'noopener'; a.style.display = 'none';
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+    descargado = true;
+  } catch (e) { descargado = false; }
+  if (copiado && descargado) showCanvaToast('Paquete para Claude copiado al portapapeles y descargado (.json). Pégalo o adjúntalo en Claude.', 'success');
+  else if (descargado) showCanvaToast('Paquete para Claude descargado (.json). No se pudo copiar al portapapeles; adjunta el archivo en Claude.', 'success');
+  else if (copiado) showCanvaToast('Paquete para Claude copiado al portapapeles. No se pudo descargar el archivo; pégalo en Claude.', 'success');
+  else showCanvaToast('No se pudo copiar ni descargar el paquete para Claude. Inténtalo de nuevo.', 'error');
+  return { ok: copiado || descargado, copiado: copiado, descargado: descargado };
+}
 
 // ══ CANVA CONNECT API CLIENT ══════════════════════════════════
 // ══════════════════════════════════════════════════════════════════
