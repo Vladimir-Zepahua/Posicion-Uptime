@@ -32,12 +32,12 @@ new_sqlite_classes = ["TransaccionOAuth"]
 # Client ID de la integración (Canva Developer Portal › Your integrations › Configuration).
 CANVA_CLIENT_ID = ""
 # URL de retorno registrada en Canva. Debe ser exactamente: https://<URL-del-Worker>/oauth/callback
-CANVA_REDIRECT_URI = ""
+CANVA_REDIRECT_URI = "https://posicion-uptime-canva.vladimirzepahua.workers.dev/oauth/callback"
 # OBLIGATORIO. URL pública de canva-retorno.html (junto a index.html), en un origen de ALLOWED_ORIGINS.
 # Ej.: https://<usuario>.github.io/Posicion-Uptime/canva-retorno.html
-CANVA_RETURN_URL = ""
+CANVA_RETURN_URL = "https://vladimir-zepahua.github.io/Posicion-Uptime/canva-retorno.html"
 # Orígenes del portal autorizados a llamar al Worker (separados por coma, sin barra final).
-ALLOWED_ORIGINS = ""
+ALLOWED_ORIGINS = "https://vladimir-zepahua.github.io"
 # Proyecto de Supabase del portal (valores públicos, los mismos de AUTH_CFG en index.html).
 SUPABASE_URL = "https://uyidmdpvzxwfdifgcjyz.supabase.co"
 SUPABASE_PUBLISHABLE_KEY = "sb_publishable_RbPaBVcSgRtUrqFcZvlk3A_JIe1ikt1"
