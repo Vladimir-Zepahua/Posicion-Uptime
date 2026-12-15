@@ -8,6 +8,11 @@ name = "posicion-uptime-canva"
 main = "src/index.js"
 compatibility_date = "2026-12-01"
 
+# Conserva en cada despliegue las variables de texto configuradas en el panel de Cloudflare que NO estén
+# definidas en [vars]. Una variable que sí esté en [vars] siempre se sobrescribe con el valor de este archivo.
+# Los secretos (CANVA_CLIENT_SECRET, TOKEN_ENC_KEY) se gestionan solo en el panel y no van aquí.
+keep_vars = true
+
 # Worker Previews (compilaciones de prueba de los Pull Requests). Bloque vacío: las versiones de
 # prueba no necesitan configuración propia. Debe ir en el nivel raíz, antes de cualquier [tabla].
 previews = { }
