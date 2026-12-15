@@ -8,6 +8,11 @@ name = "posicion-uptime-canva"
 main = "src/index.js"
 compatibility_date = "2026-12-01"
 
+# Conserva en cada despliegue las variables de texto configuradas en el panel de Cloudflare que NO estén
+# definidas en [vars]. Una variable que sí esté en [vars] siempre se sobrescribe con el valor de este archivo.
+# Los secretos (CANVA_CLIENT_SECRET, TOKEN_ENC_KEY) se gestionan solo en el panel y no van aquí.
+keep_vars = true
+
 # Worker Previews (compilaciones de prueba de los Pull Requests). Bloque vacío: las versiones de
 # prueba no necesitan configuración propia. Debe ir en el nivel raíz, antes de cualquier [tabla].
 previews = { }
@@ -29,8 +34,14 @@ tag = "v1"
 new_sqlite_classes = ["TransaccionOAuth"]
 
 [vars]
-# Client ID de la integración (Canva Developer Portal › Your integrations › Configuration).
-CANVA_CLIENT_ID = ""
+# Estas variables NO se declaran aquí para que el despliegue no sobrescriba su valor del panel de
+# Cloudflare (keep_vars = true solo conserva las que no están en [vars]). Configúralas en
+# Workers & Pages › posicion-uptime-canva › Settings › Variables and Secrets, como Text:
+#   CANVA_CLIENT_ID           → Client ID de la integración (Canva Developer Portal › Configuration)
+#   CANVA_BRAND_TEMPLATE_ID   → opcional: plantilla de marca para autollenado; sin ella = imagen del reporte
+#   CANVA_TEMPLATE_FIELD_MAP  → opcional: JSON { "campo real de la plantilla": "clave del reporte" | "@captura" }
+#                               (campos reales con GET /canva/template/dataset)
+
 # URL de retorno registrada en Canva. Debe ser exactamente: https://<URL-del-Worker>/oauth/callback
 CANVA_REDIRECT_URI = "https://posicion-uptime-canva.vladimirzepahua.workers.dev/oauth/callback"
 # OBLIGATORIO. URL pública de canva-retorno.html (junto a index.html), en un origen de ALLOWED_ORIGINS.
@@ -47,8 +58,3 @@ ALLOWED_EMAIL_DOMAINS = "tecnomotum.com"
 # OBLIGATORIO. Cuenta SuperAdministrador (AUTH_CFG.superadmin en index.html): solo ese correo puede
 # tener el rol superadmin y ese correo solo puede tenerlo a él, igual que en authValidate().
 SUPERADMIN_EMAIL = "vladimirzepahua@tecnomotum.com"
-# Opcional: plantilla de marca para autollenado. Vacío = diseño con la imagen del reporte.
-CANVA_BRAND_TEMPLATE_ID = ""
-# Opcional: mapa JSON { "campo real de la plantilla": "clave del reporte" | "@captura" }.
-# Obtén los campos reales con GET /canva/template/dataset antes de llenarlo.
-CANVA_TEMPLATE_FIELD_MAP = ""
