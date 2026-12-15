@@ -144,7 +144,7 @@ with sync_playwright() as p:
         for f in ('gps','cam'):
             set_view(pg,f); m=matrix(pg); mm.append([r[0] for r in m['rows']]); mm.append(m['count'])
         b.close()
-        test3=f'[{mode}] PDF y payload de Canva de Uptime del Día idénticos a main'
+        test3=f'[{mode}] PDF e indicadores del payload de Canva de Uptime del Día idénticos a main'
         pdfs=[]
         for h in (BASE,HTML):
             b,pg,errs3=open_mode(p,h,mode)
@@ -158,8 +158,10 @@ with sync_playwright() as p:
             b.close()
         for x in pdfs:
             if isinstance(x[0]['pl'],dict):
-                for k in list(x[0]['pl']):
-                    if 'fecha' in k: x[0]['pl'][k]='(fecha)'
+                # PR #30: el payload de Canva se amplió y renombró; se comparan los indicadores comunes con main
+                pl=x[0]['pl']
+                if 'total_tractocamiones' in pl: pl['total_vehiculos']=pl['total_tractocamiones']
+                x[0]['pl']={k:pl.get(k) for k in ('total_vehiculos','gps_posicionando','cam_posicionando','pct_gps','pct_cam')}
         chk(test3,pdfs[0][0]==pdfs[1][0] and 'SAVE' in pdfs[1][0]['pdf'] and not pdfs[1][1],(pdfs[0][0]['pl'],pdfs[1][0]['pl'],pdfs[1][1]))
         if not has_tables: skip(test2,'la referencia ya no contiene las tablas retiradas (main posterior a la Mejora 12)'); continue
         old_g,old_c,(gc,cc)=tabs[0]

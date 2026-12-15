@@ -1,0 +1,50 @@
+# Configuración de despliegue del Worker de Canva (Posicion-Uptime).
+# Puede desplegarse con Wrangler o desde el panel de Cloudflare (ver README.md).
+# Aquí SOLO van valores públicos. Los secretos se crean en el panel como "Secret":
+#   CANVA_CLIENT_SECRET  → Client Secret de la integración de Canva
+#   TOKEN_ENC_KEY        → cadena aleatoria larga (≥ 32 caracteres) para cifrar los tokens en KV
+
+name = "posicion-uptime-canva"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+# Espacio de nombres KV para los tokens cifrados de las conexiones ya completadas.
+# Sustituye el id por el del namespace que crees en Workers & Pages › KV.
+[[kv_namespaces]]
+binding = "CANVA_KV"
+id = "PEGAR_AQUI_EL_ID_DEL_NAMESPACE_KV"
+
+# Durable Object: transacciones OAuth de un solo uso (consistencia fuerte; KV no garantiza atomicidad).
+# SQLite-backed: disponible también en el plan gratuito de Workers.
+[[durable_objects.bindings]]
+name = "OAUTH_TX"
+class_name = "TransaccionOAuth"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["TransaccionOAuth"]
+
+[vars]
+# Client ID de la integración (Canva Developer Portal › Your integrations › Configuration).
+CANVA_CLIENT_ID = ""
+# URL de retorno registrada en Canva. Debe ser exactamente: https://<URL-del-Worker>/oauth/callback
+CANVA_REDIRECT_URI = ""
+# OBLIGATORIO. URL pública de canva-retorno.html (junto a index.html), en un origen de ALLOWED_ORIGINS.
+# Ej.: https://<usuario>.github.io/Posicion-Uptime/canva-retorno.html
+CANVA_RETURN_URL = ""
+# Orígenes del portal autorizados a llamar al Worker (separados por coma, sin barra final).
+ALLOWED_ORIGINS = ""
+# Proyecto de Supabase del portal (valores públicos, los mismos de AUTH_CFG en index.html).
+SUPABASE_URL = "https://uyidmdpvzxwfdifgcjyz.supabase.co"
+SUPABASE_PUBLISHABLE_KEY = "sb_publishable_RbPaBVcSgRtUrqFcZvlk3A_JIe1ikt1"
+# OBLIGATORIO. Dominios de correo permitidos (mismo dominio institucional que exige el portal).
+# Vacío = el Worker no atiende solicitudes.
+ALLOWED_EMAIL_DOMAINS = "tecnomotum.com"
+# OBLIGATORIO. Cuenta SuperAdministrador (AUTH_CFG.superadmin en index.html): solo ese correo puede
+# tener el rol superadmin y ese correo solo puede tenerlo a él, igual que en authValidate().
+SUPERADMIN_EMAIL = "vladimirzepahua@tecnomotum.com"
+# Opcional: plantilla de marca para autollenado. Vacío = diseño con la imagen del reporte.
+CANVA_BRAND_TEMPLATE_ID = ""
+# Opcional: mapa JSON { "campo real de la plantilla": "clave del reporte" | "@captura" }.
+# Obtén los campos reales con GET /canva/template/dataset antes de llenarlo.
+CANVA_TEMPLATE_FIELD_MAP = ""

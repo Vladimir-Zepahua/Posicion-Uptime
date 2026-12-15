@@ -144,7 +144,10 @@ with sync_playwright() as p:
         re.match(r'^Reporte de dispositivos por unidad\.xlsx · 6 registros · publicada 09/12/2026.* por ana\.admin@tecnomotum\.com$',pg.evaluate("acFileInfo.textContent")),pg.evaluate("acFileInfo.textContent"))
     k=kpis(pg)
     chk('indicadores: total, clientes, posición habilitada y deshabilitada',k==[['Total de registros','6'],['Clientes identificados','4'],['Unidades con posición habilitada','3'],['Unidades con posición deshabilitada','2']],k)
-    chk('registros sin dato de posición se indican aparte',pg.evaluate("(document.querySelector('#acKpis .ac-kpi-note')||{}).textContent")=='1 registro sin dato de posición (position_enabled vacío o distinto de true/false).')
+    # PR #30: la nota visual «N registros sin dato de posición» se retiró; el dato se conserva en la respuesta
+    chk('sin nota de registros sin dato de posición (el dato pos_sin_dato se conserva)',pg.evaluate("!document.querySelector('#acKpis .ac-kpi-note') && !/sin dato de posición/.test(acKpis.textContent) && Number(_ac.data.pos_sin_dato)===1"))
+    pg.evaluate("()=>{_ac.data.pos_sin_dato=5; acRenderResults();}")
+    chk('pos_sin_dato = 5: sin párrafo y los cuatro indicadores intactos',pg.evaluate("!document.querySelector('.ac-kpi-note') && !/registros sin dato/.test(document.getElementById('tab-acc').textContent)") and kpis(pg)==k,kpis(pg))
     c=cards(pg)
     chk('un resultado por registro, en orden del archivo',[x['fila'] for x in c]==['1','2','3','4','5','6'],[x['fila'] for x in c])
     c0=c[0]

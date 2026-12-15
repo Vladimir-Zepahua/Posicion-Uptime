@@ -1,4 +1,4 @@
-"""Genera la vista previa funcional del PR #29: el mismo index.html de la rama con Supabase simulado
+"""Genera la vista previa funcional del PR en curso (PR #30): el mismo index.html de la rama con Supabase simulado
 (datos 100 % sintéticos, sin red ni credenciales) y una banda que la identifica como vista previa.
 No se publica en el repositorio de producción ni sustituye a index.html.
 Uso: python3 tests/tools/vista_previa.py index.html salida/index.html"""
@@ -22,16 +22,16 @@ retorno = """<script>
 (function(){var cc=window.supabase.createClient;window.supabase.createClient=function(){var c=cc.apply(this,arguments),o=c.auth.signInWithOAuth;
   c.auth.signInWithOAuth=function(a){var r=o.call(c.auth,a);setTimeout(function(){c.auth.exchangeCodeForSession('vista-previa')},700);return r};return c};})();
 </script>"""
-pre = ('<meta name="claude:search" content="Vista previa funcional del portal CX Posicion-Uptime con la renovación visual del PR #29: '
-       'acceso, bienvenida, menú principal, módulos y Panel de Administración en modo claro y oscuro con la paleta Tecnomotum. '
+pre = ('<meta name="claude:search" content="Vista previa funcional del portal CX Posicion-Uptime del PR #30: limpieza de archivos en Uptime del Día y Uptime Mensual, barra de exportación superior y flujo de Canva '
+       '(sin Worker configurado), en modo claro y oscuro con la paleta Tecnomotum. '
        'Usa datos sintéticos y un inicio de sesión simulado.">\n'
        '<script>window.__SB_MOCK__=' + json.dumps(cfg) + ';</script>\n<script>' + mock + '</script>\n' + retorno + '\n')
-s = s.replace('<title>Análisis de Posicionamiento de Unidades</title>\n', '<title>Posicion-Uptime · Vista previa PR #29</title>\n' + pre, 1)
+s = s.replace('<title>Análisis de Posicionamiento de Unidades</title>\n', '<title>Posicion-Uptime · Vista previa PR #30</title>\n' + pre, 1)
 # 2) Banda de vista previa (no tapa controles; se puede ocultar)
 banda = """
 <div id="pvBanda" style="position:fixed;left:50%;bottom:44px;transform:translateX(-50%);z-index:5000;display:flex;align-items:center;gap:10px;
   padding:7px 8px 7px 14px;border-radius:999px;background:rgba(8,30,67,.92);color:#F2F6FB;font:600 11.5px Montserrat,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.35);max-width:calc(100vw - 24px)">
-  <span>Vista previa PR #29 · datos sintéticos · sesión simulada</span>
+  <span>Vista previa PR #30 · datos sintéticos · sesión simulada</span>
   <button type="button" onclick="authSignOut()" style="border:1px solid rgba(166,219,255,.5);background:transparent;color:#A6DBFF;border-radius:999px;padding:4px 10px;font:700 11px Montserrat,sans-serif;cursor:pointer">Ver acceso</button>
   <button type="button" aria-label="Ocultar aviso" onclick="this.parentNode.remove()" style="border:0;background:transparent;color:#A6DBFF;font-size:15px;cursor:pointer;padding:2px 6px">×</button>
 </div>

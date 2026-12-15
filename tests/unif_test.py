@@ -16,11 +16,9 @@ def chk(n,c,d=''):
     res.append(bool(c)); print(('PASS ' if c else 'FAIL ')+n,'' if c else str(d)[:500])
 PREV=['titulo_reporte','fecha_generacion','fecha_larga','total_vehiculos','uptime_promedio','vehiculos_alto','vehiculos_bajo','meses_analizados','tipo_reporte']
 SIX=['vehiculos_alto','vehiculos_medio','vehiculos_bajo','porcentaje_alto','porcentaje_medio','porcentaje_bajo']
-PREV=[k for k in PREV if k not in SIX]
-AUTOFILL="""async()=>{let b=null;const o=window.canvaWorkerFetch;
- window.canvaWorkerFetch=async(u,opt)=>{b=JSON.parse(opt.body);return {ok:1}};
- try{await createCanvaDesign(buildReportPayload('uptime'),null,'t')}finally{window.canvaWorkerFetch=o}
- const r={};b.data.forEach(d=>{r[d.name]={type:d.type,text:d.text&&d.text.text}});return r}"""
+PREV=[k for k in PREV if k not in SIX]+['registros_visibles','filtros_aplicados']   # PR #30
+# PR #30: el Worker recibe estos valores y solo llena los campos reales de la plantilla (ver canva_test.py).
+AUTOFILL="""()=>{const p=buildReportPayload('uptime');const r={};Object.keys(p).forEach(k=>{r[k]={type:'text',text:p[k]}});return r}"""
 CAP="""async()=>{const rec=[];
  if(!window.__J){window.__J=window.jspdf.jsPDF;}
  const O=window.__J;
@@ -46,7 +44,7 @@ def check(tag,pg,exp):
     chk(f'{tag}: Canva campos previos + 6 de distribución',sorted(pl)==sorted(PREV+SIX),sorted(pl))
     chk(f'{tag}: Canva distribución Medio y porcentajes',pl['vehiculos_medio']==str(M) and [pl['porcentaje_alto'],pl['porcentaje_medio'],pl['porcentaje_bajo']]==[f'{n/T*100:.1f}%' for n in (H,M,L)],pl)
     af=pg.evaluate(AUTOFILL)
-    chk(f'{tag}: autofill recibe los 6 campos como text con valores del payload',all(k in af and af[k]['type']=='text' and af[k]['text']==pl[k] for k in SIX),af)
+    chk(f'{tag}: valores para Canva: los 6 campos como texto con valores del payload',all(k in af and af[k]['type']=='text' and af[k]['text']==pl[k] for k in SIX),af)
     chk(f'{tag}: dashboard',int(dash[0])==T and abs(float(dash[1].rstrip('%'))-A)<0.06 and int(dash[2])==L and int(dash[3])==H and int(dash[4])==L,dash)
     chk(f'{tag}: Excel resumen',ex[4]==T and abs(ex[5]-A)<1e-6 and ex[6]==L,ex)
     txt=' | '.join(pdf)

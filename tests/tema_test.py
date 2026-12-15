@@ -328,6 +328,13 @@ with sync_playwright() as p:
             b, pg, errs = page_u(p, CON_FOTO, vp=vp, tema=t)
             for scr in ('homeWelcome', 'homeMenu'):
                 if scr == 'homeMenu': pg.evaluate("homeGoToMenu()"); pg.wait_for_timeout(900)
+                if scr == 'homeWelcome':   # PR #30: la tarjeta de cuenta ya no está en la bienvenida
+                    w = pg.evaluate("""(()=>({card:!!document.querySelector('#homeWelcome .auth-user'),avatar:getComputedStyle(document.getElementById('welcomeAvatar')).display!=='none',
+                       titulo:document.getElementById('welcomeTitle').textContent,cta:!!document.querySelector('#homeWelcome .home-cta'),
+                       copy:(()=>{const e=document.querySelector('#homeWelcome .home-footer-copy');const r=e.getBoundingClientRect();return r.width>0&&r.bottom<=innerHeight&&/Tecnomotum/.test(e.textContent)})(),
+                       over:document.documentElement.scrollWidth>innerWidth+1}))()""")
+                    chk(f'[{t}] {vn} · bienvenida: sin tarjeta de cuenta; avatar, saludo, botón y pie institucional visibles', not w['card'] and w['avatar'] and w['titulo'].startswith('Bienvenido') and w['cta'] and w['copy'] and not w['over'], w)
+                    continue
                 r = pg.evaluate(f"""(()=>{{const c=document.querySelector('#{scr} .auth-user.visible');if(!c)return null;const rc=c.getBoundingClientRect(),cs=getComputedStyle(c);
                   const img=c.querySelector('.cuenta-img');
                   const hc=document.querySelector('#{scr} .home-content').getBoundingClientRect();
@@ -345,15 +352,16 @@ with sync_playwright() as p:
                 chk(f'[{t}] {vn} · {"bienvenida" if scr == "homeWelcome" else "menú"}: cuenta abajo a la izquierda con fotografía de Google, nombre, correo, rol y cerrar sesión; vidrio y entrada animada; sin cubrir controles', ok, r)
             b.close()
     b, pg, errs = page_u(p, SIN_FOTO)
-    r = pg.evaluate("(()=>{const c=document.querySelector('#homeWelcome .auth-user');return [getComputedStyle(c.querySelector('.cuenta-img')).display,c.querySelector('.cuenta-ini').textContent,getComputedStyle(c.querySelector('.cuenta-ini')).display]})()")
-    chk('cuenta sin fotografía: se muestran las iniciales', r == ['none', 'VL', 'inline'] or (r[0] == 'none' and r[1] == 'VL' and r[2] != 'none'), r)
     pg.evaluate("homeGoToMenu()"); pg.wait_for_timeout(800)
+    r = pg.evaluate("(()=>{const c=document.querySelector('#homeMenu .auth-user');return [getComputedStyle(c.querySelector('.cuenta-img')).display,c.querySelector('.cuenta-ini').textContent,getComputedStyle(c.querySelector('.cuenta-ini')).display]})()")
+    chk('cuenta sin fotografía: se muestran las iniciales', r == ['none', 'VL', 'inline'] or (r[0] == 'none' and r[1] == 'VL' and r[2] != 'none'), r)
     pg.focus('#homeMenu .auth-logout'); pg.keyboard.press('Enter'); pg.wait_for_timeout(1800)
     chk('cuenta: cerrar sesión con teclado vuelve al acceso (autenticación sin cambios)', pg.evaluate("document.getElementById('authScreen').classList.contains('active') && !authState.user"))
     chk('cuenta: sin errores de JavaScript', not errs, errs)
     b.close()
     b, pg, errs = page_u(p, CON_FOTO, movimiento='reduce')
-    chk('cuenta: sin animación con prefers-reduced-motion', pg.evaluate("getComputedStyle(document.querySelector('#homeWelcome .auth-user')).animationName") == 'none')
+    pg.evaluate("homeGoToMenu()"); pg.wait_for_timeout(800)
+    chk('cuenta: sin animación con prefers-reduced-motion', pg.evaluate("getComputedStyle(document.querySelector('#homeMenu .auth-user')).animationName") == 'none')
     b.close()
 
     # ── 10.3 Glassmorphism por niveles, legible en ambos temas ──

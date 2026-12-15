@@ -144,7 +144,7 @@ with sync_playwright() as p:
     pl=pg.evaluate("buildReportPayload('uptime')")
     hi=sum(1 for x in sm['va'].values() if x>=90); lo=sum(1 for x in sm['va'].values() if x<70); me=sm['veh']-hi-lo
     chk('13. Canva: payload = registros filtrados',pl['total_vehiculos']==str(sm['veh']) and pl['uptime_promedio']==f"{sm['avg']:.1f}%" and [pl['vehiculos_alto'],pl['vehiculos_medio'],pl['vehiculos_bajo']]==[str(hi),str(me),str(lo)] and pl['meses_analizados']==str(sm['meses']),pl)
-    chk('13. Canva: campos del payload sin cambios',sorted(pl)==sorted(['titulo_reporte','fecha_generacion','fecha_larga','total_vehiculos','uptime_promedio','vehiculos_alto','vehiculos_medio','vehiculos_bajo','porcentaje_alto','porcentaje_medio','porcentaje_bajo','meses_analizados','tipo_reporte']),sorted(pl))
+    chk('13. Canva: campos del payload (previos + filtros del PR #30)',sorted(pl)==sorted(['registros_visibles','filtros_aplicados','titulo_reporte','fecha_generacion','fecha_larga','total_vehiculos','uptime_promedio','vehiculos_alto','vehiculos_medio','vehiculos_bajo','porcentaje_alto','porcentaje_medio','porcentaje_bajo','meses_analizados','tipo_reporte']),sorted(pl))
     cap=pg.evaluate("""async()=>{const s=document.getElementById('utFilterModelo');const inDash=document.getElementById('utDash').contains(s);
        try{const c=await captureReportAsImage('uptime');return {ok:c.width>0&&c.height>0,inDash,txt:s.options[s.selectedIndex].text}}catch(e){return {err:e.message,inDash}}}""")
     chk('13. Canva: la captura del dashboard incluye el selector con el modelo',cap.get('ok') and cap['inDash'] and cap['txt']=='Teltonika',cap)
@@ -189,7 +189,7 @@ with sync_playwright() as p:
             x={n:[[c.value for c in r] for r in wb[n].iter_rows()] for n in wb.sheetnames}
             x['Resumen ejecutivo']=[r for r in x['Resumen ejecutivo'] if r[0] not in ('Fecha de generación','Filtro de modelo de equipo')]
             pdf=[t for t in pp.evaluate(CAP) if not t.startswith('Modelo de equipo:') and not re.search(r'\d{1,2}:\d{2}|20\d\d',t)]
-            pl=pp.evaluate("buildReportPayload('uptime')"); pl={k:v for k,v in pl.items() if 'fecha' not in k}
+            pl=pp.evaluate("buildReportPayload('uptime')"); pl={k:v for k,v in pl.items() if 'fecha' not in k and k not in ('registros_visibles','filtros_aplicados')}   # campos nuevos del PR #30
             out.append({'dash':s,'xlsx':x,'pdf':pdf,'canva':pl}); bb.close()
         chk(test,out[0]==out[1],[k for k in out[0] if out[0][k]!=out[1][k]])
 n_pass=sum(res); n_fail=len(res)-n_pass
