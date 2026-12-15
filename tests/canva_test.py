@@ -57,7 +57,8 @@ SECRETOS="""()=>{const s=[]; for(let i=0;i<localStorage.length;i++){const k=loca
 with sync_playwright() as pw:
     # ── 1) Sin configurar: no hay llamadas de red y se explica qué falta ──
     b,pg,errs=new_page(pw,HTML); pg.evaluate("homeGoToMenu()"); pg.wait_for_timeout(500); pg.evaluate("homeOpenModule('pos')")
-    chk('sin configurar: CANVA_WORKER_URL vacío en el repositorio',pg.evaluate("CANVA_WORKER_URL===''"))
+    # Sin URL configurada (se vacía en memoria): aviso con instrucciones, sin llamadas de red
+    pg.evaluate("CANVA_WORKER_URL=''")
     chk('sin configurar: botón dice «Exportar a Canva»',pg.evaluate("btnExportCanvaPos.querySelector('.canva-lbl').textContent")=='Exportar a Canva')
     pg.evaluate("exportToCanva('pos')"); pg.wait_for_timeout(300)
     chk('sin configurar: aviso con instrucciones, sin abrir ventanas',pg.evaluate("canvaInfoModal.classList.contains('show') && /pendiente de configurar/.test(canvaInfoTitle.textContent) && /README/.test(canvaInfoBody.textContent)"))

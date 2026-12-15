@@ -39,7 +39,10 @@ function leer(req) {
 http.createServer((req, res) => {
   if (req.url === '/' || req.url.startsWith('/index.html')) {
     let s = readFileSync(html, 'utf8');
-    s = s.replace("var CANVA_WORKER_URL = '';", "var CANVA_WORKER_URL = '" + WORKER + "';");
+    // Sustituye la URL configurada (sea cual sea) por la del Worker simulado: las pruebas nunca llaman al Worker real
+    const antes = s;
+    s = s.replace(/var CANVA_WORKER_URL = '[^']*';/, "var CANVA_WORKER_URL = '" + WORKER + "';");
+    if (s === antes) throw new Error('No se encontró CANVA_WORKER_URL en index.html');
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
     return res.end(s);
   }

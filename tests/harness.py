@@ -25,6 +25,14 @@ def _cx_logo():
 def route(r,exceljs='abort'):
     u=r.request.url
     if '@supabase/supabase-js' in u: return _supabase(r)   # Supabase simulado (sin red)
+    if u.startswith('https://posicion-uptime-canva.vladimirzepahua.workers.dev/'):
+        # Worker de Canva SIMULADO para las pruebas: nunca se contacta el Worker real. /health responde
+        # «configuración pendiente» para que el portal no intente autorizar ni exportar.
+        h={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'Authorization, Content-Type, X-Asset-Name','Access-Control-Allow-Methods':'GET, POST, OPTIONS'}
+        if r.request.method=='OPTIONS': return r.fulfill(status=204,headers=h)
+        if u.split('?')[0].endswith('/health'):
+            return r.fulfill(status=200,headers=h,content_type='application/json',body='{"ok":false,"falta_configurar":["entorno de pruebas: Worker simulado"],"plantilla":false}')
+        return r.fulfill(status=200,headers=h,content_type='application/json',body='{"connected":false,"plantilla":false}')
     if u.startswith('https://drive.google.com/uc?export=view&id='):   # logotipo del portal CX
         b=_cx_logo()
         return r.fulfill(status=200,body=b,content_type='image/png') if b else r.fulfill(status=404,body='')
