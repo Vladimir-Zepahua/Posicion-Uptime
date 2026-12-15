@@ -26,8 +26,8 @@ Portal de A (navegador de A)        Worker                                    Ca
                                     exige la cookie de este navegador
                                     canjea el código (PKCE) → tokens PENDIENTES en la transacción
    canva-retorno.html#tx&c  ◀─ 302  (c = código de finalización, solo en el fragmento #)
-   la ventana avisa a su opener (postMessage, mismo origen) o, si el navegador cortó esa
-   relación, por BroadcastChannel del mismo origen
+   la ventana entrega el código SOLO a su opener (postMessage al origen del portal);
+   sin opener, falla de forma segura (no hay canal alternativo)
 4. POST /canva/connect/complete ──▶ exige: sesión de A + binding + código c + misma transacción
    {tx, binding, c}                 → tokens ACTIVOS (cifrados en KV) en el perfil de A
 ```
@@ -37,7 +37,13 @@ Por qué un tercero no puede vincular su cuenta al perfil de A:
 - **A comparte su enlace de lanzamiento (`launch_url`) con B.** El enlace es de un solo uso. Si B lo abre antes, la autorización termina en el navegador de B. El código de finalización llega a la `canva-retorno.html` de B, donde no existe la transacción de A, así que la página lo descarta y le dice a B que no se vinculó nada. A no tiene ese código, de modo que no puede completar. Tras 3 intentos fallidos o al expirar (10 min), la transacción se anula y los tokens pendientes de B **se revocan en Canva**.
 - **A comparte la URL de Canva (la del 302) con B.** En el navegador de B no existe la cookie `pu_canva_nav`. El callback se rechaza **sin canjear el código**, y la transacción se anula.
 - **B intenta completar con su propia sesión.** La transacción pertenece al usuario A (`uid`) y además exige el binding y el código. Se rechaza.
-- **Mensajes falsos al portal.** El portal solo acepta el retorno de **su** ventana emergente (`event.source` y mismo origen) o del canal del mismo origen, y solo si el `tx` coincide con la transacción en curso. Además, el Worker exige el binding y el código. Ningún mensaje puede marcar la conexión como activa por sí solo: el portal confirma el estado con `/canva/status` después de completar.
+- **Otra pestaña del mismo perfil de navegador.** Si B abre la URL compartida en otra pestaña, la cookie del navegador existe, pero la página de retorno de esa pestaña no tiene ventana que la abriera. El código **no se entrega a nadie**: no se usa `BroadcastChannel`, `localStorage` ni ningún canal entre pestañas. La transacción queda sin completar y los permisos pendientes se revocan al anularla.
+- **Un solo canal, con tres condiciones a la vez.** El portal acepta el retorno **únicamente** por `postMessage`, y solo si cumple todo esto:
+  1. el origen es el del portal;
+  2. `event.source` es exactamente la ventana emergente que abrió esa misma página;
+  3. el `tx` coincide con la transacción pendiente.
+
+  Si se pierde la relación con la ventana emergente (se cerró o el navegador la cortó), la conexión **falla de forma segura** y pide un nuevo intento. Además, el Worker exige el binding y el código. Ningún mensaje puede marcar la conexión como activa por sí solo: el portal confirma el estado con `/canva/status` después de completar.
 
 **Consumo único y consistencia:** el estado OAuth ya no está en KV, que es eventualmente consistente y no garantiza un consumo único. Cada transacción vive en su propia instancia de **Durable Object** (`TransaccionOAuth`). Cloudflare procesa sus solicitudes de una en una y con almacenamiento consistente. Cada fase avanza solo una vez y nunca retrocede: creada → lanzada → canjeando → autorizada → completada. Una alarma borra la transacción al expirar y revoca los tokens pendientes.
 
@@ -273,8 +279,9 @@ Claves del reporte disponibles:
     En ningún caso los permisos de B quedan en el perfil de A.
   - Consumo único con solicitudes simultáneas (Durable Object simulado), revocación al expirar.
   - Autorización contra `app_users`, subida, diseño, plantilla, refresh, errores y secretos.
-- `python tests/canva_test.py`: 54 pruebas **simuladas** de extremo a extremo. Corren en un navegador real (Chromium) con el portal real y el Worker real en Node. Canva, Supabase Auth, PostgREST y el Durable Object son simulados. Incluyen:
+- `python tests/canva_test.py`: 60 pruebas **simuladas** de extremo a extremo. Corren en un navegador real (Chromium) con el portal real y el Worker real en Node. Canva, Supabase Auth, PostgREST y el Durable Object son simulados. Incluyen:
   - el escenario de dos usuarios con dos navegadores independientes;
+  - el escenario del **mismo perfil de navegador**: B abre la URL en otra pestaña y difunde el código por `BroadcastChannel` con el `tx` correcto. La plataforma de A lo rechaza sin llamar a `/canva/connect/complete`. La ventana emergente original sí completa;
   - el rechazo de mensajes que no vienen de la ventana emergente o de la transacción actual.
 - Sustituciones del simulador (`test/simulador.mjs`):
   - Canva Connect;

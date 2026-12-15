@@ -5460,28 +5460,32 @@ function canvaReintentarVentana() {
   if (_canva.ventana) showCanvaProgress('Autoriza el acceso en la ventana de Canva. La exportación continuará automáticamente.', 20);
 }
 // Espera el retorno de la ventana de autorización y completa la vinculación con la sesión actual.
-// Solo se acepta un mensaje que: (a) provenga de la ventana emergente abierta por esta página (postMessage
-// con event.source === ventana y mismo origen) o, si el navegador cortó esa relación, del canal del mismo
-// origen; y (b) corresponda a la transacción en curso. El Worker además exige la sesión de Supabase del
-// iniciador, el secreto de vinculación que solo esta página conoce y el código de finalización.
+// ÚNICO canal aceptado: postMessage que cumpla A LA VEZ (a) origen del portal, (b) event.source idéntico a la
+// ventana emergente que abrió ESTA página y (c) el identificador de la transacción pendiente. No se escuchan
+// canales compartidos entre pestañas (BroadcastChannel, storage). Si se pierde la relación con la ventana
+// emergente, la conexión falla de forma segura y se pide un nuevo intento. El Worker además exige la sesión
+// de Supabase del iniciador, el secreto de vinculación (solo en memoria aquí) y el código de finalización.
 function canvaEsperarConexion() {
   return new Promise(function (resolve, reject) {
-    var fin = false, inicio = Date.now(), timer = null, bc = null, avisoCerrada = false, recibido = false;
-    var tx = _canva.tx;
+    var fin = false, inicio = Date.now(), timer = null, recibido = false, cerradaDesde = 0;
+    var tx = _canva.tx, ventana = _canva.ventana;   // la ventana emergente original (si el navegador la bloqueó, la abre canvaReintentarVentana)
     function terminar(ok, err) {
       if (fin) return; fin = true;
       window.removeEventListener('message', onMsg); clearInterval(timer); _canva.esperando = null;
-      try { if (bc) bc.close(); } catch (e) {}
       var cb = document.getElementById('canvaCancelarBtn'); if (cb) cb.style.display = 'none';
-      try { if (_canva.ventana && !_canva.ventana.closed) _canva.ventana.close(); } catch (e) {}
+      try { if (ventana && !ventana.closed) ventana.close(); } catch (e) {}
       _canva.ventana = null; _canva.tx = null;
       ok ? resolve() : reject(err);
     }
-    async function procesar(d) {
-      if (fin || !tx || !d || d.type !== 'pu-canva-retorno' || d.tx !== tx.tx) return;   // otra transacción: se ignora
-      if (recibido) return;   // el mismo retorno puede llegar por ambos canales: se procesa una vez
+    async function onMsg(ev) {
+      if (!ventana && _canva.ventana) ventana = _canva.ventana;
+      if (fin || recibido || !tx || !ventana) return;
+      if (ev.origin !== location.origin) return;                       // (a) origen del portal
+      if (ev.source !== ventana) return;                               // (b) exactamente la ventana emergente original
+      var d = ev.data;
+      if (!d || d.type !== 'pu-canva-retorno' || d.tx !== tx.tx) return; // (c) transacción pendiente
       recibido = true;
-      try { if (bc) bc.postMessage({ type: 'pu-canva-ack', tx: d.tx }); } catch (e) {}
+      try { ev.source.postMessage({ type: 'pu-canva-ack', tx: d.tx }, location.origin); } catch (e) {}
       if (!d.ok) {
         var m = d.error === 'cancelado' ? 'Cancelaste la autorización en Canva.' : 'Canva no completó la autorización. Inténtalo de nuevo.';
         return terminar(false, CanvaError('autorizacion', m));
@@ -5494,24 +5498,20 @@ function canvaEsperarConexion() {
         terminar(true);
       } catch (e) { terminar(false, e); }
     }
-    function onMsg(ev) {
-      if (ev.origin !== location.origin || !_canva.ventana || ev.source !== _canva.ventana) return;   // solo la ventana esperada
-      procesar(ev.data);
-    }
     window.addEventListener('message', onMsg);
-    try { bc = new BroadcastChannel('pu-canva'); bc.onmessage = function (ev) { procesar(ev.data); }; } catch (e) { bc = null; }
     var cb = document.getElementById('canvaCancelarBtn'); if (cb) cb.style.display = '';
     _canva.esperando = { cancelar: function () { terminar(false, CanvaError('cancelado', 'Se canceló la conexión con Canva.')); } };
     timer = setInterval(function () {
-      if (fin) return;
+      if (fin || recibido) return;
       if (Date.now() - inicio > 10 * 60 * 1000) return terminar(false, CanvaError('tiempo', 'Se agotó el tiempo para autorizar en Canva. Inténtalo de nuevo.'));
-      var cerrada = false; try { cerrada = !_canva.ventana || _canva.ventana.closed; } catch (e) { cerrada = false; }
-      // Algunos navegadores reportan la ventana como cerrada mientras se muestra Canva; no se cancela solo
-      if (cerrada && !avisoCerrada && Date.now() - inicio > 1500) {
-        avisoCerrada = true;
-        showCanvaProgress('Esperando la autorización en Canva. Si cerraste esa ventana, pulsa «Cancelar conexión».', 20);
-      }
-    }, 1000);
+      // Sin la ventana emergente original no hay forma segura de recibir el retorno: se falla y se pide reintentar
+      if (!ventana) { if (_canva.ventana) ventana = _canva.ventana; else return; }   // aún bloqueada: espera el clic del usuario
+      var perdida = false; try { perdida = ventana.closed; } catch (e) { perdida = true; }
+      if (!perdida) { cerradaDesde = 0; return; }
+      if (!cerradaDesde) cerradaDesde = Date.now();
+      else if (Date.now() - cerradaDesde >= 2000)
+        terminar(false, CanvaError('ventana_perdida', 'Se cerró o se perdió la ventana de autorización de Canva. Por seguridad no se vinculó ninguna cuenta; vuelve a intentarlo.'));
+    }, 500);
   });
 }
 async function canvaConectar(ventana) {
@@ -5757,6 +5757,7 @@ function handleCanvaError(err, tabId) {
   if (code === 'worker_sin_configurar') { _canvaAvisoSinConfigurar(); return; }
   // Cancelar una exportación no altera la conexión con Canva ya autorizada
   if (code === 'cancelado' || code === 'cancelado_tarde') { showCanvaToast(msg, 'warning'); return; }
+  if (code === 'ventana_perdida') { showCanvaToast(msg, 'warning'); return; }
   if (code === 'canva_no_conectado') { showCanvaToast('La conexión con Canva ya no es válida. Pulsa «Conectar con Canva» para autorizar de nuevo.', 'warning'); return; }
   if (code === 'sesion_requerida' || code === 'sesion_invalida') { showCanvaToast('Tu sesión del portal expiró. Vuelve a iniciar sesión e inténtalo de nuevo.', 'error'); return; }
   if (code === 'canva_limite' || err.status === 429) { showCanvaToast('Canva está limitando las solicitudes. Espera un momento e inténtalo de nuevo.', 'warning'); return; }
