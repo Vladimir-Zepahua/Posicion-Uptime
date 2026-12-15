@@ -5674,7 +5674,7 @@ async function descargarJsonClaude() {
 // ── Configuración ─────────────────────────────────────────────────
 // URL pública del Worker desplegado, sin barra final. Vacía = integración sin configurar.
 // Ver canva-worker/README.md. La plantilla de marca (opcional) se configura en el Worker.
-var CANVA_WORKER_URL = '';
+var CANVA_WORKER_URL = 'https://posicion-uptime-canva.vladimirzepahua.workers.dev';
 
 // ── Estado compartido por Uptime del Día y Uptime Mensual ─────────
 // Limpieza de la versión anterior, que guardaba tokens de Canva en el navegador
@@ -5720,12 +5720,58 @@ async function canvaWorkerFetch(path, opts) {
   return data || {};
 }
 
+// ── Disponibilidad real del Worker ────────────────────────────────
+// GET /health (sin sesión) devuelve {ok, falta_configurar:[...], plantilla}. No revela valores ni secretos.
+// Se distingue: Worker no alcanzable (red/CORS), URL que no responde como el Worker de Canva, y
+// Worker desplegado pero con configuración pendiente. Nunca se da por buena una conexión no verificada.
+var _canvaSalud = { t: 0, r: null };
+async function canvaVerificarWorker(forzar) {
+  if (!canvaConfigurado()) return { disponible: false, motivo: 'sin_url' };
+  if (!forzar && _canvaSalud.r && _canvaSalud.r.disponible && _canvaSalud.r.ok && Date.now() - _canvaSalud.t < 60000) return _canvaSalud.r;
+  var r;
+  try {
+    var resp = await fetch(canvaWorkerBase() + '/health', { method: 'GET', credentials: 'omit', cache: 'no-store' });
+    var data = null;
+    try { data = await resp.json(); } catch (e) { data = null; }
+    if (!data || typeof data.ok !== 'boolean' || !Array.isArray(data.falta_configurar)) r = { disponible: false, motivo: 'no_es_worker', status: resp.status };
+    else r = { disponible: true, ok: data.ok, falta: data.falta_configurar.map(String), plantilla: !!data.plantilla };
+  } catch (e) {
+    r = { disponible: false, motivo: 'red' };   // sin conexión, Worker caído o el origen del portal no está en ALLOWED_ORIGINS
+  }
+  _canvaSalud = { t: Date.now(), r: r };
+  return r;
+}
+function _canvaEsc(x) { return String(x).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+function _canvaAvisoWorker(salud, mensajeServidor) {
+  var url = _canvaEsc(canvaWorkerBase()), origen = _canvaEsc(location.origin);
+  if (salud && salud.disponible && !salud.ok) {
+    showCanvaModal('Integración con Canva: configuración pendiente',
+      'El Worker de Canva responde, pero aún le falta configuración en Cloudflare:<br><br><ul style="margin:0 0 0 18px;padding:0">' +
+      salud.falta.map(function (f) { return '<li>' + _canvaEsc(f) + '</li>'; }).join('') + '</ul><br>Consulta <strong>canva-worker/README.md</strong>.', 'warning');
+    return;
+  }
+  if (salud && salud.motivo === 'no_es_worker') {
+    showCanvaModal('Integración con Canva no disponible',
+      'La dirección <code>' + url + '</code> respondió, pero no como el Worker de Canva (no devolvió su estado en <code>/health</code>). ' +
+      'Es posible que en esa dirección se haya desplegado otro contenido, por ejemplo el propio portal, en lugar de la carpeta <strong>canva-worker</strong>.', 'warning');
+    return;
+  }
+  if (mensajeServidor) { showCanvaModal('Integración con Canva: configuración pendiente', _canvaEsc(mensajeServidor), 'warning'); return; }
+  showCanvaModal('No fue posible contactar el Worker de Canva',
+    'No hubo respuesta válida de <code>' + url + '</code>. Verifica que el Worker esté desplegado con <strong>canva-worker/src/index.js</strong> ' +
+    'y que <code>ALLOWED_ORIGINS</code> incluya el origen de este portal: <code>' + origen + '</code>. También puede deberse a un problema de conexión.', 'warning');
+}
+
 // ── Estado de conexión y botones ──────────────────────────────────
 var _canvaEstadoProm = null;
 function canvaActualizarEstado() {
   if (!canvaConfigurado()) { _canva.estado = 'sin_configurar'; canvaPintarBotones(); return Promise.resolve(_canva.estado); }
   if (_canvaEstadoProm) return _canvaEstadoProm;
-  _canvaEstadoProm = canvaWorkerFetch('/canva/status').then(function (d) {
+  // Primero la disponibilidad real del Worker (sin sesión); solo si está listo se consulta la conexión del usuario
+  _canvaEstadoProm = canvaVerificarWorker().then(function (salud) {
+    if (!salud.disponible || !salud.ok) throw Object.assign(CanvaError('worker_no_disponible', 'El servicio de Canva no está disponible.'), { salud: salud });
+    return canvaWorkerFetch('/canva/status');
+  }).then(function (d) {
     _canva.estado = d.connected ? 'conectado' : 'desconectado';
     _canva.plantilla = !!d.plantilla;
     return _canva.estado;
@@ -6003,8 +6049,14 @@ async function exportToCanva(tabId) {
   var fecha = TODAY.toLocaleDateString('es-MX').replace(/\//g, '-');
   var nombre = (tabId === 'uptime' ? 'Uptime Mensual ' : 'Uptime del Día ') + fecha;
   try {
+    showCanvaProgress('Verificando el servicio de Canva…', 3);
+    var salud = await canvaVerificarWorker();
+    if (!salud.disponible || !salud.ok) throw Object.assign(CanvaError('worker_no_disponible', 'El servicio de Canva no está disponible.'), { salud: salud });
     showCanvaProgress('Verificando la conexión con Canva…', 5);
-    var st = await canvaActualizarEstado();
+    // Consulta directa: un error real del Worker (sesión, autorización, configuración) se muestra, no se oculta
+    var est = await canvaWorkerFetch('/canva/status');
+    _canva.estado = est.connected ? 'conectado' : 'desconectado'; _canva.plantilla = !!est.plantilla; canvaPintarBotones();
+    var st = _canva.estado;
     if (st !== 'conectado') {
       await canvaConectar(ventana);
       ventana = null;
@@ -6075,7 +6127,12 @@ function _canvaAvisoSinConfigurar() {
 // ── Errores ───────────────────────────────────────────────────────
 function handleCanvaError(err, tabId) {
   var code = err && err.code || '', msg = (err && err.message) || String(err);
-  if (code === 'worker_sin_configurar') { _canvaAvisoSinConfigurar(); return; }
+  if (code === 'worker_sin_configurar' || code === 'worker_no_disponible') {
+    if (!canvaConfigurado()) { _canvaAvisoSinConfigurar(); return; }
+    _canvaAvisoWorker(err.salud || null, code === 'worker_sin_configurar' ? msg : '');
+    return;
+  }
+  if (code === 'red' && canvaConfigurado()) { _canvaAvisoWorker({ disponible: false, motivo: 'red' }); return; }
   // Cancelar una exportación no altera la conexión con Canva ya autorizada
   if (code === 'cancelado' || code === 'cancelado_tarde') { showCanvaToast(msg, 'warning'); return; }
   if (code === 'ventana_perdida') { showCanvaToast(msg, 'warning'); return; }
