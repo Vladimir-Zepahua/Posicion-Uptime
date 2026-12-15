@@ -8,6 +8,10 @@ name = "posicion-uptime-canva"
 main = "src/index.js"
 compatibility_date = "2026-12-01"
 
+# Worker Previews (compilaciones de prueba de los Pull Requests). Bloque vacío: las versiones de
+# prueba no necesitan configuración propia. Debe ir en el nivel raíz, antes de cualquier [tabla].
+previews = { }
+
 # Espacio de nombres KV para los tokens cifrados de las conexiones ya completadas.
 # Sustituye el id por el del namespace que crees en Workers & Pages › KV.
 [[kv_namespaces]]
@@ -48,6 +52,3 @@ CANVA_BRAND_TEMPLATE_ID = ""
 # Opcional: mapa JSON { "campo real de la plantilla": "clave del reporte" | "@captura" }.
 # Obtén los campos reales con GET /canva/template/dataset antes de llenarlo.
 CANVA_TEMPLATE_FIELD_MAP = ""
-
-# Configuración para las versiones de prueba de los Pull Requests
-[previews]
