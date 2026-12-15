@@ -14,8 +14,9 @@ def chk(n, c, d=''):
 HOY = datetime.datetime.combine(datetime.date.today(), datetime.time(8, 30)); VIEJA = HOY - datetime.timedelta(days=5)
 DU = FIX + 'cl_dia_u.xlsx'; DP = FIX + 'cl_dia_p.xlsx'
 ECOS = [f'ZX9-{i:03d}' for i in range(1, 11)]
-wb = openpyxl.Workbook(); ws = wb.active; ws.append(['# Economico', 'Tipo'])
-for e in ECOS: ws.append([e, 'Tractocamión'])
+# Columnas sensibles adicionales (sintéticas) para comprobar que nunca llegan al paquete
+wb = openpyxl.Workbook(); ws = wb.active; ws.append(['# Economico', 'Tipo', 'IMEI', 'ICCID', 'VIN', 'Operador', 'Teléfono', 'Correo'])
+for i, e in enumerate(ECOS): ws.append([e, 'Tractocamión', f'35693209{i:07d}', f'8952140000{i:09d}', f'3AKJHHDR{i:09d}', f'Operador Sintético {i}', f'55{i:08d}', f'operador{i}@ejemplo-sintetico.mx'])
 wb.save(DU)
 gps = [HOY]*4 + [VIEJA]*2 + ['N/A']*2          # ZX9-001..008; 009 y 010 no aparecen en posiciones
 cam = [HOY]*3 + [VIEJA]*2 + ['N/A']*3
@@ -29,13 +30,13 @@ VEH = {'QWV-0001': ('Queclink', {9: 95, 10: 93}),   # 94   → alto
        'QWV-0003': ('Teltonika', {10: 90}),          # 90   → alto (umbral exacto)
        'QWV-0004': ('Teltonika', {9: 69.9}),         # 69.9 → bajo
        'QWV-0005': ('Ruptela', {9: 89.9})}           # 89.9 → medio
-wb = openpyxl.Workbook(); ws = wb.active; ws.append(['Num vehiculo', 'last_date', '% Conectado', 'Modelo de equipo'])
-for v, (mod, p) in VEH.items():
+wb = openpyxl.Workbook(); ws = wb.active; ws.append(['Num vehiculo', 'last_date', '% Conectado', 'Modelo de equipo', 'IMEI', 'Operador', 'Correo'])
+for k, (v, (mod, p)) in enumerate(VEH.items()):
     for m, t in p.items():
-        for d in (1, 8, 15, 22): ws.append([v, datetime.datetime(2026, m, d, 6), t / 100, mod])
+        for d in (1, 8, 15, 22): ws.append([v, datetime.datetime(2026, m, d, 6), t / 100, mod, f'86012304{k:07d}', f'Operador Sintético M{k}', f'm{k}@ejemplo-sintetico.mx'])
 wb.save(UT)
 
-PROHIBIDO = [r'ZX9-\d{3}', r'QWV-\d{4}', r'[\w.+-]+@[\w-]+\.[\w.]+', r'\b\d{15}\b', r'\b89\d{17,19}\b', r'\b[A-HJ-NPR-Z0-9]{17}\b',
+PROHIBIDO = [r'ZX9-\d{3}', r'QWV-\d{4}', r'Operador Sint', r'ejemplo-sintetico', r'35693209|86012304|8952140000|3AKJHHDR', r'\b55\d{8}\b', r'[\w.+-]+@[\w-]+\.[\w.]+', r'\b\d{15}\b', r'\b89\d{17,19}\b', r'\b[A-HJ-NPR-Z0-9]{17}\b',
              r'access_token|refresh_token|Bearer|sb_publishable|service_role|apikey|password|secret', r'"mock"']
 def privacidad(txt):
     return [p for p in PROHIBIDO if re.search(p, txt)]
@@ -46,6 +47,14 @@ def calcular(pg):
     if pg.evaluate("document.getElementById('modalBg').classList.contains('show')"):
         pg.evaluate("()=>{sEco.value='# Economico';sGps.value='GPS Módem';sCam.value='DriverCoach';btnGo.click()}")
     pg.wait_for_timeout(1500)
+DOM_UT = """()=>({veh:+utKpiVeh.textContent, avg:utKpiAvg.textContent, bajo:+utKpiBad.textContent, meses:+utKpiMeses.textContent,
+  alto:+utGlobHigh.textContent, altoPct:utGlobHighPct.textContent, low:+utGlobLow.textContent, lowPct:utGlobLowPct.textContent})"""
+def igual_dashboard(pg, p):
+    d = pg.evaluate(DOM_UT); m = p['metrics']
+    ok = (d['veh'] == m['unique_vehicles'] and d['avg'] == '%.1f%%' % m['avg_uptime_pct'] and d['bajo'] == m['levels']['low'] and d['meses'] == m['months_analyzed']
+          and d['alto'] == m['levels']['high'] and d['altoPct'].startswith('%.1f%%' % m['levels_pct']['high']) and d['low'] == m['levels']['low'] and d['lowPct'].startswith('%.1f%%' % m['levels_pct']['low'])
+          and m['levels']['medium'] == m['unique_vehicles'] - m['levels']['high'] - m['levels']['low'])
+    return ok, (d, m)
 def pkg(pg, tab): return pg.evaluate(f"JSON.parse(JSON.stringify(buildAIReportPackage('{tab}')))")
 def toast(pg): return pg.evaluate("document.getElementById('toastTxt').textContent")
 
@@ -142,8 +151,8 @@ with sync_playwright() as pw:
     chk('Mensual: tendencia octubre (3 vehículos, 81.0 %, 2/0/1)', tr['2026-10']['vehicles'] == 3 and tr['2026-10']['avg_uptime_pct'] == 81.0 and tr['2026-10']['levels'] == {'high': 2, 'medium': 0, 'low': 1} and tr['2026-10']['levels_pct'] == {'high': 66.7, 'medium': 0.0, 'low': 33.3}, tr['2026-10'])
     cv = pg.evaluate("buildReportPayload('uptime')"); f = pg.evaluate("(()=>{const s=getUtFleetSummary(utFiltered);return {t:s.total,a:s.avgUptime,h:s.high,m:s.med,l:s.low}})()")
     chk('Mensual: coincide con getUtFleetSummary y con la exportación a Canva', m['unique_vehicles'] == f['t'] and m['avg_uptime_pct'] == round(f['a'], 1) and cv['total_vehiculos'] == '5' and cv['uptime_promedio'] == '82.8%' and cv['vehiculos_alto'] == '2' and cv['porcentaje_bajo'] == '20.0%', (cv, f))
-    kpi = pg.evaluate("document.getElementById('utContent').innerText")
-    chk('Mensual: el uptime promedio aparece igual en el dashboard', '82.8%' in kpi)
+    ok, det = igual_dashboard(pg, p)
+    chk('Mensual sin filtros: coincide con los KPIs del dashboard (vehículos, promedio, alto, bajo, meses, %)', ok, det)
     chk('Mensual: sin filtros activos', p['filters']['any_active'] is False and p['filters']['month'] is None)
 
     # Filtros activos
@@ -151,12 +160,20 @@ with sync_playwright() as pw:
     p = pkg(pg, 'uptime'); m = p['metrics']
     chk('Mensual con filtro de mes: solo octubre (3 vehículos, 3 de 7 registros)', m['unique_vehicles'] == 3 and p['data_scope']['records_included'] == 3 and p['data_scope']['records_total'] == 7 and p['filters']['month']['value'] == '2026-10' and p['filters']['any_active'], (m, p['filters']))
     chk('Mensual con filtro de mes: tendencia con un solo mes', [x['month'] for x in p['monthly_trend']] == ['2026-10'])
+    ok, det = igual_dashboard(pg, p)
+    chk('Mensual con filtro de mes: coincide con los KPIs del dashboard filtrado', ok, det)
+    pg.select_option('#utFilterMes', '2026-09'); pg.select_option('#utFilterRange', 'med'); pg.wait_for_timeout(400)
+    p = pkg(pg, 'uptime'); ok, det = igual_dashboard(pg, p)
+    chk('Mensual con mes + nivel (sep, medio): 2 vehículos, paquete = dashboard filtrado y filtros declarados', ok and p['metrics']['unique_vehicles'] == 2 and p['filters']['level']['value'] == 'med' and p['filters']['month']['value'] == '2026-09' and p['data_scope']['records_included'] == pg.evaluate("utFiltered.length") == 2, (det, p['filters']))
+    pg.select_option('#utFilterRange', '')
     pg.select_option('#utFilterMes', ''); pg.wait_for_timeout(300)
     mods = pg.evaluate("[...utFilterModelo.options].map(o=>o.value)")
     pg.select_option('#utFilterModelo', [v for v in mods if 'Teltonika' in v][0]); pg.wait_for_timeout(400)
     pg.fill('#utSearch', 'QWV-0003'); pg.wait_for_timeout(500)
     p = pkg(pg, 'uptime'); t = json.dumps(p, ensure_ascii=False)
     chk('Mensual con modelo + búsqueda: indicadores del subconjunto (1 vehículo, 90 %, alto)', p['metrics']['unique_vehicles'] == 1 and p['metrics']['avg_uptime_pct'] == 90.0 and p['metrics']['levels']['high'] == 1, p['metrics'])
+    ok, det = igual_dashboard(pg, p)
+    chk('Mensual con modelo + búsqueda: coincide con los KPIs del dashboard filtrado', ok, det)
     chk('Mensual: la búsqueda se declara pero su texto (posible identificador) no se incluye', p['filters']['search_applied'] is True and 'QWV-0003' not in t and 'Teltonika' in p['filters']['equipment_model']['label'])
     pg.fill('#utSearch', 'no-existe-xyz'); pg.wait_for_timeout(500)
     r = pg.evaluate("prepararParaClaude('uptime')")
