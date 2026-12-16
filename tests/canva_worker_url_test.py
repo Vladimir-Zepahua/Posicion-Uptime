@@ -44,6 +44,9 @@ with sync_playwright() as pw:
         return r.fulfill(status=404, headers=cors, content_type='application/json', body='{"error":"no_encontrado"}')
     pg.route(URL + '/**', worker)
     pg.evaluate("()=>{ lastUnits=[{gpsNA:false,gpsOk:true,camNA:false,camOk:true},{gpsNA:false,gpsOk:false,camNA:true,camOk:false}]; _canva.estado='desconocido'; }")
+    # Esta prueba verifica el Worker (/health, /canva/status, autorización); ningún escenario llega a la captura.
+    # Se simula que la vista tiene las dos gráficas de distribución (la captura se prueba en canva_captura_test.py).
+    pg.evaluate("()=>{ window.canvaGraficasDisponibles = function(){ return true; }; }")
 
     def exportar():
         pg.evaluate("()=>{ canvaInfoModal.classList.remove('show'); _canvaSalud={t:0,r:null}; }")
