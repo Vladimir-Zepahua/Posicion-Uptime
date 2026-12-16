@@ -774,11 +774,6 @@ td{padding:10px 16px}
   .btn-pdf-wrap{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
   .btn-export-xlsx{display:inline-flex;align-items:center;gap:8px;padding:10px 20px;background:var(--sur);border:1px solid var(--ok);border-radius:8px;color:var(--ok);font-family:'Montserrat',sans-serif;font-size:12px;font-weight:700;cursor:pointer;transition:all .2s;letter-spacing:.4px}
   .btn-export-xlsx:hover{background:var(--ok-bg)}
-  /* PR #30 · «Preparar para Claude»: mismo formato que los botones de exportación, en azul institucional */
-  .btn-claude{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:10px 20px;background:var(--sur);border:1px solid var(--acc);border-radius:8px;color:var(--acc3);font-family:'Montserrat',sans-serif;font-size:12px;font-weight:700;cursor:pointer;transition:all .2s;letter-spacing:.4px}
-  .btn-claude:hover:not(:disabled){background:var(--acc-soft)}
-  .btn-claude:focus-visible{outline:2px solid var(--acc-ring);outline-offset:2px}
-  .btn-claude svg{width:14px;height:14px;flex:none}
   .btn-export-canva{display:inline-flex;align-items:center;gap:8px;padding:10px 20px;
     background:#7d2ae8;color:#fff;border:none;border-radius:8px;
     font-family:'Montserrat',sans-serif;font-size:12px;font-weight:700;
@@ -813,36 +808,6 @@ td{padding:10px 16px}
     border-radius:8px;padding:16px}
   .canva-info-body code{background:var(--sur2);padding:2px 6px;
     border-radius:4px;font-size:11px}
-  /* PR #30 · Ventana «Tu reporte está listo para Claude» (reutiliza el fondo de los modales de exportación) */
-  .claude-modal-box{max-width:760px;max-height:calc(100dvh - 32px);display:flex;flex-direction:column;gap:12px;text-align:left;padding:26px 28px;overflow:hidden}
-  .claude-modal-box h3{margin:0;padding-right:36px}
-  .claude-modal-desc{font-size:13px;color:var(--txt2);line-height:1.6;margin:0}
-  .claude-modal-box p.claude-modal-desc,.claude-modal-box p.claude-aviso{margin:0}
-  .claude-modal-meta{display:flex;flex-wrap:wrap;gap:6px}
-  .claude-modal-meta span{font-size:11px;font-weight:700;color:var(--acc3);background:var(--acc-soft);border:1px solid var(--brd);border-radius:20px;padding:3px 10px}
-  .claude-json{flex:1 1 auto;min-height:180px;height:46vh;width:100%;resize:vertical;box-sizing:border-box;padding:12px 14px;border-radius:10px;border:1px solid var(--brd2);
-    background:var(--sur2-solid);color:var(--txt);font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;line-height:1.5;white-space:pre;overflow:auto;tab-size:2}
-  .claude-json:focus-visible{outline:2px solid var(--acc-ring);outline-offset:2px}
-  .claude-aviso{display:none;font-size:12px;line-height:1.5;border-radius:8px;padding:8px 12px;margin:0}
-  .claude-aviso.show{display:block}
-  .claude-aviso.ok{color:var(--ok);background:var(--ok-bg)}
-  .claude-aviso.warn{color:var(--warn);background:var(--warn-bg)}
-  .claude-aviso.info{color:var(--acc3);background:var(--acc-soft)}
-  .claude-modal-acciones{display:flex;flex-wrap:wrap;gap:10px;justify-content:flex-end}
-  .claude-btn-prim,.claude-btn-sec{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:10px 20px;border-radius:8px;font-family:'Montserrat',sans-serif;font-size:12px;font-weight:700;cursor:pointer;letter-spacing:.3px;transition:all .2s}
-  .claude-btn-prim{background:var(--acc);color:var(--on-acc);border:1px solid var(--acc)}
-  .claude-btn-prim:hover{background:var(--acc-h)}
-  .claude-btn-sec{background:var(--sur);color:var(--acc3);border:1px solid var(--acc)}
-  .claude-btn-sec:hover{background:var(--acc-soft)}
-  .claude-btn-prim:focus-visible,.claude-btn-sec:focus-visible,.claude-cerrar:focus-visible{outline:2px solid var(--acc-ring);outline-offset:2px}
-  .claude-cerrar{position:absolute;top:14px;right:14px;width:32px;height:32px;border-radius:50%;border:1px solid var(--brd);background:transparent;color:var(--txt2);font-size:18px;line-height:1;cursor:pointer}
-  .claude-cerrar:hover{color:var(--txt);border-color:var(--brd2)}
-  @media(max-width:640px){
-    .canva-modal-bg:has(.claude-modal-box){align-items:flex-end}
-    .claude-modal-box{max-width:none;border-radius:16px 16px 0 0;padding:20px 16px;max-height:94dvh}
-    .claude-json{height:42dvh;font-size:11px}
-    .claude-modal-acciones>button{flex:1 1 100%}
-  }
 
   /* ── RESUMEN EJECUTIVO (estilo Fleet Intelligence) ─────────────── */
   .exec-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:24px}
@@ -2487,24 +2452,6 @@ td{padding:10px 16px}
   </div>
 </div>
 
-<!-- PR #30 · Preparar para Claude: el JSON se muestra aquí; copiar y descargar solo a petición del usuario -->
-<div class="canva-modal-bg" id="claudeModal" onclick="if(event.target===this)cerrarModalClaude()">
-  <div class="canva-modal-box claude-modal-box" role="dialog" aria-modal="true" aria-labelledby="claudeModalTitulo" aria-describedby="claudeModalDesc" style="position:relative">
-    <button type="button" class="claude-cerrar" id="claudeCerrarX" onclick="cerrarModalClaude()" aria-label="Cerrar">&times;</button>
-    <h3 id="claudeModalTitulo">Tu reporte está listo para Claude</h3>
-    <p class="claude-modal-desc" id="claudeModalDesc"></p>
-    <div class="claude-modal-meta" id="claudeModalMeta"></div>
-    <label for="claudeJson" class="sr-only">Paquete JSON del reporte</label>
-    <textarea id="claudeJson" class="claude-json" readonly spellcheck="false" autocomplete="off" wrap="off"></textarea>
-    <p class="claude-aviso" id="claudeAviso" role="status" aria-live="polite"></p>
-    <div class="claude-modal-acciones">
-      <button type="button" class="claude-btn-sec" id="claudeCerrarBtn" onclick="cerrarModalClaude()">Cerrar</button>
-      <button type="button" class="claude-btn-sec" id="claudeDescargarBtn" onclick="descargarJsonClaude()">Descargar JSON</button>
-      <button type="button" class="claude-btn-prim" id="claudeCopiarBtn" onclick="copiarJsonClaude()">Copiar JSON</button>
-    </div>
-  </div>
-</div>
-
 <!-- Confirmación de gestión de usuarios -->
 <div class="um-confirm-bg" id="umConfirmBg" role="dialog" aria-modal="true" aria-labelledby="umConfirmTitle">
   <div class="um-confirm">
@@ -2573,7 +2520,7 @@ td{padding:10px 16px}
       <span class="module-title">Uptime del Día</span>
     </div>
     <div class="module-header-right">
-      <button type="button" class="btn-limpiar-archivos" id="btnLimpiarDia" onclick="resetUptimeDia()" disabled title="No hay archivos cargados" aria-label="Limpiar archivos y reiniciar el módulo" data-capture-exclude>
+      <button type="button" class="btn-limpiar-archivos" id="btnLimpiarDia" onclick="resetUptimeDia()" disabled title="No hay archivos cargados" aria-label="Limpiar archivos y reiniciar el módulo">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6"/></svg>
         Limpiar archivos
       </button>
@@ -2673,7 +2620,7 @@ td{padding:10px 16px}
 
   <!-- Dashboard -->
   <div id="dash">
-    <div style="display:flex;gap:10px;margin-bottom:16px;flex-wrap:wrap" role="toolbar" aria-label="Exportar reporte" data-capture-exclude>
+    <div style="display:flex;gap:10px;margin-bottom:16px;flex-wrap:wrap" role="toolbar" aria-label="Exportar reporte">
       <button type="button" id="btnExportCanvaPos" data-canva-btn onclick="exportToCanva('pos')"
               style="flex:1;min-width:130px;padding:10px 16px;font-size:11px;font-weight:700;background:var(--sur);border:1px solid var(--brd2);border-radius:8px;color:var(--acc3);cursor:pointer;font-family:'Montserrat',sans-serif">
         <span aria-hidden="true">&#127912;</span> <span class="canva-lbl">Exportar a Canva</span>
@@ -2685,10 +2632,6 @@ td{padding:10px 16px}
       <button id="btnPdf" onclick="openBrandModal('pos')"
               style="flex:1;min-width:130px;padding:10px 16px;font-size:11px;font-weight:700;background:var(--acc);border:none;border-radius:8px;color:var(--on-acc);cursor:pointer;font-family:'Montserrat',sans-serif">
         &#128196; Exportar PDF &#x2192;
-      </button>
-      <button type="button" class="btn-claude" id="btnClaudePos" onclick="prepararParaClaude('pos')" title="Copiar y descargar los indicadores agregados en JSON para analizarlos en Claude"
-              style="flex:1;min-width:130px;padding:10px 16px;font-size:11px">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H7a2 2 0 0 0-2 2v5a2 2 0 0 1-2 2 2 2 0 0 1 2 2v5a2 2 0 0 0 2 2h1M16 3h1a2 2 0 0 1 2 2v5a2 2 0 0 0 2 2 2 2 0 0 0-2 2v5a2 2 0 0 1-2 2h-1"/></svg> Preparar para Claude
       </button>
     </div>
     <div id="execDash"></div>
@@ -2711,7 +2654,7 @@ td{padding:10px 16px}
     <div class="cc"><div class="cc-head">Conectividad por grupo</div><div id="bars"></div></div>
     <div class="sec-lbl">Matriz de conectividad por unidad</div>
     <section id="cmCard" aria-label="Matriz de conectividad por unidad">
-      <div class="cm-tools" data-capture-exclude>
+      <div class="cm-tools">
         <input type="search" class="cm-search" id="cmSearch" placeholder="Buscar ECO…" aria-label="Buscar por ECO" autocomplete="off" oninput="renderConnMatrixRows()">
         <select class="cm-select" id="cmFilter" aria-label="Filtrar unidades" onchange="renderConnMatrixRows()">
           <option value="all">Todas las unidades</option>
@@ -2743,7 +2686,7 @@ td{padding:10px 16px}
       <span class="module-title">Uptime Mensual</span>
     </div>
     <div class="module-header-right">
-      <button type="button" class="btn-limpiar-archivos" id="btnLimpiarMensual" onclick="resetUptimeMensual()" disabled title="No hay archivos cargados" aria-label="Limpiar archivos y reiniciar el módulo" data-capture-exclude>
+      <button type="button" class="btn-limpiar-archivos" id="btnLimpiarMensual" onclick="resetUptimeMensual()" disabled title="No hay archivos cargados" aria-label="Limpiar archivos y reiniciar el módulo">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6"/></svg>
         Limpiar archivos
       </button>
@@ -2791,17 +2734,16 @@ td{padding:10px 16px}
   </section>
   <div id="utDash" style="display:none">
     <!-- ── ACCIONES DE EXPORTACIÓN (al inicio del reporte) ── -->
-    <div class="btn-pdf-wrap ut-acciones" id="utAcciones" role="toolbar" aria-label="Exportar reporte" data-capture-exclude>
+    <div class="btn-pdf-wrap ut-acciones" id="utAcciones" role="toolbar" aria-label="Exportar reporte">
       <button type="button" class="btn-export-canva" id="btnExportCanvaUt" data-canva-btn onclick="exportToCanva('uptime')"><span aria-hidden="true">&#127912;</span> <span class="canva-lbl">Exportar a Canva</span></button>
       <button class="btn-export-xlsx" id="btnExportXlsxUt" onclick="exportUptimeMensualXlsx()">&#128202; Exportar a Excel</button>
       <button class="btn-ut-pdf show" id="btnUtPdf" onclick="openBrandModal('uptime')">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
         Exportar PDF →
       </button>
-      <button type="button" class="btn-claude" id="btnClaudeUt" onclick="prepararParaClaude('uptime')" title="Copiar y descargar los indicadores agregados en JSON para analizarlos en Claude"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H7a2 2 0 0 0-2 2v5a2 2 0 0 1-2 2 2 2 0 0 1 2 2v5a2 2 0 0 0 2 2h1M16 3h1a2 2 0 0 1 2 2v5a2 2 0 0 0 2 2 2 2 0 0 0-2 2v5a2 2 0 0 1-2 2h-1"/></svg> Preparar para Claude</button>
     </div>
     <!-- ── FILTROS INTERACTIVOS (Uptime Mensual) ── -->
-    <div class="ut-filters" id="utFilters" role="search" aria-label="Filtros de Uptime Mensual" data-capture-exclude>
+    <div class="ut-filters" id="utFilters" role="search" aria-label="Filtros de Uptime Mensual">
       <div class="ut-fgroup"><label for="utFilterMes">Mes</label>
         <select id="utFilterMes" class="ut-select"><option value="">Todos los meses</option></select></div>
       <div class="ut-fgroup"><label for="utFilterRange">Nivel de uptime</label>
@@ -4427,7 +4369,7 @@ function updateUtFilterUi(){
   const ct=document.getElementById('utContent'), em=document.getElementById('utEmpty');
   if(ct)ct.style.display=empty?'none':'';
   if(em)em.style.display=empty?'block':'none';
-  ['btnUtPdf','btnExportCanvaUt','btnExportXlsxUt','btnClaudeUt'].forEach(id=>{
+  ['btnUtPdf','btnExportCanvaUt','btnExportXlsxUt'].forEach(id=>{
     const b=document.getElementById(id); if(!b)return;
     b.disabled=!vis; b.style.opacity=vis?'':'.45'; b.style.cursor=vis?'':'not-allowed';
     b.title=vis?'':'No hay registros con los filtros actuales';
@@ -5400,269 +5342,6 @@ async function triggerUtPdf(lhImg, brand){
 }  // end triggerUtPdf
 
 
-// ══ PREPARAR PARA CLAUDE (PR #30) ══════════════════════════════════
-// Genera un paquete JSON EJECUTIVO Y AGREGADO de los indicadores del reporte vigente, para pegarlo o
-// adjuntarlo en Claude. No envía nada a ningún servicio: solo copia al portapapeles y descarga un archivo.
-// Reutiliza las estructuras y cálculos existentes (lastUnits, utData/utFiltered, getUtFleetSummary);
-// no modifica ningún indicador. No incluye identificadores individuales (números económicos, IMEI, ICCID,
-// VIN, series), datos personales, filas de Excel ni información de sesión.
-var AI_PKG_SCHEMA = '1.0';
-var AI_PKG_TZ = 'America/Mexico_City';
-function _aiRed(x) { return Math.round(x * 10) / 10; }                 // misma precisión (1 decimal) que los reportes
-function _aiPct(n, d) { return d ? _aiRed(n / d * 100) : null; }
-function _aiFechaMx(d) {
-  // AAAA-MM-DD en la zona de México
-  var p = new Intl.DateTimeFormat('en-CA', { timeZone: AI_PKG_TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(d);
-  var g = function (t) { return (p.find(function (x) { return x.type === t; }) || {}).value; };
-  return g('year') + '-' + g('month') + '-' + g('day');
-}
-function _aiIsoMx(d) {
-  // Fecha y hora ISO 8601 con el desfase de America/Mexico_City
-  var p = new Intl.DateTimeFormat('en-CA', { timeZone: AI_PKG_TZ, year: 'numeric', month: '2-digit', day: '2-digit',
-    hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).formatToParts(d);
-  var g = function (t) { return (p.find(function (x) { return x.type === t; }) || {}).value; };
-  var local = Date.UTC(+g('year'), +g('month') - 1, +g('day'), +g('hour'), +g('minute'), +g('second'));
-  var off = Math.round((local - Math.floor(d.getTime() / 1000) * 1000) / 60000);
-  var s = off < 0 ? '-' : '+', a = Math.abs(off);
-  return g('year') + '-' + g('month') + '-' + g('day') + 'T' + g('hour') + ':' + g('minute') + ':' + g('second') +
-    s + String(Math.floor(a / 60)).padStart(2, '0') + ':' + String(a % 60).padStart(2, '0');
-}
-function _aiMesEtiqueta(monthKey) {
-  var a = String(monthKey).split('-');
-  return new Date(+a[0], +a[1] - 1, 1).toLocaleDateString('es-MX', { month: 'long', year: 'numeric' });
-}
-function _aiError(code, msg) { var e = new Error(msg); e.code = code; return e; }
-
-function buildAIReportPackage(tabId) {
-  var ahora = new Date();
-  var base = {
-    schema_version: AI_PKG_SCHEMA,
-    source: { application: 'Uptime Position', organization: 'MOTUM', module: tabId === 'uptime' ? 'Uptime Mensual' : 'Uptime del Día',
-              generator: 'buildAIReportPackage', delivery: 'manual (portapapeles y archivo descargado)' },
-    report_type: tabId === 'uptime' ? 'uptime_mensual' : 'uptime_del_dia',
-    generated_at: _aiIsoMx(ahora),
-    timezone: AI_PKG_TZ,
-  };
-  var privacy = {
-    level: 'agregado',
-    contains_individual_identifiers: false,
-    contains_personal_data: false,
-    contains_source_rows: false,
-    excluded: ['IMEI', 'ICCID', 'VIN', 'números de serie', 'números económicos e identificadores de unidades',
-               'teléfonos, correos y nombres de operadores', 'tokens, credenciales y sesiones', 'filas originales del Excel'],
-    note: 'Paquete ejecutivo con indicadores agregados de la flotilla. Generado localmente en el navegador; no se envía a ningún servicio.',
-  };
-
-  if (tabId === 'uptime') {
-    if (!utData || !utData.length) throw _aiError('sin_datos', 'No hay un reporte de Uptime Mensual procesado. Carga un archivo primero.');
-    if (!utFiltered || !utFiltered.length) throw _aiError('sin_registros', 'No hay registros con los filtros actuales. Ajusta o limpia los filtros.');
-    var fleet = getUtFleetSummary(utFiltered);                 // mismo criterio que dashboard, Excel, PDF y Canva
-    var totalVeh = new Set(utData.map(function (r) { return r.vehiculo; })).size;
-    var sel = function (id) { var e = document.getElementById(id); return e && e.value ? { value: e.value, label: e.options[e.selectedIndex].text } : null; };
-    var q = document.getElementById('utSearch');
-    var mesF = sel('utFilterMes'), nivF = sel('utFilterRange'), modF = sel('utFilterModelo');
-    var busqueda = !!(q && q.value.trim());
-    // Tendencia: por mes, se agrupan los registros por vehículo, se promedian los de cada vehículo en ese mes
-    // y luego se calculan los indicadores de la flotilla con getUtFleetSummary (umbrales 90 / 70).
-    var porMes = {};
-    utFiltered.forEach(function (r) { (porMes[r.monthKey] = porMes[r.monthKey] || []).push(r); });
-    var trend = Object.keys(porMes).sort().map(function (mk) {
-      var f = getUtFleetSummary(porMes[mk]);
-      return {
-        month: mk, label: _aiMesEtiqueta(mk), vehicles: f.total, records: porMes[mk].length,
-        avg_uptime_pct: _aiRed(f.avgUptime),
-        levels: { high: f.high, medium: f.med, low: f.low },
-        levels_pct: { high: _aiRed(f.pctHigh), medium: _aiRed(f.pctMed), low: _aiRed(f.pctLow) },
-      };
-    });
-    return Object.assign(base, {
-      report_date: _aiFechaMx(TODAY),
-      filters: {
-        month: mesF, level: nivF, equipment_model: modF,
-        search_applied: busqueda,                              // el texto de búsqueda se omite: puede contener un identificador de unidad
-        any_active: !!(mesF || nivF || modF || busqueda),
-      },
-      data_scope: {
-        records_included: utFiltered.length, records_total: utData.length,
-        vehicles_included: fleet.total, vehicles_total: totalVeh,
-        months: fleet.meses.map(function (mk) { return { month: mk, label: _aiMesEtiqueta(mk) }; }),
-        record_unit: 'registro vehículo-mes (promedio diario de % Conectado del vehículo en el mes)',
-      },
-      metrics: {
-        unique_vehicles: fleet.total,
-        avg_uptime_pct: _aiRed(fleet.avgUptime),
-        levels: { high: fleet.high, medium: fleet.med, low: fleet.low },
-        levels_pct: { high: _aiRed(fleet.pctHigh), medium: _aiRed(fleet.pctMed), low: _aiRed(fleet.pctLow) },
-        months_analyzed: fleet.meses.length,
-      },
-      monthly_trend: trend,
-      methodology: {
-        uptime: 'Por vehículo se promedia su % Conectado de los registros incluidos; el uptime de la flotilla es el promedio de esos promedios.',
-        levels: { high: 'uptime >= 90%', medium: 'uptime >= 70% y < 90%', low: 'uptime < 70%' },
-        distribution_denominator: 'vehículos únicos incluidos (no registros vehículo-mes)',
-        monthly_trend: 'Para cada mes: se agrupan los registros por vehículo, se promedian los de cada vehículo en ese mes y después se calculan los indicadores de la flotilla con los mismos umbrales.',
-        filters: 'Todos los indicadores respetan los filtros activos al momento de generar el paquete.',
-        rounding: 'Porcentajes redondeados a 1 decimal.',
-      },
-      privacy: privacy,
-    });
-  }
-
-  if (!lastUnits || !lastUnits.length) throw _aiError('sin_datos', 'No hay un reporte de Uptime del Día procesado. Carga los archivos y calcula primero.');
-  var u = lastUnits;
-  var gps = u.filter(function (x) { return !x.gpsNA; }), cam = u.filter(function (x) { return !x.camNA; });
-  var gPos = gps.filter(function (x) { return x.gpsOk; }).length, cPos = cam.filter(function (x) { return x.camOk; }).length;
-  var ambos = u.filter(function (x) { return x.gpsOk && x.camOk; }).length;
-  var ambosEq = u.filter(function (x) { return !x.gpsNA && !x.camNA; }).length;
-  return Object.assign(base, {
-    report_date: _aiFechaMx(TODAY),
-    filters: { any_active: false, note: 'Los indicadores del día consideran todas las unidades analizadas; los filtros de la matriz solo cambian la vista.' },
-    data_scope: { units_analyzed: u.length, unit_type: 'tractocamiones', reference_date: _aiFechaMx(TODAY) },
-    metrics: {
-      total_units: u.length,
-      gps: {
-        with_device: gps.length, positioning: gPos, not_positioning: gps.length - gPos, without_device: u.length - gps.length,
-        positioning_pct: _aiPct(gPos, gps.length), positioning_pct_denominator: 'unidades con equipo GPS',
-      },
-      camera: {
-        with_device: cam.length, positioning: cPos, not_positioning: cam.length - cPos, without_device: u.length - cam.length,
-        positioning_pct: _aiPct(cPos, cam.length), positioning_pct_denominator: 'unidades con cámara',
-      },
-      gps_and_camera_positioning: ambos,
-      gps_and_camera_with_device: ambosEq,
-    },
-    monthly_trend: [],
-    methodology: {
-      positioning: 'Una unidad posiciona cuando su última posición corresponde a la fecha de referencia del reporte.',
-      without_device: 'Sin equipo: la unidad no tiene dispositivo registrado (valor N/A). No se cuenta en el denominador del porcentaje.',
-      not_positioning: 'Sin posición: la unidad tiene dispositivo pero no reportó en la fecha de referencia (incluye unidades sin registro en el archivo de posiciones).',
-      percentages: 'Porcentaje de posicionamiento = posicionando / unidades con equipo, redondeado a 1 decimal.',
-      monthly_trend: 'No aplica para el reporte del día.',
-    },
-    privacy: privacy,
-  });
-}
-
-// Botón «Preparar para Claude»: valida y genera el paquete (buildAIReportPackage, sin cambios) y lo
-// muestra en una ventana. Copiar y descargar ocurren SOLO cuando el usuario los pide; nada se envía fuera.
-var _claude = { texto: '', nombre: '', origen: null };
-function _claudeAviso(tipo, msg) {
-  var el = document.getElementById('claudeAviso'); if (!el) return;
-  el.className = 'claude-aviso' + (msg ? ' show ' + tipo : '');
-  el.textContent = msg || '';
-}
-function prepararParaClaude(tabId) {
-  tabId = tabId === 'uptime' ? 'uptime' : 'pos';
-  var pkg;
-  try { pkg = buildAIReportPackage(tabId); }
-  catch (e) { showCanvaToast(e.message, 'warning'); return { ok: false, error: e.code || 'error' }; }
-  _claude.texto = JSON.stringify(pkg, null, 2);
-  _claude.nombre = 'uptime-position-' + (tabId === 'uptime' ? 'mensual' : 'dia') + '-' + pkg.report_date + '.json';
-  _claude.origen = document.activeElement;
-  var m = pkg.metrics, desc, meta = [];
-  if (tabId === 'uptime') {
-    desc = 'Indicadores agregados de Uptime Mensual: ' + m.unique_vehicles + ' vehículos únicos, uptime promedio de ' + m.avg_uptime_pct +
-      ' %, distribución por nivel y tendencia de ' + m.months_analyzed + (m.months_analyzed === 1 ? ' mes' : ' meses') + '.';
-    meta.push(pkg.filters.any_active ? 'Con filtros activos' : 'Sin filtros');
-    meta.push(pkg.data_scope.records_included + ' de ' + pkg.data_scope.records_total + ' registros');
-  } else {
-    desc = 'Indicadores agregados de Uptime del Día: ' + m.total_units + ' unidades analizadas, posicionamiento de GPS (' + (m.gps.positioning_pct == null ? '—' : m.gps.positioning_pct + ' %') +
-      ') y de cámaras (' + (m.camera.positioning_pct == null ? '—' : m.camera.positioning_pct + ' %') + '), distinguiendo equipos sin dispositivo de equipos sin reporte.';
-    meta.push('Fecha de referencia ' + pkg.report_date);
-  }
-  meta.push('Sin identificadores individuales ni datos personales');
-  document.getElementById('claudeModalDesc').textContent = desc + ' Copia el JSON y pégalo en Claude, o descárgalo para adjuntarlo.';
-  var box = document.getElementById('claudeModalMeta'); box.textContent = '';
-  meta.forEach(function (t) { var sp = document.createElement('span'); sp.textContent = t; box.appendChild(sp); });
-  var ta = document.getElementById('claudeJson');
-  ta.value = _claude.texto; ta.scrollTop = 0; ta.setSelectionRange(0, 0);
-  _claudeAviso('', '');
-  var modal = document.getElementById('claudeModal');
-  modal.classList.add('show');
-  document.addEventListener('keydown', _claudeTeclas);
-  setTimeout(function () { var b = document.getElementById('claudeCopiarBtn'); if (b) b.focus(); }, 30);
-  return { ok: true, nombre: _claude.nombre, bytes: _claude.texto.length };
-}
-function _claudeTeclas(ev) {
-  if (ev.key === 'Escape') { ev.preventDefault(); cerrarModalClaude(); return; }
-  if (ev.key !== 'Tab') return;
-  // Foco contenido en la ventana mientras está abierta
-  var f = [].slice.call(document.querySelectorAll('#claudeModal button, #claudeModal textarea')).filter(function (x) { return x.offsetParent !== null && !x.disabled; });
-  if (!f.length) return;
-  var i = f.indexOf(document.activeElement);
-  if (ev.shiftKey && (i <= 0)) { ev.preventDefault(); f[f.length - 1].focus(); }
-  else if (!ev.shiftKey && i === f.length - 1) { ev.preventDefault(); f[0].focus(); }
-}
-function cerrarModalClaude() {
-  var modal = document.getElementById('claudeModal'); if (!modal) return;
-  modal.classList.remove('show');
-  document.removeEventListener('keydown', _claudeTeclas);
-  try { if (_claude.origen && _claude.origen.focus) _claude.origen.focus(); } catch (e) {}
-}
-function _claudeSeleccionar() {
-  var ta = document.getElementById('claudeJson');
-  ta.focus(); ta.select(); ta.setSelectionRange(0, ta.value.length);
-  return ta;
-}
-async function copiarJsonClaude() {
-  if (!_claude.texto) return { ok: false };
-  try {
-    if (!navigator.clipboard || typeof navigator.clipboard.writeText !== 'function') throw new Error('sin Clipboard API');
-    await navigator.clipboard.writeText(_claude.texto);
-    _claudeAviso('ok', 'JSON copiado al portapapeles. Pégalo en Claude para analizar el reporte.');
-    return { ok: true, via: 'clipboard' };
-  } catch (e) {
-    // Alternativa: el contenido queda seleccionado para copiarlo manualmente
-    _claudeSeleccionar();
-    var copiado = false;
-    try { copiado = document.execCommand && document.execCommand('copy') === true; } catch (e2) { copiado = false; }
-    if (copiado) { _claudeAviso('ok', 'JSON copiado al portapapeles. Pégalo en Claude para analizar el reporte.'); return { ok: true, via: 'execCommand' }; }
-    _claudeAviso('warn', 'El portapapeles no está disponible en este entorno. El JSON quedó seleccionado: presiona Ctrl + C (⌘ + C en Mac) para copiarlo.');
-    return { ok: false, via: 'manual' };
-  }
-}
-// Capacidad de descargas del entorno de artefactos de Claude (si existe). Fuera de él, window.claude no existe.
-function _claudeDescargasArtefacto() {
-  var c = window.claude;
-  if (!c || typeof c.use !== 'function') return Promise.resolve(undefined);   // no es un artefacto: descarga normal
-  return Promise.race([
-    Promise.resolve().then(function () { return c.use('downloads'); }).catch(function () { return null; }),
-    new Promise(function (r) { setTimeout(function () { r(null); }, 4000); }),
-  ]);
-}
-async function descargarJsonClaude() {
-  if (!_claude.texto) return { ok: false };
-  var datos = _claude.texto + '\n';
-  var dl = await _claudeDescargasArtefacto();
-  if (dl === null) {
-    _claudeAviso('warn', 'Las descargas no están disponibles en este entorno. El JSON sigue visible: usa «Copiar JSON» o selecciónalo y cópialo.');
-    return { ok: false, via: 'no_disponible' };
-  }
-  if (dl) {
-    try {
-      await dl.save({ filename: _claude.nombre, data: datos });
-      _claudeAviso('ok', 'Archivo «' + _claude.nombre + '» guardado.');
-      return { ok: true, via: 'artefacto' };
-    } catch (e) {
-      _claudeAviso('warn', 'La descarga no se completó (se canceló o el entorno no la permitió). El JSON sigue visible para copiarlo.');
-      return { ok: false, via: 'artefacto_rechazada' };
-    }
-  }
-  try {
-    var url = URL.createObjectURL(new Blob([datos], { type: 'application/json;charset=utf-8' }));
-    var a = document.createElement('a');
-    a.href = url; a.download = _claude.nombre; a.rel = 'noopener'; a.style.display = 'none';
-    document.body.appendChild(a); a.click(); document.body.removeChild(a);
-    setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
-    // El navegador no confirma si la descarga se guardó: el mensaje no afirma éxito
-    _claudeAviso('info', 'Se solicitó la descarga de «' + _claude.nombre + '». Si no aparece en tus descargas, el navegador la bloqueó: usa «Copiar JSON».');
-    return { ok: true, via: 'enlace', confirmada: false };
-  } catch (e) {
-    _claudeAviso('warn', 'No se pudo iniciar la descarga en este entorno. El JSON sigue visible: usa «Copiar JSON».');
-    return { ok: false, via: 'error' };
-  }
-}
-
 // ══ CANVA CONNECT API CLIENT ══════════════════════════════════
 // ══════════════════════════════════════════════════════════════════
 // Posicion-Uptime — Exportación a Canva (PR #30)
@@ -5931,25 +5610,6 @@ async function canvaDesconectar() {
   catch (e) { showCanvaToast('No se pudo desconectar Canva: ' + e.message, 'error'); }
 }
 
-// ── Captura del reporte (excluye controles marcados con data-capture-exclude) ──
-function _canvaResumenCaptura(tabId) {
-  var d = document.createElement('div');
-  d.setAttribute('data-capture-temp', '');
-  d.style.cssText = 'padding:14px 18px;margin:0 0 14px;border-radius:12px;background:rgba(8,30,67,.85);color:#F2F6FB;font-family:Montserrat,sans-serif';
-  var hoy = TODAY.toLocaleDateString('es-MX', { year: 'numeric', month: 'long', day: 'numeric' });
-  var t = tabId === 'uptime' ? 'Reporte de Uptime Mensual' : 'Reporte de Uptime del Día';
-  var sub = 'Generado el ' + hoy;
-  if (tabId === 'uptime') {
-    var f = utFiltrosAplicadosTexto();
-    sub += ' · ' + utFiltered.length + ' de ' + utData.length + ' registros' + (f ? ' · Filtros: ' + f : ' · Sin filtros');
-  } else {
-    sub += ' · ' + lastUnits.length + ' tractocamiones analizados';
-  }
-  var h = document.createElement('div'); h.style.cssText = 'font-size:18px;font-weight:800'; h.textContent = t;
-  var s = document.createElement('div'); s.style.cssText = 'font-size:12px;color:#A6DBFF;margin-top:4px'; s.textContent = sub;
-  d.appendChild(h); d.appendChild(s);
-  return d;
-}
 function utFiltrosAplicadosTexto() {
   var out = [];
   var sel = function (id) { var e = document.getElementById(id); return e && e.value ? e.options[e.selectedIndex].text : ''; };
@@ -5959,39 +5619,84 @@ function utFiltrosAplicadosTexto() {
   var q = document.getElementById('utSearch'); if (q && q.value.trim()) out.push('Búsqueda «' + q.value.trim() + '»');
   return out.join(' · ');
 }
-async function captureReportAsImage(tabId) {
-  var el = document.getElementById(tabId === 'uptime' ? 'utDash' : 'dash');
-  if (!el || el.offsetParent === null && getComputedStyle(el).display === 'none') throw CanvaError('sin_reporte', 'No hay reporte generado. Procesa un archivo primero.');
-  var ocultos = [], expandidos = [], recortado = false;
-  var temp = _canvaResumenCaptura(tabId);
-  el.insertBefore(temp, el.firstChild);
-  el.querySelectorAll('[data-capture-exclude]').forEach(function (n) { ocultos.push([n, n.style.display]); n.style.display = 'none'; });
-  function expandir() {
-    el.querySelectorAll('.ts, .ut-scroll, .cm-scroll').forEach(function (s) {
-      expandidos.push([s, s.style.maxHeight, s.style.overflow]); s.style.maxHeight = 'none'; s.style.overflow = 'visible';
-    });
-  }
-  function contraer() { expandidos.forEach(function (x) { x[0].style.maxHeight = x[1]; x[0].style.overflow = x[2]; }); expandidos = []; }
-  var canvas;
+// ── Captura para Canva: EXCLUSIVAMENTE «GPS · Distribución» y «Cámara · Distribución» ──
+// Se capturan solo las dos tarjetas (#cc-gps y #cc-cam), cada una por separado, y se componen en un único PNG
+// a dos columnas. No se captura el dashboard ni se ocultan elementos. html2canvas copia los píxeles actuales de
+// los canvas de Chart.js en un documento clonado: las instancias y el tablero original no se modifican.
+var CANVA_GRAFICAS = [
+  { tarjeta: 'cc-gps', canvas: 'gpsDonut', subtitulo: 'gpsChartSub', titulo: 'GPS · Distribución',    instancia: function () { return gpsDonutCh; } },
+  { tarjeta: 'cc-cam', canvas: 'camDonut', subtitulo: 'camChartSub', titulo: 'Cámara · Distribución', instancia: function () { return camDonutCh; } },
+];
+var CANVA_CAPTURA = { fondo: '#081E43', margen: 40, separacion: 28, anchoMinimo: 1800 };
+function _canvaSinGraficas(tabId) {
+  return CanvaError('sin_graficas', (tabId === 'uptime' ? 'La vista Uptime Mensual no dispone' : 'Esta vista no dispone') +
+    ' de las gráficas «GPS · Distribución» y «Cámara · Distribución», que son las únicas que se exportan a Canva.' +
+    (tabId === 'uptime' ? ' Usa «Exportar a Canva» en Uptime del Día.' : ' Procesa los archivos del día y vuelve a intentarlo.'));
+}
+// Las dos tarjetas deben pertenecer a la vista que se exporta, estar visibles y tener su gráfica dibujada
+function canvaGraficasDisponibles(tabId) {
+  var vista = document.getElementById(tabId === 'uptime' ? 'utDash' : 'dash');
+  if (!vista) return false;
+  return CANVA_GRAFICAS.every(function (g) {
+    var t = document.getElementById(g.tarjeta), cv = document.getElementById(g.canvas), ch = g.instancia();
+    return !!(t && cv && ch && ch.canvas === cv && vista.contains(t) && t.contains(cv) &&
+      t.offsetParent !== null && t.offsetWidth > 0 && cv.width > 0 && cv.height > 0);
+  });
+}
+// Hay píxeles dibujados (la gráfica no está en blanco). Solo lee el canvas.
+function _canvaCanvasDibujado(cv) {
   try {
-    expandir();
-    var W = Math.max(el.scrollWidth, 320), H = Math.max(el.scrollHeight, 200);
-    var escala = Math.min(2, 7900 / H, Math.sqrt(24000000 / (W * H)));
-    if (escala < 1) { // demasiado alto para ser legible: las tablas largas quedan con su área visible
-      contraer(); recortado = true;
-      W = Math.max(el.scrollWidth, 320); H = Math.max(el.scrollHeight, 200);
-      escala = Math.min(2, 7900 / H, Math.sqrt(24000000 / (W * H)));
-    }
-    canvas = await puConTemaExportacion(function () {
-      return html2canvas(el, { backgroundColor: '#081E43', scale: Math.max(0.5, escala), useCORS: true, logging: false });
+    var d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data, n = 0;
+    for (var i = 3; i < d.length; i += 16) if (d[i] > 0 && ++n > 40) return true;
+    return false;
+  } catch (e) { return true; }
+}
+// Si Chart.js aún anima la gráfica (justo después de procesar), se espera a que termine (máx. 2 s)
+async function _canvaEsperarAnimacion(instancias) {
+  var anim = typeof Chart !== 'undefined' && Chart.animator;
+  if (!anim || typeof anim.running !== 'function') return;
+  var t0 = Date.now();
+  while (Date.now() - t0 < 2000 && instancias.some(function (ch) { try { return anim.running(ch); } catch (e) { return false; } })) await _canvaPausa(50);
+}
+// Compone las capturas en dos columnas de igual ancho, sin deformar (misma proporción) y sobre el fondo institucional
+function _canvaComponerDistribucion(capturas, escala) {
+  var m = Math.round(CANVA_CAPTURA.margen * escala), sep = Math.round(CANVA_CAPTURA.separacion * escala);
+  var col = Math.max(capturas[0].width, capturas[1].width);
+  var altos = capturas.map(function (c) { return Math.round(c.height * col / c.width); });
+  var out = document.createElement('canvas');
+  out.width = m * 2 + col * 2 + sep;
+  out.height = m * 2 + Math.max(altos[0], altos[1]);
+  var g = out.getContext('2d');
+  g.fillStyle = CANVA_CAPTURA.fondo; g.fillRect(0, 0, out.width, out.height);
+  g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+  capturas.forEach(function (c, i) { g.drawImage(c, m + i * (col + sep), m, col, altos[i]); });
+  out._puDistribucion = { margen: m, separacion: sep, columna: col, altos: altos, escala: escala };
+  return out;
+}
+async function captureCanvaDistribucion(tabId) {
+  if (!canvaGraficasDisponibles(tabId)) throw _canvaSinGraficas(tabId);
+  var tarjetas = CANVA_GRAFICAS.map(function (g) { return document.getElementById(g.tarjeta); });
+  var instancias = CANVA_GRAFICAS.map(function (g) { return g.instancia(); });
+  // Escala: nítida en Canva (≥ 2×, o la densidad de la pantalla) y dentro de los límites de tamaño de Canva
+  var anchoCss = Math.max(tarjetas[0].offsetWidth, tarjetas[1].offsetWidth);
+  var altoCss = Math.max(tarjetas[0].offsetHeight, tarjetas[1].offsetHeight);
+  var totalW = anchoCss * 2 + CANVA_CAPTURA.separacion + CANVA_CAPTURA.margen * 2;
+  var totalH = altoCss + CANVA_CAPTURA.margen * 2;
+  var escala = Math.max(2, window.devicePixelRatio || 1, CANVA_CAPTURA.anchoMinimo / totalW);
+  escala = Math.min(escala, 4, 7900 / totalW, 7900 / totalH, Math.sqrt(24000000 / (totalW * totalH)));
+  return puConTemaExportacion(async function () {
+    await _canvaEsperarAnimacion(instancias);
+    if (!canvaGraficasDisponibles(tabId)) throw _canvaSinGraficas(tabId);   // p. ej. se limpió el módulo mientras tanto
+    CANVA_GRAFICAS.forEach(function (g) {
+      if (!_canvaCanvasDibujado(document.getElementById(g.canvas)))
+        throw CanvaError('graficas_vacias', 'La gráfica «' + g.titulo + '» aún no está dibujada. Espera un momento y vuelve a intentarlo.');
     });
-  } finally {
-    contraer();
-    ocultos.forEach(function (x) { x[0].style.display = x[1]; });
-    if (temp.parentNode) temp.parentNode.removeChild(temp);
-  }
-  canvas._puRecortado = recortado;
-  return canvas;
+    var capturas = [];
+    for (var i = 0; i < tarjetas.length; i++) {
+      capturas.push(await html2canvas(tarjetas[i], { backgroundColor: null, scale: escala, useCORS: true, logging: false }));
+    }
+    return _canvaComponerDistribucion(capturas, escala);
+  });
 }
 function _canvaBlob(canvas) {
   return new Promise(function (res, rej) { canvas.toBlob(function (b) { b ? res(b) : rej(CanvaError('png', 'No se pudo preparar la imagen PNG del reporte.')); }, 'image/png'); });
@@ -6069,6 +5774,8 @@ async function exportToCanva(tabId) {
   if (!canvaConfigurado()) { _canvaAvisoSinConfigurar(); return; }
   var payload;
   try { payload = buildReportPayload(tabId); } catch (e) { showCanvaToast(e.message, 'warning'); return; }
+  // Solo se exportan las gráficas de distribución: si la vista no las tiene, se informa sin abrir Canva
+  if (!canvaGraficasDisponibles(tabId)) { showCanvaToast(_canvaSinGraficas(tabId).message, 'warning'); return; }
   // La ventana se abre en el mismo clic para que el navegador no la bloquee
   var ventana = _canva.estado === 'conectado' ? null : _canvaAbrirVentana('');
   var p = { tab: tabId, seq: _canvaSeq(tabId), cancelado: false };
@@ -6091,8 +5798,8 @@ async function exportToCanva(tabId) {
     } else if (ventana) { try { ventana.close(); } catch (e) {} ventana = null; }
     _canvaVigente(p);
     payload = buildReportPayload(tabId); // datos vigentes tras la autorización
-    showCanvaProgress('Capturando el reporte…', 30);
-    var canvas = await captureReportAsImage(tabId);
+    showCanvaProgress('Capturando las gráficas de distribución…', 30);
+    var canvas = await captureCanvaDistribucion(tabId);
     _canvaVigente(p);
     showCanvaProgress('Preparando la imagen PNG…', 40);
     var blob = await _canvaBlob(canvas);

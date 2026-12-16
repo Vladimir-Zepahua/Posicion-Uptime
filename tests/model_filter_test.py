@@ -146,8 +146,8 @@ with sync_playwright() as p:
     chk('13. Canva: payload = registros filtrados',pl['total_vehiculos']==str(sm['veh']) and pl['uptime_promedio']==f"{sm['avg']:.1f}%" and [pl['vehiculos_alto'],pl['vehiculos_medio'],pl['vehiculos_bajo']]==[str(hi),str(me),str(lo)] and pl['meses_analizados']==str(sm['meses']),pl)
     chk('13. Canva: campos del payload (previos + filtros del PR #30)',sorted(pl)==sorted(['registros_visibles','filtros_aplicados','titulo_reporte','fecha_generacion','fecha_larga','total_vehiculos','uptime_promedio','vehiculos_alto','vehiculos_medio','vehiculos_bajo','porcentaje_alto','porcentaje_medio','porcentaje_bajo','meses_analizados','tipo_reporte']),sorted(pl))
     cap=pg.evaluate("""async()=>{const s=document.getElementById('utFilterModelo');const inDash=document.getElementById('utDash').contains(s);
-       try{const c=await captureReportAsImage('uptime');return {ok:c.width>0&&c.height>0,inDash,txt:s.options[s.selectedIndex].text}}catch(e){return {err:e.message,inDash}}}""")
-    chk('13. Canva: la captura del dashboard incluye el selector con el modelo',cap.get('ok') and cap['inDash'] and cap['txt']=='Teltonika',cap)
+       try{await captureCanvaDistribucion('uptime');return {capturo:true,inDash}}catch(e){return {code:e.code,inDash,txt:s.options[s.selectedIndex].text}}}""")
+    chk('13. Canva: Mensual no tiene las gráficas de distribución; no se captura y el filtro de modelo se conserva',cap.get('code')=='sin_graficas' and cap['inDash'] and cap['txt']=='Teltonika',cap)
     # 8) otro archivo y Cambiar
     load(pg,F2); s2=state(pg)
     chk('8. archivo nuevo: catálogo reconstruido y filtros restablecidos',[o[1] for o in s2['opts']]==['Todos los modelos','Galileo','Ruptela'] and s2['sel']=='' and pg.evaluate("[utFilterMes.value,utFilterRange.value,utSearch.value]")==['','',''] and s2['count']=='Mostrando 3 de 3 registros',(s2['opts'],s2['count']))
