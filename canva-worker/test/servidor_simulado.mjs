@@ -60,6 +60,11 @@ http.createServer(async (req, res) => {
     catch (e) { res.writeHead(400); res.end(String(e.message)); return; }
     return res.end();
   }
+  if (url.pathname === '/__sim/denegar') {   // el usuario pulsa «Cancelar» en la pantalla de permisos de Canva
+    const q = new URL(url.searchParams.get('u')).searchParams;
+    const r = new URL(q.get('redirect_uri')); r.searchParams.set('error', 'access_denied'); r.searchParams.set('state', q.get('state'));
+    res.writeHead(302, { Location: r.toString() }); return res.end();
+  }
   if (url.pathname === '/__sim/espera') {   // "Canva" mientras el usuario aún no autoriza
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
     return res.end('<!doctype html><title>Canva (simulado)</title><p>Esperando al usuario…</p>');
@@ -84,6 +89,7 @@ http.createServer(async (req, res) => {
     if (b.accion === 'expirar') sim.expirarAccesos();
     if (b.accion === 'alarmas') await env.OAUTH_TX.dispararAlarmas();
     if (b.accion === 'fallaSubida') sim.fallaSubida = !!b.valor;
+    if (b.accion === 'fallaCanje') sim.fallaCanje = b.valor || null;
     if (b.accion === 'autofillPermitido') sim.autofillPermitido = !!b.valor;
     res.writeHead(200, { 'Content-Type': 'application/json' });
     return res.end('{"ok":true}');

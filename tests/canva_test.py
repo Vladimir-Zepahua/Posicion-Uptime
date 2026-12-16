@@ -73,7 +73,7 @@ with sync_playwright() as pw:
         resp=r.fetch(max_redirects=0); loc=resp.headers.get('location','')
         if not loc.startswith('https://www.canva.com/api/oauth/authorize'): return r.fulfill(response=resp)
         lista.append(loc)
-        h={'Location':(WORKER+'/__sim/espera' if esperar() else WORKER+'/__sim/autorizar?u='+urllib.parse.quote(loc,safe='')),'Cache-Control':'no-store'}
+        h={'Location':(WORKER+'/__sim/espera' if esperar() else WORKER+('/__sim/denegar' if modo['autorizar']=='denegar' else '/__sim/autorizar')+'?u='+urllib.parse.quote(loc,safe='')),'Cache-Control':'no-store'}
         if resp.headers.get('set-cookie'): h['Set-Cookie']=resp.headers['set-cookie']
         return r.fulfill(status=302,headers=h)
     def enrutar(r):
@@ -310,6 +310,29 @@ with sync_playwright() as pw:
     # ── Desconectar ──
     pg.evaluate("canvaDesconectar()"); pg.wait_for_timeout(800)
     chk('desconectar: revoca en Canva y vuelve a «Conectar con Canva»',sim('/__sim/estado')['revocados']>=1 and pg.evaluate("btnExportCanvaUt.querySelector('.canva-lbl').textContent")=='Conectar con Canva')
+
+    # ── Diagnóstico de autorización no completada (SIMULADO) ──
+    PRIVADO='DETALLE-PRIVADO-DE-CANVA'
+    def autorizacion_fallida():
+        pg.evaluate("_canva.estado='desconocido'; canvaActualizarEstado()"); pg.wait_for_timeout(400)
+        with ctx.expect_page(timeout=10000): pg.click('#btnExportCanvaUt')
+        pg.wait_for_function("!_canva.ocupado && !_canva.esperando",timeout=20000); pg.wait_for_timeout(200)
+        return toast(pg), pg.evaluate("_canva.estado")
+    sim('/__sim/control',{'accion':'fallaCanje','valor':{'status':401,'body':{'code':'invalid_client','message':PRIVADO}}})
+    t,est=autorizacion_fallida()
+    chk('diagnóstico: invalid_client muestra mensaje específico y código canje.invalid_client.401',
+        'canje.invalid_client.401' in t and 'Client ID y el Client Secret configurados en el Worker' in t and est!='conectado',t)
+    chk('diagnóstico: el mensaje no muestra datos de Canva ni parámetros OAuth',PRIVADO not in t and not re.search(r'code=|state=|tx=|binding|Bearer',t),t)
+    sim('/__sim/control',{'accion':'fallaCanje','valor':'red'})
+    t,est=autorizacion_fallida()
+    chk('diagnóstico: error de red muestra canje.red.0',"no pudo comunicarse con Canva" in t and 'canje.red.0' in t and est!='conectado',t)
+    modo['autorizar']='denegar'
+    t,est=autorizacion_fallida()
+    chk('diagnóstico: cancelar en Canva muestra «Cancelaste la autorización»','Cancelaste la autorización en Canva.' in t and est!='conectado',t)
+    modo['autorizar']='ok'
+    with ctx.expect_page(timeout=10000): pg.click('#btnExportCanvaUt')
+    r=esperar_exito(pg); cerrar_exito(pg)
+    chk('diagnóstico: tras los fallos, la siguiente autorización conecta normalmente',r['ok'] and pg.evaluate("_canva.estado")=='conectado',r)
     chk('sin errores de página',not errs,errs)
     br.close()
 

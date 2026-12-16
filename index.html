@@ -5826,6 +5826,36 @@ function canvaReintentarVentana() {
   _canva.ventana = _canvaAbrirVentana(_canva.authUrl);
   if (_canva.ventana) showCanvaProgress('Autoriza el acceso en la ventana de Canva. La exportación continuará automáticamente.', 20);
 }
+// Mensaje específico cuando la autorización no se completa. El Worker envía un código de diagnóstico
+// NO sensible «etapa.codigo.http» (p. ej. canje.invalid_client.401); solo se acepta ese formato y se
+// muestra como texto. Permite buscar en los registros del Worker la línea [canva-oauth] correspondiente.
+var CANVA_DIAG_RE = /^(autorizacion|canje|transaccion)\.([a-z][a-z0-9_]{0,39})\.(\d{1,3})$/;
+function canvaMensajeAutorizacion(d) {
+  var diag = d && typeof d.diag === 'string' && CANVA_DIAG_RE.test(d.diag) ? d.diag : '';
+  var p = diag ? CANVA_DIAG_RE.exec(diag) : null;
+  var etapa = p ? p[1] : '', codigo = p ? p[2] : '', http = p ? Number(p[3]) : 0;
+  var err = d && d.error, txt;
+  if (err === 'cancelado') return 'Cancelaste la autorización en Canva.';
+  if (err === 'canje' || etapa === 'canje') {
+    txt = codigo === 'invalid_client' || codigo === 'invalid_access_token'
+        ? 'Canva rechazó las credenciales de la integración: el Client ID y el Client Secret configurados en el Worker deben pertenecer a la misma integración de Canva.'
+      : codigo === 'unauthorized_client' ? 'La integración de Canva no tiene permitido este tipo de autorización.'
+      : codigo === 'invalid_grant' ? 'Canva rechazó el código de autorización: venció, ya se usó o la URL de retorno no coincide con la registrada en Canva.'
+      : codigo === 'invalid_scope' ? 'Los permisos solicitados no están habilitados en la integración de Canva.'
+      : codigo === 'invalid_request' ? 'Canva rechazó la solicitud para canjear el código de autorización.'
+      : codigo === 'red' ? 'El servicio de Canva del portal no pudo comunicarse con Canva.'
+      : http === 429 ? 'Canva está limitando las solicitudes. Espera un momento.'
+      : http >= 500 ? 'Canva tuvo un error temporal al completar la autorización.'
+      : 'Canva no entregó los permisos de acceso.';
+  } else if (err === 'estado' || etapa === 'transaccion') {
+    txt = 'La autorización expiró o no pudo registrarse en el servicio de Canva.';
+  } else {
+    txt = codigo === 'invalid_scope' ? 'Canva rechazó los permisos solicitados: no están habilitados en la integración.'
+      : codigo === 'unauthorized_client' ? 'La integración de Canva no está autorizada para esta solicitud.'
+      : 'Canva no completó la autorización.';
+  }
+  return txt + ' Inténtalo de nuevo.' + (diag ? ' (Código de diagnóstico: ' + diag + ')' : '');
+}
 // Espera el retorno de la ventana de autorización y completa la vinculación con la sesión actual.
 // ÚNICO canal aceptado: postMessage que cumpla A LA VEZ (a) origen del portal, (b) event.source idéntico a la
 // ventana emergente que abrió ESTA página y (c) el identificador de la transacción pendiente. No se escuchan
@@ -5853,10 +5883,7 @@ function canvaEsperarConexion() {
       if (!d || d.type !== 'pu-canva-retorno' || d.tx !== tx.tx) return; // (c) transacción pendiente
       recibido = true;
       try { ev.source.postMessage({ type: 'pu-canva-ack', tx: d.tx }, location.origin); } catch (e) {}
-      if (!d.ok) {
-        var m = d.error === 'cancelado' ? 'Cancelaste la autorización en Canva.' : 'Canva no completó la autorización. Inténtalo de nuevo.';
-        return terminar(false, CanvaError('autorizacion', m));
-      }
+      if (!d.ok) return terminar(false, CanvaError('autorizacion', canvaMensajeAutorizacion(d)));
       try {
         showCanvaProgress('Vinculando tu cuenta de Canva…', 25);
         await canvaWorkerFetch('/canva/connect/complete', { method: 'POST', json: { tx: tx.tx, binding: tx.binding, code: String(d.code || '') } });
