@@ -28,7 +28,10 @@
 (function () {
   var q = new URLSearchParams(location.hash.slice(1));
   try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}   // el código no queda en el historial
-  var msg = { type: 'pu-canva-retorno', tx: q.get('tx') || '', ok: q.get('ok') === '1', code: q.get('c') || '', error: q.get('error') || '' };
+  // Código de diagnóstico NO sensible (etapa.codigo.http, p. ej. canje.invalid_client.401). Solo se acepta este formato.
+  var diag = q.get('d') || '';
+  if (!/^(autorizacion|canje|transaccion)\.[a-z][a-z0-9_]{0,39}\.\d{1,3}$/.test(diag)) diag = '';
+  var msg = { type: 'pu-canva-retorno', tx: q.get('tx') || '', ok: q.get('ok') === '1', code: q.get('c') || '', error: q.get('error') || '', diag: diag };
   q = null;
   var t = document.getElementById('t'), m = document.getElementById('m');
   function fallo(titulo) {
@@ -46,7 +49,7 @@
     if (ev.origin !== location.origin || ev.source !== opener || !ev.data || ev.data.type !== 'pu-canva-ack' || !msg || ev.data.tx !== msg.tx) return;
     recibido = true;
     t.textContent = msg.ok ? 'Listo' : 'Autorización no completada';
-    m.textContent = 'Puedes cerrar esta ventana.';
+    m.textContent = 'Puedes cerrar esta ventana.' + (!msg.ok && diag ? ' Código de diagnóstico: ' + diag : '');
     msg = null;
     setTimeout(function () { try { window.close(); } catch (e) {} }, 300);
   });

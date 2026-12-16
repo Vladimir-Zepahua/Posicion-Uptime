@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import worker, { pkceChallenge, seal, unseal, fitDesign, buildAutofillData } from '../src/index.js';
+import worker, { pkceChallenge, seal, unseal, fitDesign, buildAutofillData, normalizarCodigoOAuth, tipoErrorCanje } from '../src/index.js';
 import { crearSimulador, envSimulado, kvMemoria, PNG_1x1, SIM } from './simulador.mjs';
 
 const ORIGIN = 'https://portal.sim';
@@ -558,4 +558,232 @@ test('configuración: sin SUPERADMIN_EMAIL el Worker no atiende solicitudes', as
   const { call } = preparar({ SUPERADMIN_EMAIL: '' });
   assert.ok((await call('/health', { token: null })).data.falta_configurar.includes('SUPERADMIN_EMAIL'));
   assert.equal((await call('/canva/status')).status, 503);
+});
+
+// ── Diagnóstico del callback OAuth (SIMULADO) ─────────────────────────────
+// Verifica el código «etapa.codigo.http» que recibe el portal y la línea [canva-oauth] del registro,
+// y que ninguno de los dos contenga datos sensibles.
+const DETALLE_PRIVADO = 'DETALLE-PRIVADO-DE-CANVA';
+
+function capturarConsola() {
+  const lineas = []; const orig = {};
+  for (const k of ['log', 'info', 'warn', 'error', 'debug']) {
+    orig[k] = console[k];
+    console[k] = (...a) => lineas.push(a.map((x) => (typeof x === 'string' ? x : (x && x.stack) || JSON.stringify(x))).join(' '));
+  }
+  return { lineas, restaurar() { Object.assign(console, orig); } };
+}
+
+// Recorre start → launch → (Canva) → callback y captura la consola solo durante el callback
+async function callbackDiag(ctx, { antes, cambiarCb } = {}) {
+  const { call, iniciar, lanzar, sim } = ctx;
+  const s = await iniciar(); const nav = {};
+  const l = await lanzar(s.data.launch_url, nav);
+  let cb = sim.autorizar(l.location);
+  if (cambiarCb) cb = cambiarCb(cb);
+  const u = new URL(cb);
+  if (antes) antes(sim);
+  const cons = capturarConsola();
+  let r;
+  try { r = await call(u.pathname + u.search, { token: null, origin: null, headers: { Cookie: nav.cookie } }); }
+  finally { cons.restaurar(); }
+  const loc = r.res.headers.get('Location') || '';
+  return { r, status: r.status, loc, frag: new URLSearchParams(loc.split('#')[1] || ''), logs: cons.lineas,
+    code: u.searchParams.get('code') || '', start: s, nav, k: new URL(s.data.launch_url).searchParams.get('k') };
+}
+
+function registros(out) {
+  return out.logs.map((t) => {
+    const m = /^\[canva-oauth\] (\{.*\})$/.exec(t);
+    assert.ok(m, 'solo se permiten líneas [canva-oauth] estructuradas; se encontró: ' + t.slice(0, 120));
+    const o = JSON.parse(m[1]);
+    assert.deepEqual(Object.keys(o).sort(), ['codigo', 'etapa', 'http', 'tipo'], 'solo etapa, tipo, http y código');
+    return o;
+  });
+}
+
+function sinFugas(ctx, out, extra = []) {
+  const { sim } = ctx;
+  const sensibles = [out.code, SIM.clientSecret, out.start.data.binding, out.start.data.tx, out.k,
+    (out.nav.cookie || '').split('=')[1], DETALLE_PRIVADO,
+    ...sim.accesos.keys(), ...sim.refresh.keys(), ...extra].filter((x) => x && String(x).length >= 4);
+  const d = out.frag.get('d') || '';
+  const texto = out.logs.join('\n');
+  for (const x of sensibles) {
+    assert.ok(!texto.includes(x), 'el registro no debe contener datos sensibles');
+    assert.ok(!d.includes(x), 'el código de diagnóstico no debe contener datos sensibles');
+  }
+  // El fragmento hacia canva-retorno.html solo lleva tx, ok, error y d (sin código de finalización si falló)
+  if (out.frag.get('ok') === '0') assert.deepEqual([...out.frag.keys()].sort(), ['d', 'error', 'ok', 'tx']);
+  // El verificador PKCE (128 caracteres) nunca aparece
+  assert.ok(!/[A-Za-z0-9_-]{96,}/.test(texto + d), 'sin cadenas con forma de verificador PKCE o token');
+}
+
+async function sigueDesconectado(ctx, out) {
+  assert.equal((await ctx.call('/canva/status')).data.connected, false);
+  // La transacción quedó anulada: repetir el callback no vuelve a canjear
+  const rep = await ctx.call('/oauth/callback?code=otro&state=' + out.start.data.tx, { token: null, origin: null, headers: { Cookie: out.nav.cookie } });
+  assert.equal(rep.status, 400);
+}
+
+test('diagnóstico: invalid_client (Client Secret incorrecto) → canje.invalid_client.401', async () => {
+  const ctx = preparar({ CANVA_CLIENT_SECRET: 'secreto-equivocado-NO-REAL' });
+  const out = await callbackDiag(ctx);
+  assert.equal(out.status, 302);
+  assert.equal(out.frag.get('ok'), '0');
+  assert.equal(out.frag.get('error'), 'canje');
+  assert.equal(out.frag.get('d'), 'canje.invalid_client.401');
+  assert.deepEqual(registros(out), [{ etapa: 'canje', tipo: 'credenciales', http: 401, codigo: 'invalid_client' }]);
+  sinFugas(ctx, out, ['secreto-equivocado-NO-REAL']);
+  await sigueDesconectado(ctx, out);
+});
+
+test('diagnóstico: invalid_grant (código inválido o vencido) → canje.invalid_grant.400', async () => {
+  const ctx = preparar();
+  const out = await callbackDiag(ctx, { cambiarCb: (cb) => { const u = new URL(cb); u.searchParams.set('code', 'codigo-vencido-0123456789'); return u.toString(); } });
+  assert.equal(out.frag.get('d'), 'canje.invalid_grant.400');
+  assert.deepEqual(registros(out), [{ etapa: 'canje', tipo: 'concesion', http: 400, codigo: 'invalid_grant' }]);
+  sinFugas(ctx, out, ['codigo-vencido-0123456789']);
+  await sigueDesconectado(ctx, out);
+});
+
+test('diagnóstico: invalid_scope → canje.invalid_scope.400 sin registrar el mensaje de Canva', async () => {
+  const ctx = preparar();
+  const out = await callbackDiag(ctx, { antes: (sim) => { sim.fallaCanje = { status: 400, body: { code: 'invalid_scope', message: DETALLE_PRIVADO } }; } });
+  assert.equal(out.frag.get('d'), 'canje.invalid_scope.400');
+  assert.deepEqual(registros(out), [{ etapa: 'canje', tipo: 'alcance', http: 400, codigo: 'invalid_scope' }]);
+  sinFugas(ctx, out);
+  await sigueDesconectado(ctx, out);
+});
+
+test('diagnóstico: unauthorized_client (formato error/error_description) → canje.unauthorized_client.400', async () => {
+  const ctx = preparar();
+  const out = await callbackDiag(ctx, { antes: (sim) => { sim.fallaCanje = { status: 400, body: { error: 'unauthorized_client', error_description: DETALLE_PRIVADO } }; } });
+  assert.equal(out.frag.get('d'), 'canje.unauthorized_client.400');
+  assert.deepEqual(registros(out), [{ etapa: 'canje', tipo: 'credenciales', http: 400, codigo: 'unauthorized_client' }]);
+  sinFugas(ctx, out);
+});
+
+test('diagnóstico: error de servidor de Canva (5xx, con o sin JSON) → tipo servidor', async () => {
+  const ctx = preparar();
+  const a = await callbackDiag(ctx, { antes: (sim) => { sim.fallaCanje = { status: 503, body: '<html>' + DETALLE_PRIVADO + '</html>' }; } });
+  assert.equal(a.frag.get('d'), 'canje.sin_codigo.503');
+  assert.deepEqual(registros(a), [{ etapa: 'canje', tipo: 'servidor', http: 503, codigo: 'sin_codigo' }]);
+  sinFugas(ctx, a);
+  const b = await callbackDiag(ctx, { antes: (sim) => { sim.fallaCanje = { status: 500, body: { error: 'server_error', error_description: DETALLE_PRIVADO } }; } });
+  assert.equal(b.frag.get('d'), 'canje.server_error.500');
+  assert.deepEqual(registros(b), [{ etapa: 'canje', tipo: 'servidor', http: 500, codigo: 'server_error' }]);
+  sinFugas(ctx, b);
+});
+
+test('diagnóstico: error de red al contactar a Canva → canje.red.0 sin registrar el error original', async () => {
+  const ctx = preparar();
+  const out = await callbackDiag(ctx, { antes: (sim) => { sim.fallaCanje = 'red'; } });
+  assert.equal(out.status, 302);
+  assert.equal(out.frag.get('error'), 'canje');
+  assert.equal(out.frag.get('d'), 'canje.red.0');
+  assert.deepEqual(registros(out), [{ etapa: 'canje', tipo: 'red', http: 0, codigo: 'red' }]);
+  assert.ok(!out.logs.join('\n').includes('simulación de red caída'), 'no se registra el mensaje del error de red');
+  sinFugas(ctx, out);
+  await sigueDesconectado(ctx, out);
+});
+
+test('diagnóstico: access_denied en Canva → cancelado, autorizacion.access_denied.0 y sin canje', async () => {
+  const ctx = preparar();
+  const out = await callbackDiag(ctx, { cambiarCb: (cb) => { const u = new URL(cb); u.searchParams.delete('code'); u.searchParams.set('error', 'access_denied'); return u.toString(); } });
+  assert.equal(out.frag.get('error'), 'cancelado');
+  assert.equal(out.frag.get('d'), 'autorizacion.access_denied.0');
+  assert.deepEqual(registros(out), [{ etapa: 'autorizacion', tipo: 'rechazo_canva', http: 0, codigo: 'access_denied' }]);
+  assert.ok(!ctx.sim.llamadas.some((x) => x.url.endsWith('/oauth/token')), 'no se intentó el canje');
+  sinFugas(ctx, out);
+  await sigueDesconectado(ctx, out);
+});
+
+test('diagnóstico: códigos manipulados o desconocidos se normalizan (sin inyectar texto)', async () => {
+  const ctx = preparar();
+  // error= en la URL de retorno: solo la lista cerrada de errores de autorización
+  const a = await callbackDiag(ctx, { cambiarCb: (cb) => { const u = new URL(cb); u.searchParams.delete('code'); u.searchParams.set('error', 'llame_al_555_' + DETALLE_PRIVADO); return u.toString(); } });
+  assert.equal(a.frag.get('error'), 'canva');
+  assert.equal(a.frag.get('d'), 'autorizacion.no_reconocido.0');
+  sinFugas(ctx, a);
+  // Respuesta de Canva con un código que no tiene forma de identificador
+  const b = await callbackDiag(ctx, { antes: (sim) => { sim.fallaCanje = { status: 400, body: { error: '<img src=x onerror=alert(1)>' } }; } });
+  assert.equal(b.frag.get('d'), 'canje.no_reconocido.400');
+  assert.deepEqual(registros(b), [{ etapa: 'canje', tipo: 'solicitud', http: 400, codigo: 'no_reconocido' }]);
+  // Respuesta 200 sin access_token
+  const c = await callbackDiag(ctx, { antes: (sim) => { sim.fallaCanje = { status: 200, body: { token_type: 'Bearer' } }; } });
+  assert.equal(c.frag.get('d'), 'canje.respuesta_sin_token.200');
+  assert.deepEqual(registros(c), [{ etapa: 'canje', tipo: 'respuesta', http: 200, codigo: 'respuesta_sin_token' }]);
+});
+
+test('diagnóstico: fallo de la transacción después del canje → error estado, transaccion.*', async () => {
+  const ctx = preparar();
+  const ns = ctx.env.OAUTH_TX; const getOrig = ns.get.bind(ns);
+  let modo = 'excepcion';
+  ns.get = (id) => {
+    const stub = getOrig(id);
+    return { fetch: async (u, init) => {
+      if (JSON.parse(init.body).op === 'autorizada') {
+        if (modo === 'excepcion') throw new Error('Durable Object no disponible ' + DETALLE_PRIVADO);
+        return new Response(JSON.stringify({ ok: false, motivo: 'fase' }), { headers: { 'Content-Type': 'application/json' } });
+      }
+      return stub.fetch(u, init);
+    } };
+  };
+  const a = await callbackDiag(ctx);
+  assert.equal(a.frag.get('error'), 'estado');
+  assert.equal(a.frag.get('d'), 'transaccion.error_interno.0');
+  assert.deepEqual(registros(a), [{ etapa: 'canje', tipo: 'ok', http: 200, codigo: 'ok' },
+    { etapa: 'transaccion', tipo: 'fallo_transaccion', http: 0, codigo: 'error_interno' }]);
+  sinFugas(ctx, a);
+  modo = 'fase';
+  const b = await callbackDiag(ctx);
+  assert.equal(b.frag.get('d'), 'transaccion.fase.0');
+  assert.equal((await ctx.call('/canva/status')).data.connected, false);
+  sinFugas(ctx, b);
+});
+
+test('diagnóstico: callback sin transacción válida registra el motivo y no regresa al portal', async () => {
+  const ctx = preparar();
+  const s = await ctx.iniciar(); const nav = {};
+  await ctx.lanzar(s.data.launch_url, nav);
+  const cons = capturarConsola();
+  let r1, r2;
+  try {
+    r1 = await ctx.call('/oauth/callback?code=codigo-de-otro-navegador-123&state=' + s.data.tx, { token: null, origin: null });
+    r2 = await ctx.call('/oauth/callback?code=x&state=inventado', { token: null, origin: null, headers: { Cookie: nav.cookie } });
+  } finally { cons.restaurar(); }
+  assert.equal(r1.status, 400); assert.equal(r2.status, 400);
+  assert.equal(r1.res.headers.get('Location'), null);
+  const o = registros({ logs: cons.lineas });
+  assert.deepEqual(o, [{ etapa: 'transaccion', tipo: 'rechazo_transaccion', http: 0, codigo: 'sin_cookie' },
+    { etapa: 'transaccion', tipo: 'rechazo_transaccion', http: 0, codigo: 'tx_invalida' }]);
+  assert.ok(!cons.lineas.join('\n').includes('codigo-de-otro-navegador-123'));
+});
+
+test('diagnóstico: autorización exitosa registra solo canje ok y no expone tokens', async () => {
+  const ctx = preparar();
+  const out = await callbackDiag(ctx);
+  assert.equal(out.frag.get('ok'), '1');
+  assert.equal(out.frag.get('d'), null, 'sin código de diagnóstico en el éxito');
+  assert.deepEqual(registros(out), [{ etapa: 'canje', tipo: 'ok', http: 200, codigo: 'ok' }]);
+  sinFugas(ctx, out, [out.frag.get('c')]);
+  const c = await ctx.completar('sb-token-ana', out.start.data.tx, out.start.data.binding, out.frag.get('c'));
+  assert.equal(c.status, 200);
+});
+
+test('diagnóstico: normalización y clasificación de códigos', () => {
+  assert.equal(normalizarCodigoOAuth('Invalid_Client'), 'invalid_client');
+  assert.equal(normalizarCodigoOAuth(''), 'sin_codigo');
+  assert.equal(normalizarCodigoOAuth(undefined), 'sin_codigo');
+  assert.equal(normalizarCodigoOAuth('a'.repeat(41)), 'no_reconocido');
+  assert.equal(normalizarCodigoOAuth('code=abc'), 'no_reconocido');
+  assert.equal(tipoErrorCanje(401, 'invalid_client'), 'credenciales');
+  assert.equal(tipoErrorCanje(400, 'unauthorized_client'), 'credenciales');
+  assert.equal(tipoErrorCanje(400, 'invalid_grant'), 'concesion');
+  assert.equal(tipoErrorCanje(400, 'invalid_scope'), 'alcance');
+  assert.equal(tipoErrorCanje(502, 'sin_codigo'), 'servidor');
+  assert.equal(tipoErrorCanje(429, 'too_many_requests'), 'limite');
+  assert.equal(tipoErrorCanje(0, 'red'), 'red');
+  assert.equal(tipoErrorCanje(400, 'invalid_request'), 'solicitud');
 });

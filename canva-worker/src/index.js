@@ -233,19 +233,69 @@ async function requireUser(req, c) {
 // ── Llamadas a Canva ──────────────────────────────────────────────────────
 function basicAuth(c) { return 'Basic ' + btoa(c.clientId + ':' + c.clientSecret); }
 
+// ── Diagnóstico OAuth (sin datos sensibles) ───────────────────────────────
+// Solo se registran y transmiten: etapa, tipo, estado HTTP y un código de error NORMALIZADO.
+// Nunca: authorization code, Client Secret, tokens, verificador PKCE, cookies, binding ni state.
+// De la respuesta de Canva solo se lee el identificador `error`/`code`; jamás `message` ni
+// `error_description` (texto libre), ni la respuesta completa.
+const CODIGO_OAUTH_RE = /^[a-z][a-z0-9_]{0,39}$/;
+// Errores que el endpoint /oauth/authorize puede devolver en la URL de retorno (RFC 6749 §4.1.2.1).
+// Ese parámetro llega en la URL, así que se acepta solo esta lista cerrada.
+const ERRORES_AUTORIZACION = ['access_denied', 'invalid_request', 'unauthorized_client', 'unsupported_response_type',
+  'invalid_scope', 'server_error', 'temporarily_unavailable'];
+export function normalizarCodigoOAuth(v) {
+  const s = String(v == null ? '' : v).trim().toLowerCase();
+  if (!s) return 'sin_codigo';
+  return CODIGO_OAUTH_RE.test(s) ? s : 'no_reconocido';
+}
+function codigoAutorizacion(v) {
+  const s = normalizarCodigoOAuth(v);
+  return ERRORES_AUTORIZACION.includes(s) ? s : 'no_reconocido';
+}
+// Clasifica el fallo del canje del código (o del refresco) por tokens
+export function tipoErrorCanje(http, codigo) {
+  if (codigo === 'red') return 'red';
+  if (http === 429) return 'limite';
+  if (http >= 500) return 'servidor';
+  if (codigo === 'respuesta_sin_token') return 'respuesta';
+  if (codigo === 'invalid_client' || codigo === 'unauthorized_client' || codigo === 'invalid_access_token' || http === 401) return 'credenciales';
+  if (codigo === 'invalid_grant') return 'concesion';
+  if (codigo === 'invalid_scope') return 'alcance';
+  return 'solicitud';
+}
+// Código que viaja al portal: «etapa.codigo.http» (p. ej. canje.invalid_client.401)
+function diagCodigo(etapa, codigo, http) { return etapa + '.' + codigo + '.' + (Number(http) || 0); }
+function registrarOAuth(etapa, tipo, http, codigo) {
+  const linea = '[canva-oauth] ' + JSON.stringify({ etapa, tipo, http: Number(http) || 0, codigo });
+  if (tipo === 'ok') console.log(linea); else console.warn(linea);
+}
+
 async function canvaToken(c, params) {
-  const r = await fetch(CANVA_API + '/oauth/token', {
-    method: 'POST',
-    headers: { Authorization: basicAuth(c), 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams(params).toString(),
-  });
+  let r;
+  try {
+    r = await fetch(CANVA_API + '/oauth/token', {
+      method: 'POST',
+      headers: { Authorization: basicAuth(c), 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams(params).toString(),
+    });
+  } catch (e) {
+    throw errorToken(0, 'red');      // sin respuesta de Canva (DNS, TLS, conexión): no se registra el error original
+  }
   const data = await r.json().catch(() => ({}));
-  if (!r.ok || !data.access_token) {
-    const code = data.error || data.code || ('http_' + r.status);
-    throw new HttpError(r.status === 429 ? 429 : (r.status >= 500 ? 502 : 400), 'canva_token_' + code,
-      r.status === 429 ? 'Canva está limitando las solicitudes. Intenta de nuevo en un momento.' : 'Canva rechazó la autorización (' + code + ').');
+  if (!r.ok || !data || !data.access_token) {
+    throw errorToken(r.status, r.ok ? 'respuesta_sin_token' : normalizarCodigoOAuth(data && (data.error || data.code)));
   }
   return data;
+}
+function errorToken(http, codigo) {
+  const tipo = tipoErrorCanje(http, codigo);
+  // Mismo estado HTTP que antes para los rechazos (400), de modo que el refresco conserva su comportamiento
+  const status = http === 429 ? 429 : (http >= 500 || tipo === 'red') ? 502 : 400;
+  const e = new HttpError(status, 'canva_token_' + codigo,
+    http === 429 ? 'Canva está limitando las solicitudes. Intenta de nuevo en un momento.'
+      : tipo === 'red' ? 'No se pudo contactar a Canva.' : 'Canva rechazó la autorización (' + codigo + ').');
+  e.diag = { etapa: 'canje', tipo, http: Number(http) || 0, codigo };
+  return e;
 }
 
 async function loadTokens(c, uid) {
@@ -524,29 +574,61 @@ async function route(req, c, url) {
     const tx = url.searchParams.get('state') || '';
     const borrar = { 'Set-Cookie': cookieNavegador(url, '', 0) };
     const nav = leerCookie(req, COOKIE_NAVEGADOR);
-    const r = await txOp(c, tx, { op: 'callback', browserHash: await hashB64(nav) });
+    let r;
+    try { r = await txOp(c, tx, { op: 'callback', browserHash: await hashB64(nav) }); }
+    catch (e) {
+      registrarOAuth('transaccion', 'fallo_transaccion', 0, 'transaccion_no_disponible');
+      return paginaError('No se pudo validar la solicitud de autorización. Cierra esta ventana e inténtalo de nuevo.', 503, borrar);
+    }
     if (!r.ok) {
+      // La solicitud no pertenece a una transacción válida de este navegador: no se regresa al portal
+      registrarOAuth('transaccion', 'rechazo_transaccion', 0, !nav ? 'sin_cookie' : normalizarCodigoOAuth(r.motivo));
       const msg = r.motivo === 'otro_navegador' || !nav
         ? 'Esta autorización no se inició en este navegador. Por seguridad no se vinculó ninguna cuenta de Canva.'
         : r.motivo === 'ya_usada' ? 'Esta autorización ya se procesó.' : 'La solicitud de autorización no es válida o expiró.';
       return paginaError(msg, 400, borrar);
     }
     const volver = (frag) => new Response(null, { status: 302, headers: Object.assign({ Location: c.returnUrl + '#' + new URLSearchParams(frag).toString(), 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' }, borrar) });
+    const fallarTx = async () => { try { await txOp(c, tx, { op: 'fallar' }); } catch (e) { /* la alarma la descarta al expirar */ } };
     const err = url.searchParams.get('error');
     const code = url.searchParams.get('code');
-    if (err || !code) { await txOp(c, tx, { op: 'fallar' }); return volver({ tx, ok: '0', error: err === 'access_denied' ? 'cancelado' : 'canva' }); }
+    // (1) Rechazo de Canva en la pantalla de permisos (o retorno sin código)
+    if (err || !code) {
+      const codigo = err ? codigoAutorizacion(err) : 'sin_codigo';
+      registrarOAuth('autorizacion', 'rechazo_canva', 0, codigo);
+      await fallarTx();
+      return volver({ tx, ok: '0', error: codigo === 'access_denied' ? 'cancelado' : 'canva', d: diagCodigo('autorizacion', codigo, 0) });
+    }
+    // (2) Intercambio del código por tokens
     let data;
     try {
       data = await canvaToken(c, { grant_type: 'authorization_code', code, code_verifier: r.verifier, redirect_uri: c.redirectUri });
-    } catch (e) { await txOp(c, tx, { op: 'fallar' }); return volver({ tx, ok: '0', error: 'canje' }); }
+    } catch (e) {
+      const dg = (e && e.diag) || { etapa: 'canje', tipo: 'interno', http: 0, codigo: 'error_interno' };
+      registrarOAuth(dg.etapa, dg.tipo, dg.http, dg.codigo);
+      await fallarTx();
+      return volver({ tx, ok: '0', error: 'canje', d: diagCodigo(dg.etapa, dg.codigo, dg.http) });
+    }
+    registrarOAuth('canje', 'ok', 200, 'ok');
+    // (3) Registro de los tokens pendientes en la transacción
     const completion = randomB64url(32);
     const uidTx = r.uid;
-    const sellados = await seal(c.encKey, {
-      access_token: data.access_token, refresh_token: data.refresh_token,
-      expires_at: Date.now() + (Number(data.expires_in) || 3600) * 1000, scope: data.scope || '', connected_at: Date.now(),
-    }, 'pend|' + uidTx);
-    const a = await txOp(c, tx, { op: 'autorizada', tokensSellados: sellados, completionHash: await hashB64(completion) });
-    if (!a.ok) return volver({ tx, ok: '0', error: 'estado' });
+    let a;
+    try {
+      const sellados = await seal(c.encKey, {
+        access_token: data.access_token, refresh_token: data.refresh_token,
+        expires_at: Date.now() + (Number(data.expires_in) || 3600) * 1000, scope: data.scope || '', connected_at: Date.now(),
+      }, 'pend|' + uidTx);
+      a = await txOp(c, tx, { op: 'autorizada', tokensSellados: sellados, completionHash: await hashB64(completion) });
+    } catch (e) {
+      a = { ok: false, motivo: 'error_interno' };
+      await fallarTx();
+    }
+    if (!a.ok) {
+      const motivo = normalizarCodigoOAuth(a.motivo);
+      registrarOAuth('transaccion', 'fallo_transaccion', 0, motivo);
+      return volver({ tx, ok: '0', error: 'estado', d: diagCodigo('transaccion', motivo, 0) });
+    }
     // El código de finalización viaja en el fragmento (#): no llega a ningún servidor
     return volver({ tx, ok: '1', c: completion });
   }

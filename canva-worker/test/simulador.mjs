@@ -35,6 +35,8 @@ export function crearSimulador(opts = {}) {
     dataset: opts.dataset || { 'Titulo': { type: 'text' }, 'Total unidades': { type: 'text' }, 'Grafica': { type: 'image' } },
     autofillPermitido: opts.autofillPermitido !== false,
     fallaSubida: false,
+    // Fallo forzado del siguiente POST /oauth/token: { status, body } (respuesta de Canva) o 'red' (sin respuesta)
+    fallaCanje: null,
     n: 0,
   };
   const id = (p) => p + (++st.n).toString(36).toUpperCase().padStart(6, '0');
@@ -85,6 +87,13 @@ export function crearSimulador(opts = {}) {
     if (url.origin !== 'https://api.canva.com') return resp(599, { error: 'host no simulado ' + url.origin });
     const path = url.pathname.replace('/rest/v1', '');
 
+    if (path === '/oauth/token' && st.fallaCanje) {
+      const f = st.fallaCanje; st.fallaCanje = null;
+      if (f === 'red') throw new TypeError('fetch failed: simulación de red caída');
+      return typeof f.body === 'string'
+        ? new Response(f.body, { status: f.status, headers: { 'Content-Type': 'text/html' } })
+        : resp(f.status, f.body);
+    }
     if (path === '/oauth/token' || path === '/oauth/revoke') {
       const basic = 'Basic ' + Buffer.from(SIM.clientId + ':' + SIM.clientSecret).toString('base64');
       if (h.get('Authorization') !== basic) return resp(401, { error: 'invalid_client' });
