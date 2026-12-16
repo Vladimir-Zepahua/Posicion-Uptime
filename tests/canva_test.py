@@ -44,12 +44,10 @@ def esperar_exito(pg,t=30000):
     pg.wait_for_function("document.getElementById('canvaSuccessModal').classList.contains('show') || !_canva.ocupado",timeout=t)
     return pg.evaluate("({ok:document.getElementById('canvaSuccessModal').classList.contains('show'),href:document.getElementById('canvaDesignLink').href,nota:document.getElementById('canvaSuccessNota').textContent,toast:document.getElementById('toastTxt').textContent})")
 def cerrar_exito(pg): pg.evaluate("document.getElementById('canvaSuccessModal').classList.remove('show')")
+# Registra cada elemento que se captura con html2canvas (solo deben ser las dos tarjetas de distribución)
 SPY="""()=>{ if(window.__spy) return; window.__spy=[]; const o=window.html2canvas; window.html2canvas=function(el,opt){
-  const ex=[...el.querySelectorAll('[data-capture-exclude]')]; const cap=el.querySelector('[data-capture-temp]');
-  window.__spy.push({ocultos:ex.length>0&&ex.every(n=>getComputedStyle(n).display==='none'), n:ex.length, titulo:cap?cap.textContent:'', escala:opt.scale, fondo:opt.backgroundColor,
-     tema:document.documentElement.getAttribute('data-theme'), botonesVisibles:[...el.querySelectorAll('button')].filter(b=>b.offsetParent!==null&&/Exportar|Conectar|Limpiar/.test(b.textContent)).length});
+  window.__spy.push({id:el.id, texto:el.textContent.replace(/\\s+/g,' ').trim(), escala:opt.scale, tema:document.documentElement.getAttribute('data-theme')});
   return o(el,opt); } }"""
-ESTADO_CAPTURA="""()=>({restaurados:[...document.querySelectorAll('[data-capture-exclude]')].every(n=>n.style.display!=='none'), temp:document.querySelectorAll('[data-capture-temp]').length})"""
 SECRETOS="""()=>{const s=[]; for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i); s.push(k+'='+localStorage.getItem(k));}
   for(let i=0;i<sessionStorage.length;i++){const k=sessionStorage.key(i); s.push(k+'='+sessionStorage.getItem(k));}
   return {storage:s.join('|'), estado:JSON.stringify(Object.assign({},_canva,{ventana:null}))}}"""
@@ -110,9 +108,10 @@ with sync_playwright() as pw:
     d=st['disenos'][0]
     chk('diseño: tipo personalizado dentro de límites de Canva y título del reporte',d['design_type']['type']=='custom' and d['design_type']['width']<=8000 and d['design_type']['height']<=8000 and d['design_type']['width']*d['design_type']['height']<=25000000 and d['title'].startswith('Uptime del Día'),d)
     spy=pg.evaluate("window.__spy")
-    chk('captura: controles excluidos (data-capture-exclude) y encabezado del reporte',spy and spy[0]['ocultos'] and spy[0]['n']>=2 and spy[0]['botonesVisibles']==0 and 'Uptime del Día' in spy[0]['titulo'] and '30 tractocamiones' in spy[0]['titulo'],spy)
-    chk('captura: escala legible y fondo institucional',spy[0]['escala']>=1 and spy[0]['fondo']=='#081E43',spy)
-    chk('captura: controles restaurados y elementos temporales retirados',pg.evaluate(ESTADO_CAPTURA)=={'restaurados':True,'temp':0},pg.evaluate(ESTADO_CAPTURA))
+    chk('captura: la imagen subida se compone EXCLUSIVAMENTE de #cc-gps y #cc-cam',spy and [x['id'] for x in spy]==['cc-gps','cc-cam'],spy)
+    chk('captura: títulos y subtítulos dinámicos de las dos gráficas',spy[0]['texto'].startswith('GPS · Distribución 30 equipos GPS') and spy[1]['texto'].startswith('Cámara · Distribución 30 equipos Cámara'),[x['texto'] for x in spy])
+    chk('captura: escala nítida y tema de referencia',all(x['escala']>=2 and x['tema']=='dark' for x in spy),spy)
+    chk('diseño: dimensiones = PNG compuesto de dos columnas (más ancho que alto)',d['design_type']['width']>d['design_type']['height']*2,d['design_type'])
     chk('nota: se informa que el diseño es una imagen','imagen' in r['nota'],r['nota'])
     sec=pg.evaluate(SECRETOS); vivos=re.findall(r'(?:acc|ref)[0-9A-Z]{6}','|'.join(st['llamadas']))
     chk('ningún token de Canva en localStorage/sessionStorage ni en el estado del navegador',not re.search(r'(acc|ref)[0-9A-Z]{6}',sec['storage']+sec['estado']) and 'canva_access_token' not in sec['storage'],sec)
@@ -143,63 +142,72 @@ with sync_playwright() as pw:
     pg.set_input_files('#utFileInput',UT); pg.wait_for_timeout(2500)
     pg.select_option('#utFilterMes','2026-10'); pg.wait_for_timeout(400)
     pg.evaluate("window.__spy=null"); pg.evaluate(SPY)
-    pg.click('#btnExportCanvaUt'); r=esperar_exito(pg); cerrar_exito(pg)
-    spy=pg.evaluate("window.__spy")
-    chk('Mensual: diseño creado con filtros activos',r['ok'] and spy and 'Filtros: Mes' in spy[0]['titulo'] and '3 de 6 registros' in spy[0]['titulo'] if spy else False,spy)
-    chk('Mensual: captura sin filtros ni barra de acciones',spy[0]['ocultos'] and spy[0]['botonesVisibles']==0,spy)
-    d=sim('/__sim/estado')['disenos'][-1]
-    chk('Mensual: título del diseño',d['title'].startswith('Uptime Mensual'),d)
+    st0=sim('/__sim/estado'); n_pag=len(ctx.pages)
+    pg.click('#btnExportCanvaUt'); pg.wait_for_timeout(800); st1=sim('/__sim/estado')
+    chk('Mensual: sin las gráficas de distribución se informa claramente y no se exporta',
+        'no dispone de las gráficas «GPS · Distribución» y «Cámara · Distribución»' in toast(pg) and not pg.evaluate("_canva.ocupado"),toast(pg))
+    chk('Mensual: no captura el dashboard, no sube imagen ni crea diseño, sin ventanas',
+        not pg.evaluate("window.__spy") and len(st1['subidas'])==len(st0['subidas']) and len(st1['disenos'])==len(st0['disenos']) and len(st1['llamadas'])==len(st0['llamadas']) and len(ctx.pages)==n_pag,
+        (pg.evaluate("window.__spy"),len(st1['llamadas'])-len(st0['llamadas'])))
+    # El resto de los flujos se prueba desde Uptime del Día (la vista con las dos gráficas)
+    def cargar_dia():
+        pg.evaluate("homeReturn ? homeReturn() : 0"); pg.wait_for_timeout(300); pg.evaluate("homeOpenModule('pos')"); pg.wait_for_timeout(500)
+        pg.set_input_files('#fileInputUnidades',DU); pg.wait_for_timeout(700); pg.set_input_files('#fileInputPosiciones',DP); pg.wait_for_timeout(700)
+        pg.evaluate("openModalDoble()"); pg.wait_for_timeout(900)
+        if pg.evaluate("modalBg.classList.contains('show')"):
+            pg.evaluate("()=>{sEco.value='# Economico';sGps.value='GPS Módem';sCam.value='DriverCoach';btnGo.click()}")
+        pg.wait_for_timeout(1500)
+    cargar_dia()
 
     # ── Limpiar el módulo mientras Canva procesa: nada se presenta como éxito y la conexión se conserva ──
     INTERCEPTA="""(ruta)=>{ if(!window.__fetchOrig) window.__fetchOrig=window.fetch; const of=window.__fetchOrig; let hecho=false;
-      window.fetch=async function(u,o){ const r=await of(u,o); if(!hecho && String(u).includes(ruta)){ hecho=true; resetUptimeMensual(); } return r; } }"""
+      window.fetch=async function(u,o){ const r=await of(u,o); if(!hecho && String(u).includes(ruta)){ hecho=true; resetUptimeDia(); } return r; } }"""
     RESTAURA="()=>{ if(window.__fetchOrig) window.fetch=window.__fetchOrig; }"
-    def recargar_ut():
-        pg.set_input_files('#utFileInput',UT); pg.wait_for_timeout(2500)
+    def recargar_ut():   # recarga el reporte de Uptime del Día (la vista que se exporta a Canva)
+        cargar_dia()
     # a) durante el procesamiento de la imagen
     n_dis=len(sim('/__sim/estado')['disenos'])
-    pg.evaluate(INTERCEPTA,'/canva/assets/jobs/'); pg.click('#btnExportCanvaUt'); r=esperar_exito(pg); pg.evaluate(RESTAURA)
+    pg.evaluate(INTERCEPTA,'/canva/assets/jobs/'); pg.click('#btnExportCanvaPos'); r=esperar_exito(pg); pg.evaluate(RESTAURA)
     chk('limpiar durante el procesamiento de la imagen: sin diseño ni mensaje de éxito',not r['ok'] and 'cancel' in r['toast'].lower() and len(sim('/__sim/estado')['disenos'])==n_dis,r)
     chk('la cancelación conserva la conexión con Canva',pg.evaluate("_canva.estado")=='conectado' and sim('/__sim/estado')['revocados']==0)
     # b) mientras Canva crea el diseño (respuesta final llega después de limpiar)
     recargar_ut(); n_aut=len(autorizaciones)
-    pg.evaluate(INTERCEPTA,'/canva/designs'); pg.click('#btnExportCanvaUt'); r=esperar_exito(pg); pg.evaluate(RESTAURA)
+    pg.evaluate(INTERCEPTA,'/canva/designs'); pg.click('#btnExportCanvaPos'); r=esperar_exito(pg); pg.evaluate(RESTAURA)
     chk('limpiar mientras se crea el diseño: no se presenta como exitoso y se explica',not r['ok'] and 'datos anteriores' in r['toast'],r)
     chk('tras cancelar: conexión intacta, sin nueva autorización y botones liberados',pg.evaluate("_canva.estado==='conectado' && !_canva.ocupado && !_canva.pendiente") and len(autorizaciones)==n_aut)
-    recargar_ut(); pg.click('#btnExportCanvaUt'); r=esperar_exito(pg); cerrar_exito(pg)
-    pg.select_option('#utFilterMes','2026-10'); pg.wait_for_timeout(400)   # filtro para la prueba de plantilla
+    recargar_ut(); pg.click('#btnExportCanvaPos'); r=esperar_exito(pg); cerrar_exito(pg)
     chk('siguiente exportación tras una cancelación funciona sin reconectar',r['ok'] and len(autorizaciones)==n_aut,r)
 
     # ── Plantilla de marca (dataset real del simulador, mapa explícito) ──
-    mapa={'Titulo':'titulo_reporte','Total unidades':'total_vehiculos','Grafica':'@captura','Campo que no existe':'uptime_promedio'}
+    mapa={'Titulo':'titulo_reporte','Total unidades':'total_tractocamiones','Grafica':'@captura','Campo que no existe':'pct_gps'}
     sim('/__sim/control',{'accion':'reiniciar','env':{'CANVA_BRAND_TEMPLATE_ID':'EAFsimTemplate','CANVA_TEMPLATE_FIELD_MAP':json.dumps(mapa)}})
     pg.evaluate("_canva.estado='desconocido'"); n_aut=len(autorizaciones)
-    with ctx.expect_page(timeout=10000): pg.click('#btnExportCanvaUt')
+    with ctx.expect_page(timeout=10000): pg.click('#btnExportCanvaPos')
     r=esperar_exito(pg); cerrar_exito(pg); st=sim('/__sim/estado')
     q=urllib.parse.parse_qs(urllib.parse.urlparse(autorizaciones[-1]).query)
     chk('plantilla: se solicitan permisos de plantilla',len(autorizaciones)==n_aut+1 and 'brandtemplate:content:read' in q['scope'][0],q.get('scope'))
     af=st['autofills'][0] if st['autofills'] else {}
     chk('plantilla: autollenado solo con campos reales del dataset',r['ok'] and set(af.get('data',{}).keys())=={'Titulo','Total unidades','Grafica'},af)
-    chk('plantilla: valores del reporte filtrado (octubre: 3 vehículos)',af.get('data',{}).get('Total unidades')=={'type':'text','text':'3'},af.get('data'))
+    chk('plantilla: valores del reporte vigente (30 tractocamiones)',af.get('data',{}).get('Total unidades')=={'type':'text','text':'30'},af.get('data'))
     chk('plantilla: aviso de campos del mapa inexistentes',"Campo que no existe" in r['nota'],r['nota'])
     sim('/__sim/control',{'accion':'autofillPermitido','valor':False})
-    pg.click('#btnExportCanvaUt'); r=esperar_exito(pg); cerrar_exito(pg)
+    pg.click('#btnExportCanvaPos'); r=esperar_exito(pg); cerrar_exito(pg)
     chk('plantilla en plan no compatible: no bloquea, crea diseño básico y lo explica',r['ok'] and 'No se pudo usar la plantilla' in r['nota'],r)
 
     # ── Ventana cerrada sin autorizar ──
     sim('/__sim/control',{'accion':'reiniciar'}); pg.evaluate("_canva.estado='desconocido'"); modo['autorizar']='esperar'
-    with ctx.expect_page(timeout=10000) as pop: pg.click('#btnExportCanvaUt')
+    with ctx.expect_page(timeout=10000) as pop: pg.click('#btnExportCanvaPos')
     pop.value.wait_for_url('**/__sim/espera',timeout=10000); pop.value.close()
     pg.wait_for_function("!_canva.ocupado",timeout=15000)
     chk('ventana perdida: falla de forma segura, pide reintentar y no queda conectado ni bloqueado',('vuelve a intentarlo' in toast(pg).lower()) and pg.evaluate("_canva.estado")!='conectado' and len(sim('/__sim/estado')['disenos'])==0,toast(pg))
     # Cancelar mientras se espera la autorización
-    with ctx.expect_page(timeout=10000) as pop: pg.click('#btnExportCanvaUt')
+    with ctx.expect_page(timeout=10000) as pop: pg.click('#btnExportCanvaPos')
     pop.value.wait_for_url('**/__sim/espera',timeout=10000)
     pg.click('#canvaCancelarBtn'); pg.wait_for_function("!_canva.ocupado",timeout=15000)
     chk('cancelar conexión: se informa, cierra la ventana y no se crea diseño',('cancel' in toast(pg).lower()) and pop.value.is_closed() and len(sim('/__sim/estado')['disenos'])==0,toast(pg))
     # ── Limpiar el módulo durante la autorización cancela la exportación pendiente ──
-    with ctx.expect_page(timeout=10000) as pop: pg.click('#btnExportCanvaUt')
-    p2=pop.value; p2.wait_for_url('**/__sim/espera',timeout=10000); pg.evaluate("resetUptimeMensual()")
+    with ctx.expect_page(timeout=10000) as pop: pg.click('#btnExportCanvaPos')
+    p2=pop.value; p2.wait_for_url('**/__sim/espera',timeout=10000); pg.evaluate("resetUptimeDia()")
     try: p2.goto(WORKER+'/__sim/autorizar?u='+urllib.parse.quote(autorizaciones[-1],safe=''))
     except Exception: pass   # la ventana se cierra sola al terminar la autorización
     pg.wait_for_function("!_canva.ocupado",timeout=15000)
@@ -208,7 +216,7 @@ with sync_playwright() as pw:
     # ── El portal solo acepta el retorno de SU ventana emergente y de SU transacción ──
     recargar_ut()
     modo['autorizar']='esperar'; pg.evaluate("canvaDesconectar()"); pg.wait_for_timeout(600)
-    with ctx.expect_page(timeout=10000) as pop: pg.click('#btnExportCanvaUt')
+    with ctx.expect_page(timeout=10000) as pop: pg.click('#btnExportCanvaPos')
     p3=pop.value; p3.wait_for_url('**/__sim/espera',timeout=10000); pg.wait_for_timeout(300)
     txActual=pg.evaluate("_canva.tx && _canva.tx.tx")
     llamadas_antes=len(sim('/__sim/estado')['llamadas'])
@@ -229,7 +237,7 @@ with sync_playwright() as pw:
     # ── Mismo perfil de navegador: A tiene abierta su plataforma; B abre la URL compartida en OTRA pestaña ──
     pg.evaluate("canvaDesconectar()"); pg.wait_for_timeout(600); modo['autorizar']='esperar'
     pg.evaluate("()=>{ window.__completes=0; if(!window.__fetch0) window.__fetch0=window.fetch; const of=window.__fetch0; window.fetch=function(u,o){ if(String(u).includes('/canva/connect/complete')) window.__completes++; return of(u,o); }; }")
-    with ctx.expect_page(timeout=10000) as pop: pg.click('#btnExportCanvaUt')
+    with ctx.expect_page(timeout=10000) as pop: pg.click('#btnExportCanvaPos')
     p4=pop.value; p4.wait_for_url('**/__sim/espera',timeout=10000)
     txA=pg.evaluate("_canva.tx && _canva.tx.tx"); urlCanva=autorizaciones[-1]
     ll0=len(sim('/__sim/estado')['llamadas'])
@@ -256,7 +264,7 @@ with sync_playwright() as pw:
     chk('mismo perfil: los permisos pendientes de B se revocan al anular la transacción',sim('/__sim/estado')['revocados']>=1)
     # La autorización desde la ventana emergente original sí funciona
     modo['autorizar']='ok'
-    with ctx.expect_page(timeout=10000): pg.click('#btnExportCanvaUt')
+    with ctx.expect_page(timeout=10000): pg.click('#btnExportCanvaPos')
     r=esperar_exito(pg); cerrar_exito(pg)
     chk('mismo perfil: desde la ventana emergente original la conexión se completa y exporta',r['ok'] and pg.evaluate("_canva.estado")=='conectado' and pg.evaluate("window.__completes")==1,(r,pg.evaluate("window.__completes")))
     pg.evaluate("()=>{ if(window.__fetch0) window.fetch=window.__fetch0; }")
@@ -303,7 +311,7 @@ with sync_playwright() as pw:
     chk('dos usuarios: A sigue sin conexión',not pg.evaluate("canvaWorkerFetch('/canva/status')")['connected'])
     pa.close(); ctxB.close(); modo['autorizar']='ok'
     pg.evaluate("_canva.estado='desconocido'; canvaActualizarEstado()"); pg.wait_for_timeout(500)
-    with ctx.expect_page(timeout=10000): pg.click('#btnExportCanvaUt')
+    with ctx.expect_page(timeout=10000): pg.click('#btnExportCanvaPos')
     r=esperar_exito(pg); cerrar_exito(pg)
     chk('tras los intentos: A conecta su propia cuenta normalmente',r['ok'] and pg.evaluate("_canva.estado")=='conectado',r)
 
@@ -315,7 +323,7 @@ with sync_playwright() as pw:
     PRIVADO='DETALLE-PRIVADO-DE-CANVA'
     def autorizacion_fallida():
         pg.evaluate("_canva.estado='desconocido'; canvaActualizarEstado()"); pg.wait_for_timeout(400)
-        with ctx.expect_page(timeout=10000): pg.click('#btnExportCanvaUt')
+        with ctx.expect_page(timeout=10000): pg.click('#btnExportCanvaPos')
         pg.wait_for_function("!_canva.ocupado && !_canva.esperando",timeout=20000); pg.wait_for_timeout(200)
         return toast(pg), pg.evaluate("_canva.estado")
     sim('/__sim/control',{'accion':'fallaCanje','valor':{'status':401,'body':{'code':'invalid_client','message':PRIVADO}}})
@@ -330,7 +338,7 @@ with sync_playwright() as pw:
     t,est=autorizacion_fallida()
     chk('diagnóstico: cancelar en Canva muestra «Cancelaste la autorización»','Cancelaste la autorización en Canva.' in t and est!='conectado',t)
     modo['autorizar']='ok'
-    with ctx.expect_page(timeout=10000): pg.click('#btnExportCanvaUt')
+    with ctx.expect_page(timeout=10000): pg.click('#btnExportCanvaPos')
     r=esperar_exito(pg); cerrar_exito(pg)
     chk('diagnóstico: tras los fallos, la siguiente autorización conecta normalmente',r['ok'] and pg.evaluate("_canva.estado")=='conectado',r)
     chk('sin errores de página',not errs,errs)

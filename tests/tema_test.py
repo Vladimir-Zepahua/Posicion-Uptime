@@ -262,7 +262,7 @@ with sync_playwright() as p:
     chk('gráficas: los colores de los datos no cambian con el tema', ds == ds2)
     r = pg.evaluate("""async()=>{const t0=puTema.actual();let dentro=null;await puConTemaExportacion(async()=>{dentro=document.documentElement.getAttribute('data-theme')});return [t0,dentro,puTema.actual()]}""")
     chk('captura para Canva: siempre con el tema de referencia (oscuro) y se restaura el tema elegido', r == ['light', 'dark', 'light'], r)
-    fn = pg.evaluate("captureReportAsImage.toString()")
+    fn = pg.evaluate("captureCanvaDistribucion.toString()")
     chk('captura para Canva: html2canvas se ejecuta dentro de puConTemaExportacion', 'puConTemaExportacion' in fn and 'html2canvas' in fn)
     pdf = pg.evaluate("[triggerPosPdf,triggerUtPdf].map(f=>f.toString()).join('')")
     chk('PDF (Uptime del Día y Mensual): se dibujan con colores propios del reporte, sin leer el tema de la interfaz',

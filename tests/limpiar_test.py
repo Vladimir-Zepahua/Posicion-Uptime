@@ -148,7 +148,7 @@ with sync_playwright() as pw:
       return {primero:kids[0]&&kids[0].id, ids, antesFiltros:!!(bar.compareDocumentPosition(f)&Node.DOCUMENT_POSITION_FOLLOWING), antesKpis:!!(bar.compareDocumentPosition(k)&Node.DOCUMENT_POSITION_FOLLOWING),
         top:bar.getBoundingClientRect().top<f.getBoundingClientRect().top, flex:getComputedStyle(bar).display}}""")
     chk('Mensual: barra de exportación al inicio del reporte (antes de filtros, KPIs y gráficas)',orden['primero']=='utAcciones' and orden['antesFiltros'] and orden['antesKpis'] and orden['top'],orden)
-    chk('Mensual: barra con Canva, Excel, PDF y Preparar para Claude',orden['ids']==['btnExportCanvaUt','btnExportXlsxUt','btnUtPdf','btnClaudeUt'] and orden['flex']=='flex',orden)
+    chk('Mensual: barra con Canva, Excel y PDF (sin «Preparar para Claude»)',orden['ids']==['btnExportCanvaUt','btnExportXlsxUt','btnUtPdf'] and orden['flex']=='flex',orden)
     chk('Mensual: ya no hay botones al final del reporte',pg.evaluate("document.querySelectorAll('#utDash .btn-pdf-wrap').length")==1)
     chk('Mensual: habilitada con registros',pg.evaluate("[btnExportCanvaUt,btnExportXlsxUt,btnUtPdf].every(b=>!b.disabled)"))
     pg.select_option('#utFilterMes','2026-10'); pg.wait_for_timeout(400)
@@ -159,7 +159,7 @@ with sync_playwright() as pw:
     txt=' '.join(str(c.value) for ws in wb.worksheets for r in ws.iter_rows() for c in r if c.value is not None)
     chk('Mensual: Excel exportado con filtros activos (sin meses fuera del filtro)','septiembre' not in txt.lower() or 'octubre' in txt.lower(),txt[:300])
     pg.fill('#utSearch','ZZZ-no-existe'); pg.wait_for_timeout(500)
-    chk('Mensual: sin registros visibles los botones se deshabilitan',pg.evaluate("[btnExportCanvaUt,btnExportXlsxUt,btnUtPdf,btnClaudeUt].every(b=>b.disabled)"))
+    chk('Mensual: sin registros visibles los botones se deshabilitan',pg.evaluate("[btnExportCanvaUt,btnExportXlsxUt,btnUtPdf].every(b=>b.disabled)"))
     pg.click('#btnUtClear'); pg.wait_for_timeout(400)
     chk('Mensual: «Limpiar filtros» conserva el archivo',pg.evaluate("utData.length>0 && utFiltered.length===utData.length && getComputedStyle(utDash).display!=='none'"))
     pg.click('#btnLimpiarMensual'); pg.wait_for_timeout(500)
