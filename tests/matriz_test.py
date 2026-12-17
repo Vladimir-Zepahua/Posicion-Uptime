@@ -144,7 +144,9 @@ with sync_playwright() as p:
         for f in ('gps','cam'):
             set_view(pg,f); m=matrix(pg); mm.append([r[0] for r in m['rows']]); mm.append(m['count'])
         b.close()
-        test3=f'[{mode}] PDF e indicadores del payload de Canva de Uptime del Día idénticos a main'
+        # Rediseño del PDF (feature/uptime-dia-pdf-redesign): el texto del PDF cambia a propósito; se comparan con main
+        # los indicadores (payload de Canva) y que el PDF nuevo contenga los mismos cuatro totales de conectividad.
+        test3=f'[{mode}] PDF e indicadores del payload de Canva de Uptime del Día iguales a main'
         pdfs=[]
         for h in (BASE,HTML):
             b,pg,errs3=open_mode(p,h,mode)
@@ -154,7 +156,9 @@ with sync_playwright() as p:
               const img='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
               try{await triggerPosPdf(img,'motum')}catch(e){rec.push('ERR '+e.message)}
               let pl;try{pl=buildReportPayload('pos')}catch(e){pl='ERR '+e.message}
-              return {pdf:rec.filter(x=>!/\\d{1,2}\\/\\d{1,2}\\/\\d{4}|\\d{1,2}:\\d{2}|20\\d\\d/.test(x)),pl}}"""),errs3])
+              const g=lastUnits.filter(u=>!u.gpsNA),c=lastUnits.filter(u=>!u.camNA);
+              const ind=[g.filter(u=>u.gpsOk).length,g.filter(u=>!u.gpsOk).length,c.filter(u=>u.camOk).length,c.filter(u=>!u.camOk).length].map(String);
+              return {pdf:rec.filter(x=>!/\\d{1,2}\\/\\d{1,2}\\/\\d{4}|\\d{1,2}:\\d{2}|20\\d\\d/.test(x)),pl,ind}}"""),errs3])
             b.close()
         for x in pdfs:
             if isinstance(x[0]['pl'],dict):
@@ -162,7 +166,9 @@ with sync_playwright() as p:
                 pl=x[0]['pl']
                 if 'total_tractocamiones' in pl: pl['total_vehiculos']=pl['total_tractocamiones']
                 x[0]['pl']={k:pl.get(k) for k in ('total_vehiculos','gps_posicionando','cam_posicionando','pct_gps','pct_cam')}
-        chk(test3,pdfs[0][0]==pdfs[1][0] and 'SAVE' in pdfs[1][0]['pdf'] and not pdfs[1][1],(pdfs[0][0]['pl'],pdfs[1][0]['pl'],pdfs[1][1]))
+        ok3=(pdfs[0][0]['pl']==pdfs[1][0]['pl'] and pdfs[0][0]['ind']==pdfs[1][0]['ind'] and 'SAVE' in pdfs[0][0]['pdf'] and 'SAVE' in pdfs[1][0]['pdf']
+             and all(v in pdfs[1][0]['pdf'] for v in pdfs[1][0]['ind']) and not any(str(x).startswith('ERR') for x in pdfs[1][0]['pdf']) and not pdfs[1][1])
+        chk(test3,ok3,(pdfs[0][0]['pl'],pdfs[1][0]['pl'],pdfs[1][0]['ind'],[x for x in pdfs[1][0]['pdf'] if str(x).startswith('ERR')],pdfs[1][1]))
         if not has_tables: skip(test2,'la referencia ya no contiene las tablas retiradas (main posterior a la Mejora 12)'); continue
         old_g,old_c,(gc,cc)=tabs[0]
         chk(test2,mm[0]==old_g and mm[2]==old_c and mm[1].split()[0]==gc.split()[0] and mm[3].split()[0]==cc.split()[0],(mm,tabs[0]))
