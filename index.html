@@ -756,6 +756,12 @@ td{padding:10px 16px}
     color: var(--txt);
     margin-bottom: 4px;
   }
+  .bc-cliente{display:flex;flex-direction:column;gap:6px;margin:0 0 18px;text-align:left}
+  .bc-cliente[hidden]{display:none}
+  .bc-cliente label{font-size:11px;font-weight:700;color:var(--txt)}
+  .bc-cliente label span{font-weight:500;color:var(--mut)}
+  .bc-cliente input{width:100%;box-sizing:border-box}
+  .bc-cliente small{font-size:10px;line-height:1.35;color:var(--mut)}
   .brand-card .bc-sub{
     font-size: 10px;
     color: var(--mut);
@@ -2489,6 +2495,11 @@ td{padding:10px 16px}
         <div class="bc-sub">Hoja membretada Enlace<br>Formato corporativo</div>
       </div>
     </div>
+    <div class="bc-cliente" id="bcClienteWrap" hidden>
+      <label for="bcCliente">Cliente <span>(opcional)</span></label>
+      <input id="bcCliente" class="ut-search" type="text" maxlength="80" autocomplete="off" placeholder="Nombre del cliente del reporte mensual">
+      <small>El archivo de Uptime Mensual no incluye el cliente. Si lo escribes, aparece en el PDF y en el nombre del archivo.</small>
+    </div>
     <button class="btn-brand-confirm" id="btnBrandConfirm" onclick="confirmBrand()"
             style="opacity:.5;cursor:not-allowed" disabled>
       Generar PDF &#8594;
@@ -3291,6 +3302,7 @@ function selectBrand(brand) {
 
 function openBrandModal(pdfType) {
   _currentPdfType = pdfType;
+  var cw = document.getElementById('bcClienteWrap'); if (cw) cw.hidden = (pdfType !== 'uptime');   // cliente: solo Uptime Mensual
   var btn = document.getElementById('btnBrandConfirm');
   if (btn) { btn.disabled = !_currentBrand; btn.style.opacity = _currentBrand?'1':'.5';
              btn.style.cursor = _currentBrand?'pointer':'not-allowed'; }
@@ -3820,6 +3832,7 @@ function _actualizarLimpiarMensual() {
 // Reinicio centralizado del módulo. Es distinto de «Limpiar filtros» (clearUtFilters), que conserva el archivo.
 function resetUptimeMensual() {
   _utSeq++; _utLeyendo = false;
+  var bcc = document.getElementById('bcCliente'); if (bcc) bcc.value = '';   // sin rastro del cliente anterior en el PDF
   setLoader(false);
   var fi = document.getElementById('utFileInput'); if (fi) fi.value = '';
   // Gráficas: destruir TODAS las instancias de Chart.js del módulo
@@ -5213,216 +5226,347 @@ function getUtFleetSummary(rows){
     meses:[...new Set((rows||[]).map(r=>r.monthKey))].sort()
   };
 }
-async function triggerUtPdf(lhImg, brand){
-  if(!utData.length){setUtErr('No hay datos. Carga un archivo primero.');return;}
-  if(!utFiltered.length){setUtErr('No hay registros con los filtros actuales. Ajusta o limpia los filtros para exportar.');return;}
-  const {jsPDF}=window.jspdf;
-  const btn=document.getElementById('btnUtPdf');
-  btn.disabled=true;
-  setToast(true,'Preparando reporte ejecutivo...');
+// ══ PDF UPTIME MENSUAL — «REPORTE MENSUAL DE UPTIME» (misma familia editorial que el PDF de Uptime del Día) ══
+// Reutiliza, sin modificarlos, los recursos del PDF diario: Montserrat incrustada (_pdfFuentes), logotipo oficial
+// (_pdfLogoMotum) y trazo vectorial de anillos (_pdfSectorAnillo). La paginación de tablas es propia de este reporte.
+
+// Modelo de datos: exactamente los cálculos que muestra el módulo con los filtros vigentes (utFiltered)
+//  · indicadores de flota: getUtFleetSummary() (dashboard, Excel, Canva);
+//  · tabla por vehículo: mismo cálculo y orden que «Detalle global por vehículo» (renderUtSectionGlobal);
+//  · uptime por mes: mismo cálculo que la gráfica «Tendencia / Evolución mensual» (renderUtSectionByMonth).
+function datosReporteMensual(rows) {
+  const fleet = getUtFleetSummary(rows);
+  const vehMap = {};
+  rows.forEach(function (r) {
+    if (!vehMap[r.vehiculo]) vehMap[r.vehiculo] = { uptimes: [], dias: 0 };
+    vehMap[r.vehiculo].uptimes.push(r.uptime); vehMap[r.vehiculo].dias += r.dias;
+  });
+  const nivel = function (u) { return u >= 90 ? 'Alto' : u >= 70 ? 'Medio' : 'Bajo'; };
+  const vehiculos = Object.entries(vehMap).map(function (e) {
+    const u = e[1].uptimes.reduce(function (a, b) { return a + b; }, 0) / e[1].uptimes.length;
+    return { vehiculo: e[0], uptime: u, meses: e[1].uptimes.length, dias: e[1].dias, nivel: nivel(u) };
+  }).sort(function (a, b) { return b.uptime - a.uptime; });
+  const porMes = fleet.meses.map(function (m) {
+    const vm = {};
+    rows.filter(function (r) { return r.monthKey === m; }).forEach(function (r) { (vm[r.vehiculo] = vm[r.vehiculo] || []).push(r.uptime); });
+    const avgs = Object.values(vm).map(function (a) { return a.reduce(function (x, y) { return x + y; }, 0) / a.length; });
+    return { monthKey: m, vehiculos: avgs.length, uptime: avgs.reduce(function (a, b) { return a + b; }, 0) / avgs.length };
+  });
+  const etiquetaMes = function (mk) {
+    const p = mk.split('-'); const s = new Date(+p[0], +p[1] - 1, 1).toLocaleDateString('es-MX', { month: 'long' });
+    return s.charAt(0).toUpperCase() + s.slice(1);
+  };
+  const ms = fleet.meses, ini = ms[0], fin = ms[ms.length - 1];
+  const anio = function (mk) { return mk.split('-')[0]; };
+  const periodo = !ms.length ? '' : ms.length === 1 ? etiquetaMes(ini) + ' ' + anio(ini)
+    : anio(ini) === anio(fin) ? etiquetaMes(ini) + ' – ' + etiquetaMes(fin) + ' ' + anio(fin)
+    : etiquetaMes(ini) + ' ' + anio(ini) + ' – ' + etiquetaMes(fin) + ' ' + anio(fin);
+  return { fleet: fleet, vehiculos: vehiculos, porMes: porMes, periodo: periodo, etiquetaMes: etiquetaMes, nivelFlota: nivel(fleet.avgUptime) };
+}
+
+// Nombre de archivo: Uptime_Mensual_[CLIENTE]_[MES]_[AÑO].pdf, sin acentos ni caracteres especiales
+function nombreArchivoUptimeMensual(cliente, D) {
+  const limpio = function (s) {
+    return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[ñÑ]/g, 'n')
+      .replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 60);
+  };
+  const ms = D.fleet.meses, ini = ms[0], fin = ms[ms.length - 1];
+  const mes = function (mk) { return limpio(D.etiquetaMes(mk)); };
+  const anio = function (mk) { return mk.split('-')[0]; };
+  const periodo = ms.length === 1 ? mes(ini) + '_' + anio(ini)
+    : anio(ini) === anio(fin) ? mes(ini) + '-' + mes(fin) + '_' + anio(fin)
+    : mes(ini) + '-' + anio(ini) + '-' + mes(fin) + '_' + anio(fin);
+  const c = limpio(cliente);
+  return 'Uptime_Mensual_' + (c ? c + '_' : '') + periodo + '.pdf';
+}
+
+async function triggerUtPdf(lhImg, brand) {
+  if (!utData.length) { setUtErr('No hay datos. Carga un archivo primero.'); return; }
+  if (!utFiltered.length) { setUtErr('No hay registros con los filtros actuales. Ajusta o limpia los filtros para exportar.'); return; }
+  const { jsPDF } = window.jspdf;
+  const btn = document.getElementById('btnUtPdf');
+  btn.disabled = true;
+  setToast(true, 'Preparando reporte mensual de uptime...');
   await tick(80);
+  try {
+    const D = datosReporteMensual(utFiltered);
+    const F0 = D.fleet;
+    const campoCliente = document.getElementById('bcCliente');
+    const cliente = campoCliente ? campoCliente.value.replace(/\s+/g, ' ').trim() : '';
+    const logo = brand === 'enlace' ? null : await _pdfLogoMotum();   // no hay logotipo de Enlace en el proyecto
+    const generado = new Date();
+    const usuario = (typeof authState !== 'undefined' && authState.user) ? cxNombreUsuario(authState.user.user_metadata, authState.user.email) : '';
+    const filtros = utFiltrosAplicadosTexto().split(' · ').filter(function (f) { return f && f.indexOf('Mes ') !== 0; }).join(' · ');
 
-  try{
-    const W=216,H=279,M=14,UW=W-M*2;
-    const SAFE=H-LH_BOTTOM_MARGIN,RH=6.2;
-    const _bcu=getBrandColors(brand);
-    const B1=_bcu.B1,B2=_bcu.B2,B3=_bcu.B3;
-    const GN=[22,160,100],RD=[192,40,60],AMBER=[190,130,20];
-    const WH=[255,255,255],GR1=[247,249,252],GR2=[232,239,248],GR3=[215,225,238];
-    const TX=[18,28,48],TM=[85,108,140];
+    // Paleta institucional (la misma del PDF diario)
+    const NAVY = [8, 30, 67], AZUL = [0, 86, 184], AZUL_OSC = [16, 42, 80], AZUL_CL = [166, 219, 255], FONDO = [242, 246, 251];
+    const AMARILLO = [255, 213, 46], ROJO = [163, 31, 46], GRIS_LN = [214, 219, 226], GRIS_BAR = [226, 231, 238];
+    const TX = [16, 42, 80], TX2 = [96, 110, 130], BLANCO = [255, 255, 255];
+    const COLOR_NIVEL = { Alto: AZUL, Medio: [74, 132, 214], Bajo: ROJO };
 
-    const pdf=new jsPDF({orientation:'portrait',unit:'mm',format:'letter'});
-    const todayStr=TODAY.toLocaleDateString('es-MX',{weekday:'long',year:'numeric',month:'long',day:'numeric'});
-    let curY=LH_TOP_MARGIN;
+    const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+    const F = _pdfFuentes(pdf);
+    const W = 210, H = 297, M = 14, UW = W - M * 2, ABAJO = H - 19;
+    const fmtCorto = (d) => d.toLocaleDateString('es-MX', { day: '2-digit', month: '2-digit', year: 'numeric' });
+    const p1 = (v) => v.toFixed(1) + '%', p2 = (v) => v.toFixed(2) + '%';
+    const txt = (s, x, y, o) => pdf.text(String(s), x, y, o || {});
+    let y = 0;
 
-    const drawLH2=()=>{try{pdf.addImage(lhImg,'PNG',0,0,W,H);}catch(e){}};
-    const nl=()=>{pdf.addPage('letter');drawLH2();curY=LH_TOP_MARGIN+2;};
-    const cy=n=>{if(curY+n>SAFE)nl();};
+    // ── Encabezado institucional (todas las páginas) ──
+    const encabezado = () => {
+      if (logo) pdf.addImage(logo.src, 'PNG', M, 9, 44, 44 * logo.h / logo.w, 'logoMotum', 'SLOW');
+      pdf.setTextColor(...AZUL); F('b'); pdf.setFontSize(18.5);
+      txt('REPORTE MENSUAL DE UPTIME', W - M, 18, { align: 'right' });
+      pdf.setTextColor(...TX); F('s'); pdf.setFontSize(9);
+      txt('Análisis mensual de posicionamiento', W - M, 24.5, { align: 'right' });
+      pdf.setTextColor(...TX2); F('m'); pdf.setFontSize(8.5);
+      txt('Generado: ' + fmtCorto(generado) + ' ' + generado.toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit', hour12: false }), W - M, 30, { align: 'right' });
+      y = 40;
+    };
+    const Y_PAGINA = 42;
+    const nuevaPagina = () => { pdf.addPage('a4', 'portrait'); encabezado(); y = Y_PAGINA; };
+    const titulo = (t) => { pdf.setTextColor(...TX); F('b'); pdf.setFontSize(10.5); txt(t, M, y); y += 4; };
+    encabezado();
 
-    const sec=(title,sub)=>{
-      if(curY>LH_TOP_MARGIN+4) curY+=3;
-      if(curY+7>SAFE)nl();
-      pdf.setFillColor(...GR2);pdf.rect(M,curY,UW,7,'F');
-      pdf.setFillColor(...B2);pdf.rect(M,curY,3,7,'F');
-      pdf.setTextColor(...B1);pdf.setFontSize(7);pdf.setFont('helvetica','bold');
-      pdf.text(title.toUpperCase(),M+6,curY+4.9);
-      if(sub){
-        pdf.setTextColor(...TM);pdf.setFontSize(6);pdf.setFont('helvetica','normal');
-        pdf.text('  -  '+sub,M+6+pdf.getTextWidth(title.toUpperCase()),curY+4.9);
-      }
-      curY+=7;
+    // ── Resumen ejecutivo ──
+    const dato = (x, yy, etiqueta, valor, tam) => {
+      pdf.setTextColor(...TX2); F('m'); pdf.setFontSize(7.5); txt(etiqueta, x, yy);
+      pdf.setTextColor(...TX); F('b'); pdf.setFontSize(tam || 11.5); txt(valor, x, yy + 5.6);
+    };
+    const anchoIzq = UW - 66 - 8;
+    pdf.setTextColor(...TX2); F('m'); pdf.setFontSize(7.5); txt('Periodo reportado', M, y + 3);
+    pdf.setTextColor(...AZUL); F('b'); pdf.setFontSize(15); txt(D.periodo, M, y + 10);
+    let fila = y + 17;
+    if (cliente) {
+      pdf.setTextColor(...TX2); F('m'); pdf.setFontSize(7.5); txt('Cliente', M, fila);
+      pdf.setTextColor(...TX); F('b'); pdf.setFontSize(11);
+      const lc = pdf.splitTextToSize(cliente, anchoIzq); txt(lc[0] + (lc.length > 1 ? '…' : ''), M, fila + 5.6);
+      fila += 12;
+    }
+    dato(M, fila, 'Vehículos analizados', String(F0.total), 10.5);
+    dato(M + 46, fila, 'Registros vehículo-mes', String(utFiltered.length), 10.5);
+    fila += 12;
+    if (usuario) {   // en su propia línea y dentro del área izquierda: nunca bajo el bloque amarillo
+      pdf.setTextColor(...TX2); F('m'); pdf.setFontSize(7.5); txt('Elaborado por', M, fila);
+      pdf.setTextColor(...TX); F('b'); pdf.setFontSize(9.5);
+      const lu = pdf.splitTextToSize(usuario, anchoIzq); txt(lu[0] + (lu.length > 1 ? '…' : ''), M, fila + 5.6);
+      fila += 12;
+    }
+    if (filtros) {
+      pdf.setTextColor(...TX2); F('m'); pdf.setFontSize(7.5); txt('Filtros aplicados', M, fila);
+      pdf.setTextColor(...TX); F('s'); pdf.setFontSize(8.5);
+      pdf.splitTextToSize(filtros, anchoIzq).slice(0, 2).forEach(function (l, k) { txt(l, M, fila + 5 + k * 3.8); });
+      fila += 12;
+    }
+    // Bloque amarillo: uptime promedio de la flota (por vehículo único) y su nivel con el criterio del módulo
+    const BX = W - M - 66, BW = 66, BH = 29;
+    pdf.setFillColor(...AMARILLO); pdf.rect(BX, y, BW, BH, 'F');
+    pdf.setTextColor(...TX);
+    F('b'); pdf.setFontSize(22); txt(p1(F0.avgUptime), BX + BW / 2, y + 11.5, { align: 'center' });
+    F('m'); pdf.setFontSize(6.8); txt('Uptime promedio de la flota · por vehículo único', BX + BW / 2, y + 16.5, { align: 'center' });
+    F('b'); pdf.setFontSize(10); txt('NIVEL ' + D.nivelFlota.toUpperCase(), BX + BW / 2, y + 22.8, { align: 'center' });
+    F('m'); pdf.setFontSize(6); pdf.setTextColor(...TX2); txt('Alto: 90% o más · Medio: 70% a < 90% · Bajo: < 70%', BX + BW / 2, y + 26.6, { align: 'center' });
+    y = Math.max(fila, y + BH) + 6;
+
+    // ── Indicadores: vehículos y distribución por nivel (vehículos únicos) ──
+    titulo('Indicadores del periodo'); y += 0;
+    const SW = UW / 4, SH = 21;
+    [['Vehículos analizados', String(F0.total), 'vehículos únicos', AZUL_OSC, BLANCO],
+     ['Uptime alto (90% o más)', String(F0.high), p1(F0.pctHigh) + ' del total', AZUL, BLANCO],
+     ['Uptime medio (70% a < 90%)', String(F0.med), p1(F0.pctMed) + ' del total', AZUL_CL, TX],
+     ['Uptime bajo (< 70%)', String(F0.low), p1(F0.pctLow) + ' del total', ROJO, BLANCO]]
+      .forEach(function (s, i) {
+        const sx = M + i * SW;
+        pdf.setFillColor(...s[3]); pdf.rect(sx, y, SW, SH, 'F');
+        pdf.setTextColor(...s[4]); F('m'); pdf.setFontSize(7.3); txt(s[0], sx + 3, y + 5);
+        F('b'); pdf.setFontSize(17); txt(s[1], sx + 3, y + 14.2);
+        F('m'); pdf.setFontSize(7); txt(s[2], sx + 3, y + 18.6);
+      });
+    y += SH + 10;
+
+    // ── Tabla compacta (sin paginar): encabezado azul marino y filas con línea divisoria ──
+    const HH = 5.6, RH = 5.4;
+    const tablaCorta = (x, ancho, cols, filas) => {
+      pdf.setFillColor(...NAVY); pdf.rect(x, y, ancho, HH, 'F');
+      pdf.setTextColor(...BLANCO); F('s'); pdf.setFontSize(7.6);
+      cols.forEach(function (c) { txt(c.h, c.al === 'right' ? x + c.x + c.w - 1.8 : x + c.x + 1.8, y + 3.9, c.al === 'right' ? { align: 'right' } : {}); });
+      let yy = y + HH;
+      filas.forEach(function (f) {
+        cols.forEach(function (c) {
+          const v = c.v(f); pdf.setTextColor(...(c.color ? c.color(f) : TX)); F(c.peso || 'm'); pdf.setFontSize(7.6);
+          let s = String(v); while (s.length > 1 && pdf.getTextWidth(s) > c.w - 3) s = s.slice(0, -2) + '…';
+          txt(s, c.al === 'right' ? x + c.x + c.w - 1.8 : x + c.x + 1.8, yy + 3.7, c.al === 'right' ? { align: 'right' } : {});
+        });
+        yy += RH; pdf.setDrawColor(...GRIS_LN); pdf.setLineWidth(0.2); pdf.line(x, yy, x + ancho, yy);
+      });
+      return yy;
     };
 
-    const kpi=(x,y,w,h,val,label,sub,rgb)=>{
-      pdf.setFillColor(...WH);pdf.setDrawColor(...GR3);pdf.setLineWidth(0.22);
-      pdf.roundedRect(x,y,w,h,1.5,1.5,'FD');
-      pdf.setFillColor(...rgb);pdf.roundedRect(x,y,w,2,1,1,'F');
-      pdf.setFillColor(...rgb);pdf.rect(x,y,2,h,'F');
-      pdf.setTextColor(...rgb);pdf.setFontSize(14);pdf.setFont('helvetica','bold');
-      pdf.text(String(val),x+w/2,y+h*0.46,{align:'center'});
-      pdf.setTextColor(...TX);pdf.setFontSize(6);pdf.setFont('helvetica','bold');
-      const lbl=String(label),lbMax=Math.floor((w-4)/1.55);
-      pdf.text(lbl.length>lbMax?lbl.slice(0,lbMax-1)+'...':lbl,x+w/2,y+h*0.68,{align:'center'});
-      
-      // sub label removed — kpi shows value + label only
+    // ── Interpretación de resultados (solo con al menos 2 vehículos; listas sin traslape) ──
+    if (F0.total >= 2) {
+      const N = Math.min(5, Math.floor(F0.total / 2));
+      const altoBloque = 4 + Math.max(50, HH + N * RH + 10);
+      if (y + altoBloque > ABAJO) nuevaPagina();
+      titulo('Interpretación de resultados');
+      const y0 = y;
+      // Distribución de la flota por nivel (anillo vectorial)
+      pdf.setTextColor(...TX); F('s'); pdf.setFontSize(8.5); txt('Distribución por nivel', M, y0 + 2);
+      const cx = M + 19, cyy = y0 + 23, ro = 16.5, ri = 11;
+      let a = -Math.PI / 2;
+      [['Alto', F0.high], ['Medio', F0.med], ['Bajo', F0.low]].forEach(function (s) {
+        if (!s[1]) return;
+        const b = a + 2 * Math.PI * s[1] / F0.total;
+        pdf.setFillColor(...COLOR_NIVEL[s[0]]); _pdfSectorAnillo(pdf, cx, cyy, ro, ri, a, Math.min(b, a + 2 * Math.PI - 1e-6)); a = b;
+      });
+      pdf.setTextColor(...TX); F('b'); pdf.setFontSize(12); txt(String(F0.total), cx, cyy + 1, { align: 'center' });
+      F('m'); pdf.setFontSize(6); pdf.setTextColor(...TX2); txt('vehículos', cx, cyy + 4.5, { align: 'center' });
+      const ly = y0 + 40.5;
+      [['Alto', F0.high, F0.pctHigh], ['Medio', F0.med, F0.pctMed], ['Bajo', F0.low, F0.pctLow]].forEach(function (s, k) {
+        const lx = M + k * 19;
+        pdf.setFillColor(...COLOR_NIVEL[s[0]]); pdf.rect(lx, ly + 2.4, 2.6, 2.6, 'F');
+        pdf.setTextColor(...TX); F('s'); pdf.setFontSize(7.2); txt(s[0] + ' ' + s[1], lx + 3.6, ly + 4.6);
+        pdf.setTextColor(...TX2); F('m'); pdf.setFontSize(6.6); txt(p1(s[2]), lx + 3.6, ly + 7.6);
+      });
+      // Mayor y menor uptime (mismo criterio que «Top 5 mejor / menor uptime» del módulo)
+      const lw = (UW - 50 - 6) / 2, lx1 = M + 50, lx2 = lx1 + lw + 6;
+      const cols = [{ h: 'Vehículo', x: 0, w: lw - 24, peso: 'b', color: function () { return AZUL; }, v: function (r) { return r.vehiculo; } },
+                    { h: 'Uptime', x: lw - 24, w: 24, al: 'right', peso: 's', v: function (r) { return p2(r.uptime); }, color: function (r) { return COLOR_NIVEL[r.nivel]; } }];
+      pdf.setTextColor(...TX); F('s'); pdf.setFontSize(8.5);
+      txt('Mayor uptime del periodo', lx1, y0 + 2); txt('Menor uptime del periodo', lx2, y0 + 2);
+      y = y0 + 4.5;
+      const fin1 = tablaCorta(lx1, lw, cols, D.vehiculos.slice(0, N));
+      const fin2 = tablaCorta(lx2, lw, cols, D.vehiculos.slice().reverse().slice(0, N));
+      pdf.setTextColor(...TX2); F('m'); pdf.setFontSize(6.6);
+      txt(N + ' de ' + F0.total + ' vehículos · promedio por vehículo en el periodo', lx1, Math.max(fin1, fin2) + 4);
+      y = Math.max(y0 + 50, Math.max(fin1, fin2) + 6) + 5;
+    }
+
+    // ── Tabla paginada con títulos de continuación, encabezado repetido y avance garantizado ──
+    const DISP_PAGINA = ABAJO - Y_PAGINA - 4 - HH;
+    const tablaPaginada = (tituloTabla, cols, filas, colEnvolver) => {
+      const anchoEnv = cols[colEnvolver].w - 3;
+      const partir = (s, ancho) => {   // corta en separadores; por letra solo si una pieza no cabe
+        const piezas = s.replace(/([-_ \/.])/g, '$1\u0000').split('\u0000').filter(Boolean), out = [];
+        let cur = '';
+        piezas.forEach(function (p) {
+          if (!cur || pdf.getTextWidth(cur + p) <= ancho) cur += p; else { out.push(cur.replace(/\s+$/, '')); cur = p; }
+          if (cur.length > 1 && pdf.getTextWidth(cur) > ancho) {
+            let linea = '', w = 0; const memo = {};
+            for (const ch of cur) {
+              const cw = memo[ch] !== undefined ? memo[ch] : (memo[ch] = pdf.getTextWidth(ch));
+              if (linea && w + cw > ancho) { out.push(linea); linea = ''; w = 0; }
+              linea += ch; w += cw;
+            }
+            cur = linea;
+          }
+        });
+        if (cur) out.push(cur.replace(/\s+$/, ''));
+        return out;
+      };
+      F(cols[colEnvolver].peso || 'm');
+      const medidas = filas.map(function (f) {
+        const s = String(cols[colEnvolver].v(f));
+        let tam = 7.6; pdf.setFontSize(tam);
+        while (tam > 6.4 && pdf.getTextWidth(s) > anchoEnv) { tam -= 0.2; pdf.setFontSize(tam); }
+        let lineas = pdf.getTextWidth(s) > anchoEnv ? partir(s, anchoEnv) : [s], paso = 2.8;
+        while (RH + (lineas.length - 1) * paso > DISP_PAGINA && tam > 4 + 1e-6) {
+          tam = Math.max(4, tam - 0.2); pdf.setFontSize(tam); paso = 2.8 * tam / 6.4;
+          if (RH + (Math.ceil(pdf.getTextWidth(s) / anchoEnv) - 1) * paso > DISP_PAGINA && tam > 4 + 1e-6) continue;
+          lineas = partir(s, anchoEnv);
+        }
+        const h = RH + (lineas.length - 1) * paso;
+        if (h > DISP_PAGINA) {
+          const e = new Error('el vehículo «' + (s.length > 40 ? s.slice(0, 40) + '…' : s) + '» (' + s.length.toLocaleString('es-MX') +
+            ' caracteres) no cabe en una página del reporte. Revisa ese valor en el archivo de origen.');
+          e.code = 'pdf_texto_excede_pagina'; throw e;
+        }
+        return { f: f, tam: tam, lineas: lineas, paso: paso, h: h };
+      });
+      const encabezadoTabla = () => {
+        pdf.setFillColor(...NAVY); pdf.rect(M, y, UW, HH, 'F');
+        pdf.setTextColor(...BLANCO); F('s'); pdf.setFontSize(7.6);
+        cols.forEach(function (c) { if (c.h) txt(c.h, c.al === 'right' ? M + c.x + c.w - 1.8 : M + c.x + 1.8, y + 3.9, c.al === 'right' ? { align: 'right' } : {}); });
+        y += HH;
+      };
+      let i = 0, cont = false;
+      while (i < medidas.length) {
+        if (y + Math.min(4 + HH + medidas[i].h, 4 + HH + DISP_PAGINA) > ABAJO) nuevaPagina();
+        titulo(tituloTabla + (cont ? ' (continuación)' : '')); encabezadoTabla();
+        let colocadas = 0;
+        while (i < medidas.length && y + medidas[i].h <= ABAJO + 1e-6) {
+          const m = medidas[i], f = m.f;
+          cols.forEach(function (c, k) {
+            const bx = M + c.x;
+            if (c.barra) {   // barra proporcional al uptime (0–100 %)
+              const bw = c.w - 3.6, v = Math.max(0, Math.min(100, c.barra(f)));
+              pdf.setFillColor(...GRIS_BAR); pdf.rect(bx + 1.8, y + 2.1, bw, 1.6, 'F');
+              if (v > 0) { pdf.setFillColor(...(c.color ? c.color(f) : AZUL)); pdf.rect(bx + 1.8, y + 2.1, bw * v / 100, 1.6, 'F'); }
+              return;
+            }
+            pdf.setTextColor(...(c.color ? c.color(f) : TX)); F(c.peso || 'm');
+            if (k === colEnvolver) {
+              pdf.setFontSize(m.tam); m.lineas.forEach(function (ln, j) { txt(ln, bx + 1.8, y + 3.7 + j * m.paso); });
+            } else {
+              pdf.setFontSize(7.6);
+              txt(String(c.v(f)), c.al === 'right' ? bx + c.w - 1.8 : bx + 1.8, y + 3.7, c.al === 'right' ? { align: 'right' } : {});
+            }
+          });
+          y += m.h; pdf.setDrawColor(...GRIS_LN); pdf.setLineWidth(0.2); pdf.line(M, y, M + UW, y);
+          i++; colocadas++;
+        }
+        if (!colocadas) { const e = new Error('no fue posible acomodar un registro en la página.'); e.code = 'pdf_sin_avance'; throw e; }
+        cont = true; y += 8;
+        if (i < medidas.length) nuevaPagina();
+      }
     };
 
-    /* ── Datos ── */
-    const fleet   = getUtFleetSummary(utFiltered);      // indicadores por vehículo único (igual que dashboard y Excel)
-    const vehs    = fleet.vehs;
-    const meses   = fleet.meses;
-    const avgUp   = fleet.avgUptime;
-    const highN   = fleet.high;
-    const medN    = fleet.med;
-    const lowN    = fleet.low;
-    const fmtM=mk=>{const[y,m]=mk.split('-');return new Date(+y,+m-1,1).toLocaleDateString('es-MX',{month:'short',year:'2-digit'});};
-    const periodoStr=meses.length===1?fmtM(meses[0]):fmtM(meses[0])+' - '+fmtM(meses[meses.length-1]);
-
-    /* ════════════════════════════════════════
-       PÁG 1 — PORTADA + RESUMEN EJECUTIVO
-    ════════════════════════════════════════ */
-    pdf.setFillColor(...WH);pdf.rect(0,0,W,H,'F');
-    drawLH2();
-
-    /* Título */
-    pdf.setFillColor(...B3);pdf.rect(M,curY,3,20,'F');
-    pdf.setTextColor(...B1);pdf.setFontSize(14);pdf.setFont('helvetica','bold');
-    pdf.text('REPORTE DE UPTIME MENSUAL',M+6,curY+8);
-    pdf.setTextColor(...B2);pdf.setFontSize(8);pdf.setFont('helvetica','normal');
-    pdf.text('Analisis de Conectividad de Flota  -  Porcentaje Conectado por Vehiculo',M+6,curY+15);
-    const BX=W-M-36,BY=curY;
-    pdf.setFillColor(...GR2);pdf.roundedRect(BX,BY,36,20,2,2,'F');
-    pdf.setFillColor(...B3);pdf.roundedRect(BX,BY,36,4,1,1,'F');
-    pdf.setTextColor(...TM);pdf.setFontSize(5.5);pdf.setFont('helvetica','bold');
-    pdf.text('PERIODO',BX+18,BY+3,{align:'center'});
-    pdf.setTextColor(...B1);pdf.setFontSize(7);pdf.setFont('helvetica','bold');
-    pdf.text(periodoStr,BX+18,BY+12,{align:'center'});
-    pdf.setTextColor(...TM);pdf.setFontSize(5.8);pdf.setFont('helvetica','normal');
-    pdf.text('Generado: '+todayStr,M+6,curY+21);
-    pdf.setTextColor(...B1);pdf.setFontSize(5.8);pdf.setFont('helvetica','bold');
-    pdf.text('Modelo de equipo: '+utModelFilterText(),W-M,curY+21,{align:'right'});
-    pdf.setDrawColor(...GR3);pdf.setLineWidth(0.25);
-    pdf.line(M,curY+24,W-M,curY+24);
-    curY+=28;
-
-    /* ── KPIs Fila 1 ── */
-    sec('Indicadores Clave de Conectividad de Flota');
-    const KH=28,KG=3,KW5=(UW-KG*4)/5;
-    [
-      {v:String(vehs.length),   lbl:'Total Vehiculos',     sub:'analizados',         rgb:B1},
-      {v:String(meses.length),  lbl:'Meses Analizados',    sub:periodoStr,            rgb:B2},
-      {v:avgUp.toFixed(1)+'%',  lbl:'Uptime Prom. Flota',  sub:'promedio global',     rgb:avgUp>=90?GN:avgUp>=70?AMBER:RD},
-      {v:String(highN),         lbl:'Uptime >=90%',        sub:fleet.pctHigh.toFixed(0)+'% del total', rgb:GN},
-      {v:String(lowN),          lbl:'Uptime <70%',         sub:'requieren atencion',  rgb:lowN>0?RD:GN},
-    ].forEach(function(item,i){
-      kpi(M+i*(KW5+KG),curY,KW5,KH,item.v,item.lbl,item.sub,item.rgb);
-    });
-    curY+=KH+6;
-
-    /* ── Distribución por nivel ── */
-    sec('Distribucion de Uptime por Nivel de Servicio');
-    const DW=(UW-KG*2)/3,DH=26;
-    [
-      {v:String(highN), pct:fleet.pctHigh.toFixed(1)+'%', lbl:'>=90% ALTO',  rgb:GN,  bg:[232,248,240]},
-      {v:String(medN),  pct:fleet.pctMed.toFixed(1)+'%',  lbl:'70-90% MEDIO',rgb:B2,  bg:[232,239,248]},
-      {v:String(lowN),  pct:fleet.pctLow.toFixed(1)+'%',  lbl:'<70% BAJO',   rgb:RD,  bg:[248,232,234]},
-    ].forEach(function(item,i){
-      const dx=M+i*(DW+KG);
-      pdf.setFillColor(...item.bg);pdf.setDrawColor(...item.rgb);pdf.setLineWidth(1.5);
-      pdf.roundedRect(dx,curY,DW,DH,2,2,'FD');
-      pdf.setTextColor(...item.rgb);pdf.setFontSize(18);pdf.setFont('helvetica','bold');
-      pdf.text(item.v,dx+DW/2,curY+DH*0.45,{align:'center'});
-      pdf.setFontSize(7);
-      pdf.text(item.pct,dx+DW/2,curY+DH*0.68,{align:'center'});
-      pdf.setFontSize(5.5);pdf.setFont('helvetica','normal');
-      pdf.text(item.lbl,dx+DW/2,curY+DH*0.88,{align:'center'});
-    });
-    curY+=DH+8;
-
-    /* ── Modelos de Equipo GPS ── */
-    sec('Inventario de Modelos de Equipo GPS','Conteo por tipo de dispositivo registrado');
-
-    /* Build model data from utModeloCounts */
-    var modelos=Object.keys(utModeloCounts||{});
-    var totalUnits=modelos.reduce(function(a,k){return a+(utModeloCounts[k]||0);},0)||vehs.length;
-
-    if(!modelos.length){
-      cy(RH);
-      pdf.setFillColor(...GR1);pdf.rect(M,curY,UW,RH,'F');
-      pdf.setTextColor(...TM);pdf.setFontSize(6);pdf.setFont('helvetica','normal');
-      pdf.text('Sin informacion de modelo disponible. La columna "Modelo de equipo" no fue detectada.',M+4,curY+RH-1.8);
-      curY+=RH;
-    } else {
-      /* Table header */
-      cy(RH);
-      pdf.setFillColor(...B2);pdf.rect(M,curY,UW,RH,'F');
-      pdf.setTextColor(...WH);pdf.setFontSize(6);pdf.setFont('helvetica','bold');
-      const BAR_W=UW*0.35;
-      const C2=[
-        {h:'Modelo de Equipo',  w:UW*0.30},
-        {h:'Equipos',           w:UW*0.13},
-        {h:'% del Total',       w:UW*0.14},
-        {h:'Representacion',    w:BAR_W},
-      ];
-      var cx=M+2;
-      C2.forEach(function(c){pdf.text(c.h,cx,curY+RH-1.8);cx+=c.w;});
-      curY+=RH;
-
-      /* Sort by count descending */
-      var sortedModelos=modelos.slice().sort(function(a,b){
-        return (utModeloCounts[b]||0)-(utModeloCounts[a]||0);
-      });
-      var maxCnt=utModeloCounts[sortedModelos[0]]||1;
-
-      sortedModelos.forEach(function(mName,idx){
-        cy(RH);
-        var cnt=utModeloCounts[mName]||0;
-        var pct=totalUnits?((cnt/totalUnits)*100).toFixed(1)+'%':'0%';
-        var barW=(cnt/maxCnt)*(BAR_W-4);
-        pdf.setFillColor(...(idx%2===0?WH:GR1));pdf.rect(M,curY,UW,RH,'F');
-        pdf.setDrawColor(...GR3);pdf.setLineWidth(0.12);pdf.line(M,curY+RH,M+UW,curY+RH);
-        cx=M+2;
-        pdf.setTextColor(...TX);pdf.setFontSize(6);pdf.setFont('helvetica','bold');
-        var mn=String(mName),mnMax=Math.floor(C2[0].w/1.55);
-        pdf.text(mn.length>mnMax?mn.slice(0,mnMax-1)+'...':mn,cx,curY+RH-1.8);cx+=C2[0].w;
-        pdf.setFont('helvetica','normal');
-        pdf.text(String(cnt),cx,curY+RH-1.8);cx+=C2[1].w;
-        pdf.text(pct,cx,curY+RH-1.8);cx+=C2[2].w;
-        /* Mini bar */
-        pdf.setFillColor(...GR2);pdf.roundedRect(cx,curY+1.5,BAR_W-4,RH-3,0.8,0.8,'F');
-        if(barW>0){pdf.setFillColor(...B3);pdf.roundedRect(cx,curY+1.5,barW,RH-3,0.8,0.8,'F');}
-        curY+=RH;
-      });
-    }
-    curY+=8;
-
-    /* ── Footer ── */
-    const pc=pdf.internal.getNumberOfPages();
-    for(let pi=1;pi<=pc;pi++){
-      pdf.setPage(pi);
-      if(pi>1){
-        pdf.setFillColor(...GR2);pdf.rect(LH_LEFT,LH_TOP_MARGIN-8,W-LH_LEFT-LH_RIGHT,6,'F');
-        pdf.setFillColor(...B3);pdf.rect(LH_LEFT,LH_TOP_MARGIN-8,2,6,'F');
-        pdf.setTextColor(...B1);pdf.setFontSize(6.5);pdf.setFont('helvetica','bold');
-        pdf.text('REPORTE DE UPTIME MENSUAL - Conectividad de Flota',LH_LEFT+4,LH_TOP_MARGIN-3.5);
-        pdf.setTextColor(...TM);pdf.setFontSize(5.8);pdf.setFont('helvetica','normal');
-        pdf.text(todayStr,W-LH_RIGHT,LH_TOP_MARGIN-3.5,{align:'right'});
-      }
-      pdf.setTextColor(...B3);pdf.setFontSize(6);pdf.setFont('helvetica','bold');
-      pdf.text('Pag. '+pi+' / '+pc,W-LH_RIGHT,H-3,{align:'right'});
+    // ── Uptime promedio por mes (solo si el periodo abarca más de un mes) ──
+    if (D.porMes.length > 1) {
+      tablaPaginada('Uptime promedio por mes', [
+        { h: 'Mes', x: 0, w: 52, peso: 's', v: function (r) { return D.etiquetaMes(r.monthKey) + ' ' + r.monthKey.split('-')[0]; } },
+        { h: 'Vehículos', x: 52, w: 26, al: 'right', v: function (r) { return r.vehiculos; } },
+        { h: 'Uptime promedio', x: 78, w: 34, al: 'right', peso: 'b', v: function (r) { return p1(r.uptime); }, color: function (r) { return COLOR_NIVEL[r.uptime >= 90 ? 'Alto' : r.uptime >= 70 ? 'Medio' : 'Bajo']; } },
+        { h: '', x: 112, w: UW - 112, barra: function (r) { return r.uptime; }, color: function (r) { return COLOR_NIVEL[r.uptime >= 90 ? 'Alto' : r.uptime >= 70 ? 'Medio' : 'Bajo']; } },
+      ], D.porMes, 0);
     }
 
-    const dd=TODAY.getDate().toString().padStart(2,'0');
-    const mm=(TODAY.getMonth()+1).toString().padStart(2,'0');
-    const yyyy=TODAY.getFullYear();
-    const utBrandSuffix=brand==='enlace'?'_Enlace':'_Telematics';
-    pdf.save('Uptime_mensual_'+dd+'_'+mm+'_'+yyyy+utBrandSuffix+' (C).pdf');
+    // ── Análisis mensual de la flota: todos los vehículos del periodo (como «Detalle global por vehículo») ──
+    const varios = D.fleet.meses.length > 1;
+    const cn = function (r) { return COLOR_NIVEL[r.nivel]; };
+    const colsFlota = varios ? [
+      { h: '#', x: 0, w: 11, al: 'right', v: function (r) { return r.n; }, color: function () { return TX2; } },
+      { h: 'Vehículo', x: 11, w: 60, peso: 'b', color: function () { return AZUL; }, v: function (r) { return r.vehiculo; } },
+      { h: 'Meses', x: 71, w: 15, al: 'right', v: function (r) { return r.meses; } },
+      { h: 'Días con registro', x: 86, w: 27, al: 'right', v: function (r) { return r.dias; } },
+      { h: 'Uptime', x: 113, w: 21, al: 'right', peso: 'b', v: function (r) { return p2(r.uptime); }, color: cn },
+      { h: '', x: 134, w: 30, barra: function (r) { return r.uptime; }, color: cn },
+      { h: 'Nivel', x: 164, w: UW - 164, peso: 's', v: function (r) { return r.nivel; }, color: cn },
+    ] : [
+      { h: '#', x: 0, w: 11, al: 'right', v: function (r) { return r.n; }, color: function () { return TX2; } },
+      { h: 'Vehículo', x: 11, w: 70, peso: 'b', color: function () { return AZUL; }, v: function (r) { return r.vehiculo; } },
+      { h: 'Días con registro', x: 81, w: 30, al: 'right', v: function (r) { return r.dias; } },
+      { h: 'Uptime', x: 111, w: 23, al: 'right', peso: 'b', v: function (r) { return p2(r.uptime); }, color: cn },
+      { h: '', x: 134, w: 30, barra: function (r) { return r.uptime; }, color: cn },
+      { h: 'Nivel', x: 164, w: UW - 164, peso: 's', v: function (r) { return r.nivel; }, color: cn },
+    ];
+    tablaPaginada('Análisis mensual de la flota', colsFlota, D.vehiculos.map(function (r, k) { return Object.assign({ n: k + 1 }, r); }), 1);
+
+    // ── Pie de página institucional y numeración real ──
+    const total = pdf.internal.getNumberOfPages();
+    for (let p = 1; p <= total; p++) {
+      pdf.setPage(p);
+      pdf.setDrawColor(...GRIS_LN); pdf.setLineWidth(0.3); pdf.line(M, H - 14, W - M, H - 14);
+      pdf.setTextColor(...TX2); F('m'); pdf.setFontSize(7.5);
+      txt('Reporte Mensual de Uptime · ' + D.periodo + (cliente ? ' · ' + (cliente.length > 50 ? cliente.slice(0, 50) + '…' : cliente) : ''), M, H - 9.5);
+      F('s'); txt('MOTUM · Página ' + p + ' de ' + total, W - M, H - 9.5, { align: 'right' });
+    }
+    pdf.setProperties({ title: 'Reporte Mensual de Uptime — ' + D.periodo + (cliente ? ' — ' + cliente : ''), subject: 'Uptime Mensual · análisis mensual de posicionamiento', creator: 'Posicion-Uptime · MOTUM' });
+    pdf.save(nombreArchivoUptimeMensual(cliente, D));
     setToast(false);
-
-  }catch(e){
-    setToast(false);setUtErr('Error al generar PDF: '+e.message);console.error(e);
-  }finally{
-    btn.disabled=false;
+  } catch (e) {
+    setToast(false); setUtErr('Error al generar PDF: ' + e.message); console.error(e);
+  } finally {
+    btn.disabled = false;
   }
 }  // end triggerUtPdf
 

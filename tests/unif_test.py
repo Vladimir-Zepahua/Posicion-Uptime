@@ -50,7 +50,8 @@ def check(tag,pg,exp):
     txt=' | '.join(pdf)
     chk(f'{tag}: PDF total/prom/niveles',str(T) in pdf and f'{A:.1f}%' in txt and str(H) in pdf and str(M) in pdf and str(L) in pdf,[x for x in pdf][:40])
     pc=lambda n:f'{n/T*100:.1f}%'
-    chk(f'{tag}: PDF porcentajes vs vehículos únicos',all(pc(n) in pdf for n in (H,M,L)),[x for x in pdf if '%' in x])
+    # PDF mensual rediseñado: el porcentaje puede ir solo («50.0%») o acompañado («50.0% del total»)
+    chk(f'{tag}: PDF porcentajes vs vehículos únicos',all(any(x==pc(n) or x.startswith(pc(n)+' ') for x in pdf) for n in (H,M,L)),[x for x in pdf if '%' in x])
 with sync_playwright() as p:
     b,pg,errs=new_page(p,HTML)
     pg.evaluate("homeGoToMenu()"); pg.wait_for_timeout(1500); pg.evaluate("homeOpenModule('uptime')"); pg.wait_for_timeout(1500)

@@ -136,7 +136,8 @@ with sync_playwright() as p:
     chk('11. Excel: formatos existentes (uptime promedio con 2 decimales, conteos enteros)',ws.cell(row,2).number_format=='0.00"%"' and [c for c in ws['A'] if c.value=='Total de vehículos únicos'][0].offset(0,1).number_format=='0',ws.cell(row,2).number_format)
     # 12) PDF
     rec=pg.evaluate(CAP); txt=' | '.join(rec)
-    chk('12. PDF generado e identifica el modelo','SAVE' in rec and 'Modelo de equipo: Teltonika' in rec,[x for x in rec if 'Modelo' in x])
+    # PDF mensual rediseñado: el modelo se declara en «Filtros aplicados»
+    chk('12. PDF generado e identifica el modelo','SAVE' in rec and any('Modelo Teltonika' in x for x in rec),[x for x in rec if 'Modelo' in x])
     chk('12. PDF: indicadores del modelo',str(sm['veh']) in rec and f"{sm['avg']:.1f}%" in rec,(sm['veh'],sm['avg']))
     otros=[m for m in MODELS if m!='Teltonika']
     chk('12. PDF: inventario solo con el modelo seleccionado',not any(m in x for m in otros for x in rec if not x.startswith('Modelo de equipo')),[x for x in rec if any(m in x for m in otros)])
@@ -188,7 +189,9 @@ with sync_playwright() as p:
             wb=xlsx(pp,FIX+f'mf_cmp_{len(out)}.xlsx')
             x={n:[[c.value for c in r] for r in wb[n].iter_rows()] for n in wb.sheetnames}
             x['Resumen ejecutivo']=[r for r in x['Resumen ejecutivo'] if r[0] not in ('Fecha de generación','Filtro de modelo de equipo')]
-            pdf=[t for t in pp.evaluate(CAP) if not t.startswith('Modelo de equipo:') and not re.search(r'\d{1,2}:\d{2}|20\d\d',t)]
+            # El PDF mensual se rediseñó (su texto cambia a propósito): se exige que se genere sin errores;
+            # su correspondencia fila por fila con la pantalla se verifica en pdf_mensual_test.py
+            rec=pp.evaluate(CAP); pdf='SAVE' in rec and not any(str(t).startswith('ERR') for t in rec)
             pl=pp.evaluate("buildReportPayload('uptime')"); pl={k:v for k,v in pl.items() if 'fecha' not in k and k not in ('registros_visibles','filtros_aplicados')}   # campos nuevos del PR #30
             out.append({'dash':s,'xlsx':x,'pdf':pdf,'canva':pl}); bb.close()
         chk(test,out[0]==out[1],[k for k in out[0] if out[0][k]!=out[1][k]])
