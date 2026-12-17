@@ -4,7 +4,7 @@ descargado con pdfplumber: porcentajes y totales frente a los datos de origen y 
 tabla (sin duplicados ni pérdidas, estado real), numeración, paginación, límites de página y fuentes.
 Uso: TZ=UTC python tests/pdf_dia_test.py [ruta_index.html]
 Variable opcional PDF_DIA_DIR: carpeta donde guardar los PDF generados para revisión visual."""
-import sys, os, re, datetime, collections, openpyxl, pdfplumber
+import sys, os, re, time, datetime, collections, openpyxl, pdfplumber
 from playwright.sync_api import sync_playwright
 from harness import new_page, HTML_DEFAULT, FIX
 HTML = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else HTML_DEFAULT)
@@ -40,9 +40,17 @@ def esc_tiempo_faltante():
             ('T-7005', '-', 'ok'), ('T-7006', 5, ''), ('T-7007', 'ok', 'ok'), ('T-7008', 'ausente', 'ausente')]
     return base + [(f'T-71{i:02d}', 'ok' if i % 2 else 3, 'ok') for i in range(10)]
 
+def esc_eco_extremo():
+    # 1507 caracteres sin separadores: a 6 pt no cabe en una página de la tabla GPS → se reduce la letra (sin truncar)
+    largo = 'EXTREMO' + ''.join(str(i % 10) for i in range(1500))
+    guiones = '-'.join(f'SEG{i:03d}' for i in range(150))            # 1049 caracteres con separadores
+    return [(f'E-{i:03d}', (i % 5) + 1, (i % 3) + 1) for i in range(40)] + [(largo, 2, 3), (guiones, 'ok', 4)] + \
+           [(f'Z-{i:03d}', (i % 4) + 1, 'ok') for i in range(25)]
+ECO_IMPOSIBLE = 'IMPOSIBLE' + 'X' * 20000                             # no cabe en una página ni a 4 pt
+
 ESCENARIOS = [('1_posicionando', esc_normal), ('2_varias_sin_posicion', esc_varias), ('3_mas_de_dos_paginas', esc_tres_paginas),
               ('4_sin_pendientes', esc_todo_ok), ('5_sin_camaras_aplicables', esc_sin_camaras), ('6_eco_largos', esc_eco_largos),
-              ('7_tiempo_faltante', esc_tiempo_faltante)]
+              ('7_tiempo_faltante', esc_tiempo_faltante), ('8_eco_extremo', esc_eco_extremo)]
 
 def fecha(v):
     return HOY if v == 'ok' else HOY - datetime.timedelta(days=v)
@@ -93,8 +101,8 @@ def leer_pdf(ruta):
                 sec = [s for t, s in titulos if t < r['top']]
                 sec = sec[-1] if sec else '?'
                 # ECO de la misma fila: palabras azules en la misma columna, desde la línea del estado hasta antes de la siguiente fila
-                # (la fila siguiente de la misma columna o, en la última, el alto de un ECO de hasta cuatro líneas)
-                sig = min([o['top'] for o in rojos if o['top'] > r['top'] + 0.5 and abs(o['x0'] - r['x0']) < 1] + [r['top'] + 32])
+                # (la fila siguiente de la misma columna o, en la última, el siguiente título de sección; filas de cualquier alto)
+                sig = min([o['top'] for o in rojos if o['top'] > r['top'] + 0.5 and abs(o['x0'] - r['x0']) < 1] + [t for t, _ in titulos if t > r['top']] + [1e9])
                 eco = [w for w in azules if r['x0'] - 115 < w['x0'] < r['x0'] and r['top'] - 2 <= w['top'] < sig - 1]
                 eco.sort(key=lambda w: (round(w['top']), w['x0']))
                 filas.setdefault(sec, []).append(({'eco': ''.join(w['text'] for w in eco), 'estado': r['text'].strip()}, r))
@@ -102,6 +110,7 @@ def leer_pdf(ruta):
             encabezados = [w for w in words if w['text'] == 'ECO' and col(w) == (1.0, 1.0, 1.0)]
             huerfanos = [h for h in encabezados if not any(abs(r['x0'] - h['x0']) < 30 * MM and 0 < r['top'] - h['top'] < 12 for r in rojos)]
             pags.append({'texto': texto, 'filas': filas, 'fuera': len(fuera), 'huerfanos': len(huerfanos), 'imagenes': len(pg.images),
+                         'tam_eco': sorted({round(w['size'], 1) for w in azules}),
                          'fuentes': sorted({c['fontname'].split('+')[-1] for c in pg.chars}), 'n_filas': len(rojos)})
     return pags
 
@@ -163,6 +172,40 @@ with sync_playwright() as pw:
         chk(f'[{nombre}] ningún encabezado de tabla queda sin registros debajo', all(x['huerfanos'] == 0 for x in P), [x['huerfanos'] for x in P])
         chk(f'[{nombre}] sin páginas en blanco (toda continuación tiene registros)', all(x['n_filas'] > 0 for x in P[1:]), [x['n_filas'] for x in P])
         chk(f'[{nombre}] ningún valor estático de la plantilla', not re.search(r'1345|1155|819|Vladimir Zepahua|Febrero-abril|24/03/2025|05/11/2025', todo))
+    # Escenario 8: el ECO de 1507 caracteres se conserva completo con letra reducida (entre 4 y 6 pt)
+    P8 = leer_pdf(os.path.join(OUT, '8_eco_extremo.pdf'))
+    chk('8: ECO extremo conservado con letra reducida (4–6 pt) en lugar de truncarse', any(4 <= t < 6 for x in P8 for t in x['tam_eco']), [x['tam_eco'] for x in P8])
+    chk('8: las filas normales conservan su tamaño (≥ 6 pt)', any(t >= 7.5 for x in P8 for t in x['tam_eco']))
+    # Escenario 9: un ECO imposible de acomodar termina con un error controlado, sin ciclo infinito ni descarga
+    E9 = [(f'N-{i:03d}', 2, 'ok') for i in range(10)] + [(ECO_IMPOSIBLE, 3, 'ok')]
+    u9, p9 = archivos('9_eco_imposible', E9)
+    pg.click('#btnLimpiarDia'); pg.wait_for_timeout(400)
+    pg.set_input_files('#fileInputUnidades', u9); pg.wait_for_timeout(700)
+    pg.set_input_files('#fileInputPosiciones', p9); pg.wait_for_timeout(900)
+    pg.evaluate("openModalDoble()"); pg.wait_for_timeout(900)
+    if pg.evaluate("modalBg.classList.contains('show')"):
+        pg.evaluate("()=>{sEco.value='# Economico';sGps.value='GPS Módem';sCam.value='DriverCoach';btnGo.click()}")
+    pg.wait_for_timeout(2500)
+    chk('9: el módulo cargó la unidad con ECO de 20 009 caracteres', pg.evaluate("lastUnits.some(u=>u.eco.length>20000)"))
+    descargas = []; pg.on('download', lambda d: descargas.append(d.suggested_filename))
+    pg.evaluate("errBox.classList.remove('show'); errMsg.textContent=''")
+    pg.click('#btnPdf'); pg.wait_for_timeout(250); pg.evaluate("selectBrand('telematics')")
+    t0 = time.time(); pg.click('#btnBrandConfirm')
+    pg.wait_for_function("errBox.classList.contains('show')", timeout=20000); dt = time.time() - t0
+    msg = pg.evaluate("errMsg.textContent")
+    chk(f'9: error controlado y entendible en {dt:.1f} s (sin ciclo infinito)', dt < 15 and 'Error al generar PDF' in msg and 'no cabe en una página' in msg and '20,009 caracteres' in msg, (dt, msg))
+    chk('9: el mensaje no reproduce el ECO completo (solo su inicio)', len(msg) < 400 and 'IMPOSIBLEXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX…' in msg, len(msg))
+    pg.wait_for_timeout(800)
+    chk('9: no se descarga un PDF incompleto', not descargas, descargas)
+    chk('9: el navegador sigue respondiendo y el botón PDF queda habilitado', pg.evaluate("1+1") == 2 and pg.evaluate("!btnPdf.disabled"))
+    # Tras corregir el dato, la exportación vuelve a funcionar
+    pg.evaluate("lastUnits = lastUnits.filter(u=>u.eco.length<1000)")
+    pg.click('#btnPdf'); pg.wait_for_timeout(250); pg.evaluate("selectBrand('telematics')")
+    with pg.expect_download(timeout=30000) as dl:
+        pg.click('#btnBrandConfirm')
+    r9 = os.path.join(OUT, '9_tras_corregir.pdf'); dl.value.save_as(r9)
+    with pdfplumber.open(r9) as d:
+        chk('9: tras retirar el dato imposible, el PDF se genera con su numeración', len(d.pages) == 1 and 'Página 1 de 1' in d.pages[0].extract_text())
     # Escenario 3: más de dos páginas y las secciones continúan con su título
     chk('3 o más páginas con 420 unidades', resumen_paginas['3_mas_de_dos_paginas'] >= 3, resumen_paginas)
     chk('escenarios sin pendientes o con pocas unidades caben en una página',

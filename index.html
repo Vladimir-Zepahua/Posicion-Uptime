@@ -5055,6 +5055,8 @@ async function triggerPosPdf(lhImg, brand) {
 
     // ── Tablas «ECO | ESTADO» con paginación automática ──
     const HH = 5.6, RH = 5.3, GAP = 6, MIN_FILAS = 2;
+    // Espacio para filas en una página nueva (bajo el encabezado y el título de la sección): ninguna fila puede medir más
+    const DISP_PAGINA = ABAJO - (40 + 2) - 4 - HH, TAM_MIN_ECO = 4;
     const seccion = (titulo, filas, ncols, vacio, propEco) => {
       const colW = (UW - GAP * (ncols - 1)) / ncols, ecoW = colW * propEco;
       const partirEco = (s, ancho) => {
@@ -5063,9 +5065,14 @@ async function triggerPosPdf(lhImg, brand) {
         piezas.forEach(function (p) {
           if (!cur || pdf.getTextWidth(cur + p) <= ancho) { cur += p; }
           else { lineas.push(cur.replace(/\s+$/, '')); cur = p; }
-          while (pdf.getTextWidth(cur) > ancho && cur.length > 1) {      // una sola pieza más ancha que la columna
-            let k = cur.length - 1; while (k > 1 && pdf.getTextWidth(cur.slice(0, k)) > ancho) k--;
-            lineas.push(cur.slice(0, k)); cur = cur.slice(k);
+          if (cur.length > 1 && pdf.getTextWidth(cur) > ancho) {     // una sola pieza más ancha que la columna: se corta por letra
+            const anchos = {}; let linea = '', w = 0;
+            for (const ch of cur) {
+              const cw = anchos[ch] !== undefined ? anchos[ch] : (anchos[ch] = pdf.getTextWidth(ch));
+              if (linea && w + cw > ancho) { lineas.push(linea); linea = ''; w = 0; }
+              linea += ch; w += cw;
+            }
+            cur = linea;
           }
         });
         if (cur) lineas.push(cur.replace(/\s+$/, ''));
@@ -5076,8 +5083,23 @@ async function triggerPosPdf(lhImg, brand) {
       const medidas = filas.map(function (f) {
         let tam = 7.6; pdf.setFontSize(tam);
         while (tam > 6 && pdf.getTextWidth(f.eco) > ecoW - 3) { tam -= 0.2; pdf.setFontSize(tam); }
-        const lineas = pdf.getTextWidth(f.eco) > ecoW - 3 ? partirEco(f.eco, ecoW - 3) : [f.eco];
-        return { f: f, tam: tam, lineas: lineas, h: RH + (lineas.length - 1) * 2.8 };
+        let lineas = pdf.getTextWidth(f.eco) > ecoW - 3 ? partirEco(f.eco, ecoW - 3) : [f.eco], paso = 2.8;
+        // Caso extremo: el ECO completo no cabe en una página ni a 6 pt. Se reduce la letra (interlineado proporcional)
+        // hasta TAM_MIN_ECO; nunca se trunca. Si aun así no cabe, se detiene con un error controlado.
+        while (RH + (lineas.length - 1) * paso > DISP_PAGINA && tam > TAM_MIN_ECO + 1e-6) {
+          tam = Math.max(TAM_MIN_ECO, tam - 0.2); pdf.setFontSize(tam); paso = 2.8 * tam / 6;
+          const minimas = Math.ceil(pdf.getTextWidth(f.eco) / (ecoW - 3));   // cota inferior: evita partir cuando no puede caber
+          if (RH + (minimas - 1) * paso > DISP_PAGINA && tam > TAM_MIN_ECO + 1e-6) continue;
+          lineas = partirEco(f.eco, ecoW - 3);
+        }
+        const h = RH + (lineas.length - 1) * paso;
+        if (h > DISP_PAGINA) {
+          const e = new Error('el número económico «' + (f.eco.length > 40 ? f.eco.slice(0, 40) + '…' : f.eco) + '» (' +
+            f.eco.length.toLocaleString('es-MX') + ' caracteres) no cabe en una página del reporte, ni con letra de ' + TAM_MIN_ECO +
+            ' pt dividida en líneas. Revisa ese valor en el archivo de origen.');
+          e.code = 'pdf_eco_excede_pagina'; throw e;
+        }
+        return { f: f, tam: tam, lineas: lineas, paso: paso, h: h };
       });
       const tituloSec = (cont) => {
         pdf.setTextColor(...TX); F('b'); pdf.setFontSize(10.5); txt(titulo + (cont ? ' (continuación)' : ''), M, y); y += 4;
@@ -5091,7 +5113,7 @@ async function triggerPosPdf(lhImg, brand) {
       }
       let i = 0, cont = false;
       while (i < medidas.length) {
-        const minimo = 4 + HH + medidas.slice(i, i + MIN_FILAS).reduce(function (s, m) { return s + m.h; }, 0);
+        const minimo = Math.min(4 + HH + medidas.slice(i, i + MIN_FILAS).reduce(function (s, m) { return s + m.h; }, 0), 4 + HH + DISP_PAGINA);
         if (y + minimo > ABAJO) nuevaPagina();
         tituloSec(cont);
         const disp = ABAJO - y - HH;
@@ -5108,7 +5130,13 @@ async function triggerPosPdf(lhImg, brand) {
                    (c === ncols - 1 || meta >= disp || alto + medidas[j].h / 2 <= meta)) { col.push(medidas[j]); alto += medidas[j].h; j++; }
             columnas.push(col);
           }
-          if (j === medidas.length || meta >= disp) { i = j; break; }
+          if (j === medidas.length || meta >= disp) {
+            if (j === i) {
+              const e = new Error('no fue posible acomodar el registro «' + medidas[i].f.eco.slice(0, 40) + '» en la página. Revisa ese valor en el archivo de origen.');
+              e.code = 'pdf_sin_avance'; throw e;
+            }
+            i = j; break;
+          }
           meta = Math.min(disp, meta + RH);
         }
         let maxAlto = 0;
@@ -5121,7 +5149,7 @@ async function triggerPosPdf(lhImg, brand) {
           yy += HH;
           col.forEach(function (m) {
             pdf.setTextColor(...AZUL); F('b'); pdf.setFontSize(m.tam);
-            m.lineas.forEach(function (ln, k) { txt(ln, x + 1.8, yy + 3.7 + k * 2.8); });
+            m.lineas.forEach(function (ln, k) { txt(ln, x + 1.8, yy + 3.7 + k * m.paso); });
             pdf.setTextColor(...ROJO); F('s'); pdf.setFontSize(7.6); txt(m.f.estado, x + ecoW, yy + 3.7);
             yy += m.h;
             pdf.setDrawColor(...GRIS_LN); pdf.setLineWidth(0.2); pdf.line(x, yy, x + colW, yy);
