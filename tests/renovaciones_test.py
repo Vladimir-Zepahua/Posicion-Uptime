@@ -384,6 +384,137 @@ with sync_playwright() as p:
     select_file(pg,F_OK); pg.click('#rnPublishBtn'); pg.wait_for_timeout(500)
     chk('sin la migración 20261212: aviso claro y no se publica',amsg(pg) and 'Ejecuta 20261212_renovaciones_carga_reanudable.sql' in amsg(pg)[1] and 'iniciar' not in rpcs(pg),amsg(pg))
     b.close()
+    # ── 7b. Finalizar una carga completa sin volver a seleccionar el Excel ──
+    FALLA_PUB={'rpc':'publicar','call':1,'times':999,'code':'XX000','message':'internal error during publish'}   # no reintentable: no guarda nada
+    def fin_ui(pg): return pg.evaluate("""({pend:getComputedStyle(rnPendBox).display!=='none', completa:rnPendBox.classList.contains('completa'), txt:rnPendBox.textContent,
+        fin:getComputedStyle(rnFinishBtn).display!=='none', finDis:rnFinishBtn.disabled, pub:getComputedStyle(rnPublishBtn).display!=='none', pubTxt:rnPublishBtn.textContent,
+        pubDis:rnPublishBtn.disabled, dis:getComputedStyle(rnDiscardBtn).display!=='none', disTxt:rnDiscardBtn.textContent,
+        bar:(rnPendBox.querySelector('.rn-pend-bar')||{getAttribute:()=>null}).getAttribute('aria-valuenow')})""")
+    def recargar(pg, limpiar=True):
+        if limpiar:
+            pg.evaluate("window.__SB_MOCK__.rnFail=null; window.__SB_MOCK__.rnLost=null")
+            pg.add_init_script("window.__SB_MOCK__ && (window.__SB_MOCK__.rnFail=null, window.__SB_MOCK__.rnLost=null);")
+        pg.reload(); pg.wait_for_timeout(800); pg.wait_for_function("window.authState && authState.ready",timeout=8000); open_admin(pg); pg.evaluate(FAST)
+    def finalizar(pg, yes=True):
+        pg.click('#rnFinishBtn'); t=confirm(pg,yes)
+        if yes: pg.wait_for_function("!_rnBusy",timeout=120000); pg.wait_for_timeout(500)
+        return t
+    def calls_desde(pg,n0): return pg.evaluate(f"__sbCalls.slice({n0}).filter(c=>c.fn==='rpc' && /renovaciones/.test(c.name)).map(c=>c.name.replace('posicion_uptime_renovaciones_',''))")
+    def auditoria(pg): return pg.evaluate("adminDbReady().then(db=>db.auditoria.toArray()).then(a=>a.slice(-1).map(x=>[x.modulo,x.fileName,x.records,x.result,x.error])[0])")
+    # Prepara una carga completa (2,500 registros y 2,250 fechas en Supabase) cuya activación falló
+    def carga_completa(pg):
+        select_file(pg,F_BIG); publish(pg)
+    # 1) Carga completa en Supabase y sin Excel seleccionado
+    b,pg,errs,cons=page(p,ADM,renovaciones=SEED,rnFail=FALLA_PUB); open_admin(pg); pg.evaluate(FAST)
+    carga_completa(pg); u=fin_ui(pg)
+    chk('activación fallida tras subir todo: mensaje indica reintentar con «Finalizar publicación» sin el archivo y la versión anterior se conserva',
+        amsg(pg)[0]=='err' and 'Los 2,500 registros siguen guardados en Supabase y la versión publicada no cambió' in amsg(pg)[1] and '«Finalizar publicación», sin seleccionar el archivo' in amsg(pg)[1]
+        and pubmem(pg)[0]=='ListadeBaseSuscripciones-091226.xlsx',amsg(pg))
+    chk('error registrado en la auditoría',auditoria(pg)[1:4]==['rn_base_2500.xlsx',0,'error'],auditoria(pg))
+    chk('la carga completa queda visible con «Finalizar publicación»',u['pend'] and u['completa'] and u['fin'],u)
+    recargar(pg); u=fin_ui(pg)
+    chk('tras recargar, sin Excel: «Carga completa pendiente de publicación» con archivo, registros, fechas y 100 %',
+        u['pend'] and u['completa'] and 'Carga completa pendiente de publicación' in u['txt'] and '«rn_base_2500.xlsx» · 2,500 de 2,500 registros guardados (100.0 %) · 2,250 de 2,250 fechas' in u['txt']
+        and u['bar']=='100.0' and 'no es necesario seleccionar el archivo' in u['txt'],u)
+    chk('sin Excel: «Finalizar publicación» habilitado; sin «Publicar versión» duplicado; descarte disponible',
+        slot(pg)[0]=='Sin archivo seleccionado' and u['fin'] and not u['finDis'] and not u['pub'] and u['dis'] and u['disTxt']=='Descartar carga pendiente',u)
+    pg.locator('#maestroCard-reno').screenshot(path=os.path.join(FIX,'rn_finalizar_completa.png'))
+    pg.evaluate("puTema.aplicar('dark')"); pg.wait_for_timeout(300); pg.locator('#maestroCard-reno').screenshot(path=os.path.join(FIX,'rn_finalizar_completa_oscuro.png'))
+    pg.set_viewport_size({'width':390,'height':844}); pg.wait_for_timeout(300); pg.locator('#maestroCard-reno').screenshot(path=os.path.join(FIX,'rn_finalizar_completa_movil.png'))
+    chk('móvil: la tarjeta con la carga completa no desborda horizontalmente',pg.evaluate("(()=>{const r=document.getElementById('maestroCard-reno').getBoundingClientRect();return r.right<=innerWidth+1 && document.documentElement.scrollWidth<=innerWidth+1})()"))
+    pg.set_viewport_size({'width':1366,'height':900}); pg.evaluate("puTema.aplicar('light')"); pg.wait_for_timeout(300)
+    pg.evaluate("adminDbReady().then(db=>Promise.all([db.data_reno.add({mid:'reno',id:'1',unidad:'X'}),db.maestros.put({modulo:'reno',fileName:'reno_local.xlsx',records:1,status:'ok',uploadedAt:new Date().toISOString()})]))")
+    n0=len(pg.evaluate("__sbCalls")); t=finalizar(pg,yes=False)
+    chk('confirmación con archivo y cantidades; cancelar no publica',t[0]=='Finalizar publicación' and '«rn_base_2500.xlsx» con 2,500 suscripciones (2,250 con fecha de vencimiento y 250 sin fecha)' in t[1]
+        and 'No se volverá a enviar ningún registro' in t[1] and 'publicar' not in calls_desde(pg,n0) and pubmem(pg)[0]=='ListadeBaseSuscripciones-091226.xlsx',t)
+    n0=len(pg.evaluate("__sbCalls")); finalizar(pg); cl=calls_desde(pg,n0)
+    chk('finaliza sin enviar registros: avance (consulta fresca) → avance (rnFinish) → publicar; sin iniciar ni agregar',
+        cl[:3]==['avance','avance','publicar'] and 'agregar' not in cl and 'iniciar' not in cl and cl.count('publicar')==1,cl)
+    chk('versión nueva publicada completa (2,500 únicas, 2,250 fechas) y sin cargas pendientes',pubmem(pg)==('rn_base_2500.xlsx',2500,2500,2250,1),pubmem(pg))
+    chk('mensaje de éxito y auditoría «ok» con el archivo y los registros',amsg(pg)==['ok','Versión publicada: rn_base_2500.xlsx (2,500 registros).'] and auditoria(pg)[1:5]==['rn_base_2500.xlsx',2500,'ok',''],(amsg(pg),auditoria(pg)))
+    loc=pg.evaluate("adminDbReady().then(db=>Promise.all([db.data_reno.count(),db.maestros.get('reno')])).then(([a,b])=>[a,!!b])")
+    chk('copia local obsoleta de Renovaciones limpiada',loc==[0,False],loc)
+    u=fin_ui(pg)
+    chk('estado temporal limpio: sin recuadro pendiente ni «Finalizar», tarjeta con la nueva versión',not u['pend'] and not u['fin'] and not u['dis'] and pg.evaluate("_rnPend")is None
+        and [x.strip() for x in pg.evaluate("[...document.querySelectorAll('#maestroMeta-reno strong')].map(s=>s.textContent)")][:2]==['rn_base_2500.xlsx','2,500'],u)
+    chk('finalización: sin errores de JavaScript',not errs,errs)
+    b.close()
+    # 2) Carga incompleta: no se puede finalizar; se pide el mismo Excel
+    b,pg,errs,cons=page(p,ADM,renovaciones=SEED,rnFail={'rpc':'agregar','call':4,'times':999,'code':'57014','message':'canceling statement due to statement timeout'}); open_admin(pg); pg.evaluate("RN.upload.delaysMs=[5,5,5,5,5,5,5,5]")
+    select_file(pg,F_BIG); publish(pg); recargar(pg); u=fin_ui(pg)
+    pg.locator('#maestroCard-reno').screenshot(path=os.path.join(FIX,'rn_finalizar_incompleta.png'))
+    chk('incompleta: estado «se puede reanudar» (sin estilo de completa) y sin «Finalizar publicación»',u['pend'] and not u['completa'] and 'Carga interrumpida en Supabase (se puede reanudar)' in u['txt']
+        and '600 de 2,500' in u['txt'] and u['bar']=='24.0' and not u['fin'] and u['disTxt']=='Descartar carga interrumpida',u)
+    n0=len(pg.evaluate("__sbCalls")); pg.evaluate("rnFinalizarPendiente()"); pg.wait_for_timeout(600)
+    chk('incompleta: aunque se invoque directamente, no publica y pide seleccionar el mismo archivo',
+        'publicar' not in calls_desde(pg,n0) and amsg(pg)[0]=='err' and 'La carga aún no está completa (600 de 2,500 registros' in amsg(pg)[1] and 'selecciona el mismo archivo («rn_base_2500.xlsx»)' in amsg(pg)[1],amsg(pg))
+    select_file(pg,F_BIG); u=fin_ui(pg)
+    chk('incompleta: con el mismo Excel se ofrece «Reanudar publicación» (huella SHA-256)',u['pub'] and u['pubTxt']=='⇪ Reanudar publicación' and not u['fin'],u)
+    n0=len(pg.evaluate("__sbCalls")); pg.click('#rnPublishBtn'); confirm(pg,True); pg.wait_for_function("!_rnBusy",timeout=120000); pg.wait_for_timeout(400)
+    chk('incompleta: la reanudación continúa desde el registro 601 y publica',agr_filas(pg,n0)[:1]==[601] and pubmem(pg)==('rn_base_2500.xlsx',2500,2500,2250,1),agr_filas(pg,n0)[:2])
+    b.close()
+    # 3) Carga completa sin huella (iniciada sin SHA-256): se finaliza con las validaciones del servidor
+    b,pg,errs,cons=page(p,ADM,renovaciones=SEED,rnFail=FALLA_PUB); open_admin(pg); pg.evaluate(FAST)
+    carga_completa(pg)
+    pg.evaluate("(()=>{const st=window.__rnMem; st.lotes.find(l=>l.estado==='preparacion').huella=null; localStorage.setItem('sb-mock-renov',JSON.stringify(st));})()")
+    recargar(pg); u=fin_ui(pg)
+    chk('sin huella pero completa: se ofrece «Finalizar publicación» (no «no se puede reanudar»)',u['completa'] and u['fin'] and 'no se puede reanudar' not in u['txt'] and pg.evaluate("_rnPend.huella") is None,u)
+    finalizar(pg)
+    chk('sin huella: publicada tras las validaciones del servidor',amsg(pg)[0]=='ok' and pubmem(pg)==('rn_base_2500.xlsx',2500,2500,2250,1),(amsg(pg),pubmem(pg)))
+    b.close()
+    # 4) Error durante la publicación: versión anterior intacta, carga visible y reintento posible
+    b,pg,errs,cons=page(p,ADM,renovaciones=SEED,rnFail=FALLA_PUB); open_admin(pg); pg.evaluate(FAST)
+    carga_completa(pg); recargar(pg, limpiar=False)
+    n0=len(pg.evaluate("__sbCalls")); finalizar(pg); u=fin_ui(pg)
+    chk('error al finalizar: un solo intento (no reintentable), versión anterior intacta y consultable',calls_desde(pg,n0).count('publicar')==1 and pubmem(pg)[0]=='ListadeBaseSuscripciones-091226.xlsx'
+        and 'descartar' not in calls_desde(pg,n0),calls_desde(pg,n0))
+    chk('error al finalizar: mensaje claro, carga completa aún visible y «Finalizar publicación» disponible para reintentar',
+        amsg(pg)[0]=='err' and 'No se completó la publicación' in amsg(pg)[1] and u['pend'] and u['completa'] and u['fin'] and not u['finDis'],(amsg(pg),u))
+    chk('error al finalizar: diagnóstico y auditoría de error',diag(pg)[-1][0]=='err' and 'la versión anterior se conserva' in diag(pg)[-1][1] and auditoria(pg)[1:4]==['rn_base_2500.xlsx',0,'error'],(diag(pg)[-1:],auditoria(pg)))
+    pg.evaluate("window.__SB_MOCK__.rnFail=null"); finalizar(pg)
+    chk('reintento tras el error: publicada',amsg(pg)[0]=='ok' and pubmem(pg)[0]=='rn_base_2500.xlsx',amsg(pg))
+    b.close()
+    # 5) Respuesta perdida después de publicar: se detecta la nueva versión sin duplicar ni informar un error falso
+    b,pg,errs,cons=page(p,ADM,renovaciones=SEED,rnFail=FALLA_PUB); open_admin(pg); pg.evaluate(FAST)
+    carga_completa(pg); recargar(pg)
+    pg.evaluate("window.__SB_MOCK__.rnLost={rpc:'publicar',call:1}")   # el contador de la simulación se reinicia al recargar
+    n0=len(pg.evaluate("__sbCalls")); finalizar(pg)
+    chk('respuesta perdida: éxito confirmado consultando la versión publicada, una sola publicación',amsg(pg)==['ok','Versión publicada: rn_base_2500.xlsx (2,500 registros).'] and calls_desde(pg,n0).count('publicar')==1
+        and any('La publicación se confirmó al consultar Supabase' in t for _,t in diag(pg)) and pubmem(pg)==('rn_base_2500.xlsx',2500,2500,2250,1),(amsg(pg),calls_desde(pg,n0)))
+    b.close()
+    b,pg,errs,cons=page(p,ADM,renovaciones=SEED,rnFail=FALLA_PUB); open_admin(pg); pg.evaluate(FAST)
+    carga_completa(pg); recargar(pg)
+    lote=pg.evaluate("_rnPend.loteId")
+    pg.evaluate(f"authClient().rpc('posicion_uptime_renovaciones_publicar',{{p_lote_id:'{lote}'}})"); pg.wait_for_timeout(300)   # se publicó en otra sesión / intento anterior
+    n0=len(pg.evaluate("__sbCalls")); pg.click('#rnFinishBtn'); pg.wait_for_timeout(800)
+    chk('ya publicada en otra sesión: no pide confirmar ni vuelve a publicar; informa y muestra la versión vigente',
+        not pg.evaluate("document.getElementById('umConfirmBg').classList.contains('show')") and 'publicar' not in calls_desde(pg,n0)
+        and 'Ya no hay una carga pendiente de publicación' in pg.evaluate("document.getElementById('rnAdminMsg').textContent") and not fin_ui(pg)['fin']
+        and pg.evaluate("document.getElementById('maestroMeta-reno').textContent").find('rn_base_2500.xlsx')>=0,(pg.evaluate("document.getElementById('rnAdminMsg').textContent"),calls_desde(pg,n0)))
+    b.close()
+    # Doble pulsación: una sola confirmación y una sola publicación
+    b,pg,errs,cons=page(p,ADM,renovaciones=SEED,rnFail=FALLA_PUB); open_admin(pg); pg.evaluate(FAST)
+    carga_completa(pg); recargar(pg)
+    n0=len(pg.evaluate("__sbCalls")); pg.evaluate("rnFinishBtn.click(); rnFinishBtn.click(); rnFinalizarPendiente();")
+    confirm(pg,True); pg.wait_for_function("!_rnBusy",timeout=120000); pg.wait_for_timeout(600)
+    chk('doble pulsación: una sola confirmación y una sola llamada a publicar',calls_desde(pg,n0).count('publicar')==1 and not pg.evaluate("document.getElementById('umConfirmBg').classList.contains('show')")
+        and amsg(pg)[0]=='ok',calls_desde(pg,n0))
+    b.close()
+    # 6) Sin carga pendiente: la interfaz de publicación normal no cambia
+    b,pg,errs,cons=page(p,ADM,renovaciones=SEED); open_admin(pg); u=fin_ui(pg)
+    chk('sin carga pendiente: sin recuadro, sin «Finalizar publicación» ni descarte; «Publicar versión» visible (deshabilitado sin archivo)',
+        not u['pend'] and not u['fin'] and not u['dis'] and u['pub'] and u['pubDis'] and u['pubTxt']=='⇪ Publicar versión',u)
+    select_file(pg,F_OK); publish(pg)
+    chk('sin carga pendiente: la publicación normal sigue funcionando',amsg(pg)==['ok','Versión publicada: rn_base_ok.xlsx (6 registros).'] and not fin_ui(pg)['fin'],amsg(pg))
+    b.close()
+    # 7) Cuenta sin permisos suficientes (rol user): no puede finalizar publicaciones
+    b,pg,errs,cons=page(p,USR,renovaciones=SEED)
+    r=pg.evaluate("authClient().rpc('posicion_uptime_renovaciones_avance',{p_lote_id:null}).then(r=>r.error&&r.error.message)")
+    r2=pg.evaluate("authClient().rpc('posicion_uptime_renovaciones_publicar',{p_lote_id:'rl-x'}).then(r=>r.error&&r.error.message)")
+    n0=len(pg.evaluate("__sbCalls")); pg.evaluate("rnFinalizarPendiente()"); pg.wait_for_timeout(600)
+    chk('user: el servidor rechaza consultar el avance y publicar; la finalización no llega a publicar',r=='PU_NOT_AUTHORIZED' and r2=='PU_NOT_AUTHORIZED' and 'publicar' not in calls_desde(pg,n0)
+        and 'Tu cuenta no tiene permisos para esta operación' in pg.evaluate("document.getElementById('rnAdminMsg').textContent"),(r,r2,pg.evaluate("document.getElementById('rnAdminMsg').textContent")))
+    b.close()
     # f) Eliminación y SuperAdministrador
     b,pg,errs,cons=page(p,ADM,renovaciones=SEED); open_admin(pg)
     pg.click('#maestroDelBtn-reno'); t=confirm(pg,False)
