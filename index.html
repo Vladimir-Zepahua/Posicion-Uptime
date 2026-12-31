@@ -1643,6 +1643,11 @@ td{padding:10px 16px}
   .rn-none { grid-column:1/-1;text-align:center;color:var(--mut);padding:30px 10px;font-size:12px; }
   .rn-pend { border:1px solid rgba(240,160,32,.45);background:rgba(240,160,32,.08);border-radius:10px;padding:10px 14px;margin:0 0 12px;font-size:11.5px;line-height:1.6; }
   .rn-pend-t { font-weight:700;color:var(--warn);margin-bottom:2px; } .rn-pend-h { color:var(--mut); }
+  .rn-pend.completa { border-color:rgba(22,160,100,.5);background:rgba(22,160,100,.08); }
+  .rn-pend.completa .rn-pend-t { color:var(--ok); }
+  .rn-pend-bar { height:6px;border-radius:3px;background:rgba(127,127,127,.2);margin:6px 0 5px;overflow:hidden; }
+  .rn-pend-bar i { display:block;height:100%;border-radius:3px;background:var(--warn); }
+  .rn-pend.completa .rn-pend-bar i { background:var(--ok); }
   .rn-diag { border:1px solid var(--brd);border-radius:10px;padding:10px 14px;margin:0 0 12px;font-size:11px;line-height:1.55; }
   .rn-diag ul { margin:0;padding-left:16px;max-height:220px;overflow:auto; }
   .rn-diag li span { color:var(--mut);font-variant-numeric:tabular-nums; }
@@ -3085,6 +3090,7 @@ td{padding:10px 16px}
       <div class="rn-diag" id="rnDiagBox" style="display:none"><div class="eq-sum-title">Diagnóstico de la publicación</div><ul id="rnDiag"></ul></div>
       <div class="maestro-actions">
         <button class="btn-maestro primary" id="rnPublishBtn" onclick="rnPublish()" disabled>⇪ Publicar versión</button>
+        <button class="btn-maestro primary" id="rnFinishBtn" onclick="rnFinalizarPendiente()" style="display:none">⇪ Finalizar publicación</button>
         <button class="btn-maestro ghost" id="rnClearBtn" onclick="rnClearSelection()" style="display:none">Limpiar selección</button>
         <button class="btn-maestro ghost" id="rnDiscardBtn" onclick="rnDiscardPending()" style="display:none">Descartar carga interrumpida</button>
         <button class="btn-maestro danger" id="maestroDelBtn-reno" onclick="maestroDelete('reno')" style="display:none">🗑 Eliminar</button>
@@ -9719,10 +9725,15 @@ function rnRenderAdmin(){
   var s = _rnSel, name = document.getElementById('rnSelName'), state = document.getElementById('rnSelState'),
       recs = document.getElementById('rnSelRecs'), box = document.getElementById('rnSummaryAdmin'),
       btn = document.getElementById('rnPublishBtn'), clr = document.getElementById('rnClearBtn');
+  var pendCompleta = !!(_rnPend && _rnPend.completo), fin = document.getElementById('rnFinishBtn');
   if (btn) {
-    btn.disabled = !rnSelValid(s) || _rnBusy;
+    btn.disabled = !rnSelValid(s) || _rnBusy || _rnFinCheck;
     btn.textContent = rnPendMatches(_rnPend, s) ? '⇪ Reanudar publicación' : '⇪ Publicar versión';
+    // Carga completa sin archivo o con el mismo archivo: la única acción es «Finalizar publicación».
+    // Con otro archivo válido se puede publicar (reemplaza la carga pendiente).
+    btn.style.display = pendCompleta && (!s || rnPendMatches(_rnPend, s)) ? 'none' : '';
   }
+  if (fin) { fin.style.display = pendCompleta && !_rnBusy ? '' : 'none'; fin.disabled = _rnFinCheck; }
   if (clr) clr.style.display = s && !_rnBusy ? '' : 'none';
   rnRenderPending();
   if (!name) return;
@@ -9852,7 +9863,7 @@ function qryWarn(id, msg, retryFn){
   el.classList.add('show');
 }
 // ── Carga reanudable ──
-var _rnPend = null, _rnDiag = [];
+var _rnPend = null, _rnDiag = [], _rnFinCheck = false;
 function rnSleep(ms){ return new Promise(function(r){ setTimeout(r, ms); }); }
 function rnIsTimeout(e){ var m = String((e && e.message) || e || ''); return String((e && e.code) || '') === '57014' || /statement timeout|canceling statement|timed? ?out|timeout/i.test(m); }
 // Reintentable: tiempo de espera o fallo de red/servidor (resultado ambiguo). No lo son los rechazos
@@ -9893,15 +9904,21 @@ function rnRenderDiag(){
 }
 function rnRenderPending(){
   var box = document.getElementById('rnPendBox'), dis = document.getElementById('rnDiscardBtn'), p = _rnPend; if (!box) return;
-  if (!p || _rnBusy) { box.style.display = 'none'; box.innerHTML = ''; if (dis) dis.style.display = p && !_rnBusy ? '' : 'none'; return; }
-  var pct = p.records ? (p.cargados / p.records * 100) : 0, match = rnPendMatches(p, _rnSel);
-  var how = !p.huella ? 'Se inició con una versión anterior de la aplicación y no se puede reanudar; al publicar se reemplazará.'
+  if (dis) dis.textContent = p && p.completo ? 'Descartar carga pendiente' : 'Descartar carga interrumpida';
+  if (!p || _rnBusy) { box.style.display = 'none'; box.innerHTML = ''; box.className = 'rn-pend'; if (dis) dis.style.display = p && !_rnBusy ? '' : 'none'; return; }
+  var pct = p.records ? Math.min(100, p.cargados / p.records * 100) : 0, match = rnPendMatches(p, _rnSel);
+  // Completa: Supabase verificó todas las filas (continuas) y todas las fechas declaradas. Se finaliza sin el archivo:
+  // la huella solo hace falta para reanudar un envío, no para publicar lo que ya está guardado.
+  var how = p.completo ? 'Todos los registros y fechas ya están guardados y verificados en Supabase. Pulsa «Finalizar publicación» para activarla; no es necesario seleccionar el archivo.'
+    : !p.huella ? 'Se inició con una versión anterior de la aplicación y no se puede reanudar; al publicar se reemplazará.'
     : match ? 'El archivo seleccionado coincide: pulsa «Reanudar publicación» para continuar desde el registro ' + rnFmtN(p.pendiente || p.records) + ' sin volver a enviar los guardados.'
     : 'Para reanudarla, selecciona el mismo archivo («' + p.file + '») y pulsa «Reanudar publicación». Si publicas otro archivo, esta carga se reemplazará.';
-  box.innerHTML = '<div class="rn-pend-t">Carga interrumpida en Supabase (se puede reanudar)</div>' +
+  box.className = 'rn-pend' + (p.completo ? ' completa' : '');
+  box.innerHTML = '<div class="rn-pend-t">' + (p.completo ? 'Carga completa pendiente de publicación' : 'Carga interrumpida en Supabase (se puede reanudar)') + '</div>' +
     '<div>«' + rnEsc(p.file) + '» · <b>' + rnFmtN(p.cargados) + ' de ' + rnFmtN(p.records) + '</b> registros guardados (' + pct.toFixed(1) + ' %) · ' +
     rnFmtN(p.fechas) + ' de ' + rnFmtN(p.conFecha) + ' fechas · última actividad ' + imeiFmtDate(p.updatedAt) + '</div>' +
-    '<div class="rn-pend-h">' + rnEsc(how) + ' La versión publicada no cambia hasta completar la carga.</div>';
+    '<div class="rn-pend-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct.toFixed(1) + '" aria-label="Avance de la carga"><i style="width:' + pct.toFixed(1) + '%"></i></div>' +
+    '<div class="rn-pend-h">' + rnEsc(how) + (p.completo ? ' La versión publicada no cambia hasta finalizar la publicación.' : ' La versión publicada no cambia hasta completar la carga.') + '</div>';
   box.style.display = '';
   if (dis) dis.style.display = '';
 }
@@ -10036,41 +10053,95 @@ async function rnPublish(){
       if (fin.meta) meta = fin.meta; else from = fin.resend;
     }
     if (!meta) throw rnInterrupted({ message:'PU_RENOVACIONES_INCOMPLETE', code:'22023' }, from);
-    rnDiagAdd('info', 'Versión publicada: ' + rnFmtN(meta.records) + ' registros (' + rnFmtN(meta.conFecha) + ' con fecha y ' + rnFmtN(meta.sinFecha) + ' sin fecha) en ' + rnFmtN(Math.round((performance.now() - t0) / 1000)) + ' s.');
-    try {
-      var chk = await rnInfo();
-      if (chk && chk.loteId === meta.loteId) {
-        var db = await adminDbReady(); await db.data_reno.clear(); await db.maestros.delete('reno');
-      }
-    } catch (ce) { console.warn('[Renovaciones] Sin limpieza local:', ce); }
-    _rnSel = null; _rnPend = null;
-    await logAudit('reno', s.name, s.count, 'ok', null);
-    await adminLoadState();
-    rnAdminMsg('Versión publicada: ' + s.name + ' (' + rnFmtN(s.count) + ' registros).', 'ok');
-    setToast(true, '✓ Versión publicada correctamente.');
-    setTimeout(function(){ setToast(false); }, 4000);
+    _rnSel = null;
+    await rnPublicacionOk(meta, s.name, s.count, t0);
   } catch (e) {
-    var cause = (e && e.cause) || e;
-    console.error('[Renovaciones] Publicación: código de Supabase ' + ((cause && cause.code) || 'sin código') + ' · ' + ((cause && cause.message) || cause), cause);
-    setToast(false);
-    var msg = rnErrorText(cause);
-    await logAudit('reno', s.name, 0, 'error', msg);
-    await adminLoadState();          // actualiza la versión publicada y el avance conservado (_rnPend)
-    var p = _rnPend && _rnPend.loteId === loteId ? _rnPend : null;
-    if (p) {
-      rnAdminMsg('La carga se interrumpió: ' + msg + ' Se conservan ' + rnFmtN(p.cargados) + ' de ' + rnFmtN(p.records) +
-        ' registros guardados en Supabase y la versión publicada no cambió. Puedes reanudarla: con el mismo archivo seleccionado, pulsa «Reanudar publicación».', 'err');
-    } else {
-      rnAdminMsg('No se publicó la nueva versión. ' + msg + ' La versión publicada no cambió.', 'err');
+    await rnPublicacionError(e, s.name, loteId);
+  } finally {
+    _rnBusy = false; rnRenderAdmin();
+  }
+}
+// Cierre común de una publicación confirmada por Supabase (nueva versión, reanudación o finalización sin archivo):
+// diagnóstico, limpieza de la copia local obsoleta, auditoría y estado del panel.
+async function rnPublicacionOk(meta, archivo, registros, t0){
+  rnDiagAdd('info', 'Versión publicada: ' + rnFmtN(meta.records) + ' registros (' + rnFmtN(meta.conFecha) + ' con fecha y ' + rnFmtN(meta.sinFecha) + ' sin fecha) en ' + rnFmtN(Math.round((performance.now() - t0) / 1000)) + ' s.');
+  try {
+    var chk = await rnInfo();
+    if (chk && chk.loteId === meta.loteId) {
+      var db = await adminDbReady(); await db.data_reno.clear(); await db.maestros.delete('reno');
     }
+  } catch (ce) { console.warn('[Renovaciones] Sin limpieza local:', ce); }
+  _rnPend = null;
+  await logAudit('reno', archivo, registros, 'ok', null);
+  await adminLoadState();
+  rnAdminMsg('Versión publicada: ' + archivo + ' (' + rnFmtN(registros) + ' registros).', 'ok');
+  setToast(true, '✓ Versión publicada correctamente.');
+  setTimeout(function(){ setToast(false); }, 4000);
+}
+// Cierre común de una publicación fallida: la versión vigente no cambia y el avance conservado queda visible.
+async function rnPublicacionError(e, archivo, loteId){
+  var cause = (e && e.cause) || e;
+  console.error('[Renovaciones] Publicación: código de Supabase ' + ((cause && cause.code) || 'sin código') + ' · ' + ((cause && cause.message) || cause), cause);
+  setToast(false);
+  var msg = rnErrorText(cause);
+  await logAudit('reno', archivo, 0, 'error', msg);
+  await adminLoadState();          // actualiza la versión publicada y el avance conservado (_rnPend)
+  var p = _rnPend && _rnPend.loteId === loteId ? _rnPend : null;
+  if (p && p.completo) {
+    rnAdminMsg('No se completó la publicación: ' + msg + ' Los ' + rnFmtN(p.records) + ' registros siguen guardados en Supabase y la versión publicada no cambió. ' +
+      'Puedes reintentarlo con «Finalizar publicación», sin seleccionar el archivo.', 'err');
+  } else if (p) {
+    rnAdminMsg('La carga se interrumpió: ' + msg + ' Se conservan ' + rnFmtN(p.cargados) + ' de ' + rnFmtN(p.records) +
+      ' registros guardados en Supabase y la versión publicada no cambió. Puedes reanudarla: con el mismo archivo seleccionado, pulsa «Reanudar publicación».', 'err');
+  } else {
+    rnAdminMsg('No se publicó la nueva versión. ' + msg + ' La versión publicada no cambió.', 'err');
+  }
+}
+// Finaliza una carga que ya está completa en Supabase, sin seleccionar ni volver a enviar el archivo.
+// No se confía en el estado mostrado: se consulta de nuevo el avance real y la publicación la hace la RPC
+// autenticada (rnFinish → posicion_uptime_renovaciones_publicar), que valida y sustituye la versión de forma atómica.
+async function rnFinalizarPendiente(){
+  if (_rnBusy || _rnFinCheck) return;
+  var av = null;
+  _rnFinCheck = true; rnRenderAdmin();
+  try {
+    try { av = await rnAvance(null); }
+    catch (e) { console.error('[Renovaciones] Avance antes de finalizar:', e); rnAdminMsg('No se pudo consultar la carga en Supabase. ' + rnErrorText(e) + ' Inténtalo de nuevo.', 'err'); return; }
+    _rnPend = av;
+    if (!av) {
+      await adminLoadState();
+      rnAdminMsg('Ya no hay una carga pendiente de publicación: pudo publicarse o descartarse desde otra sesión. Revisa la versión publicada.', 'info');
+      return;
+    }
+    if (!av.completo) {
+      rnAdminMsg('La carga aún no está completa (' + rnFmtN(av.cargados) + ' de ' + rnFmtN(av.records) + ' registros y ' + rnFmtN(av.fechas) + ' de ' + rnFmtN(av.conFecha) +
+        ' fechas). Para continuarla, selecciona el mismo archivo («' + av.file + '») y pulsa «Reanudar publicación».', 'err');
+      return;
+    }
+  } finally { _rnFinCheck = false; rnRenderAdmin(); }
+  var ok = await umConfirm('Finalizar publicación', 'Se publicará «' + av.file + '» con ' + rnFmtN(av.records) + ' suscripciones (' + rnFmtN(av.conFecha) +
+    ' con fecha de vencimiento y ' + rnFmtN(av.records - av.conFecha) + ' sin fecha), que ya están guardadas íntegramente en Supabase. ' +
+    'No se volverá a enviar ningún registro ni se necesita el archivo. Sustituirá la versión vigente para todos los usuarios.', 'Finalizar publicación');
+  if (!ok || _rnBusy) return;
+  _rnBusy = true; _rnDiag = []; rnRenderDiag(); rnRenderAdmin();
+  var t0 = performance.now(), txt = 'Finalizando la publicación de «' + av.file + '» (' + rnFmtN(av.records) + ' registros ya guardados)…';
+  rnAdminMsg(txt, 'info'); setToast(true, txt);
+  rnDiagAdd('info', 'Finalización sin archivo: ' + rnFmtN(av.records) + ' registros y ' + rnFmtN(av.fechas) + ' fechas ya guardados en Supabase; se solicita la publicación.');
+  try {
+    var fin = await rnFinish(av.loteId, null);
+    if (!fin.meta) throw rnInterrupted({ message:'PU_RENOVACIONES_INCOMPLETE', code:'22023' }, fin.resend);
+    if (rnPendMatches(av, _rnSel)) _rnSel = null;
+    await rnPublicacionOk(fin.meta, av.file, av.records, t0);
+  } catch (e) {
+    await rnPublicacionError(e, av.file, av.loteId);
   } finally {
     _rnBusy = false; rnRenderAdmin();
   }
 }
 async function rnDiscardPending(){
-  var p = _rnPend; if (!p || _rnBusy) return;
-  var ok = await umConfirm('Descartar carga interrumpida', 'Se descartará la carga interrumpida de «' + p.file + '» (' + rnFmtN(p.cargados) + ' de ' +
-    rnFmtN(p.records) + ' registros guardados). La versión publicada no cambia.', 'Descartar');
+  var p = _rnPend; if (!p || _rnBusy || _rnFinCheck) return;
+  var ok = await umConfirm(p.completo ? 'Descartar carga pendiente' : 'Descartar carga interrumpida', 'Se descartará la carga ' + (p.completo ? 'completa pendiente de publicación' : 'interrumpida') +
+    ' de «' + p.file + '» (' + rnFmtN(p.cargados) + ' de ' + rnFmtN(p.records) + ' registros guardados). La versión publicada no cambia.', 'Descartar');
   if (!ok) return;
   try {
     var r = await authClient().rpc(RN.rpc.discard, { p_lote_id:p.loteId });
